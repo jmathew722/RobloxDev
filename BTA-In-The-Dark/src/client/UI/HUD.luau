@@ -157,7 +157,7 @@ function HUD.build(playerGui: Instance)
 		Parent = pips,
 	})
 	local pipList: { Frame } = {}
-	for index = 1, Config.MatchSize do
+	for index = 1, Config.MaxPlayers do
 		local pip = Theme.make("Frame", {
 			Size = UDim2.fromOffset(18, 10),
 			BackgroundColor3 = Theme.brass,

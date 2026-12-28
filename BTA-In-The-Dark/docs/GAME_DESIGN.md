@@ -2,9 +2,9 @@
 
 **Idea:** the Seeker is powerful but nearly blind. Hiders see normally but cannot fight back.
 
-**Round:** wait for 5 players, 15 s intermission, 20 s hiding (Seeker sealed in a separate vestibule), 300 s hunt, 8 s results, back to the lobby.
+**Round:** wait for 3 players, 15 s intermission (up to 5 can join before it ends), 20 s hiding (Seeker sealed in a separate vestibule), 300 s hunt, 8 s results, back to the lobby.
 
-**Numbers** are the spec's defaults and live in `Config.luau`. None were changed.
+**Numbers** are the spec's defaults and live in `Config.luau`. One was changed at the owner's request: a round takes 3 to 5 players instead of exactly 5.
 
 ## Rules worth knowing
 

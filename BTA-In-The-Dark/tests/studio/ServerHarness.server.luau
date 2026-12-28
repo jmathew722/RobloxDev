@@ -119,7 +119,7 @@ local function visual()
 	local revision = 100000
 	local function snapshot(role, phaseName, extra)
 		revision += 1
-		local data = { revision = revision, phase = phaseName, roundId = "visual", deadline = workspace:GetServerTimeNow() + 280, readyCount = 5, matchSize = 5, hidersActive = 3, hidersTotal = 4, role = role, status = "Active", nextShotAt = 0, nextScanAt = 0 }
+		local data = { revision = revision, phase = phaseName, roundId = "visual", deadline = workspace:GetServerTimeNow() + 280, readyCount = 5, minPlayers = 3, hidersActive = 3, hidersTotal = 4, role = role, status = "Active", nextShotAt = 0, nextScanAt = 0 }
 		for key, value in extra or {} do data[key] = value end
 		remotes.RoundSnapshot:FireClient(player, data)
 	end
@@ -165,8 +165,53 @@ local function visual()
 	check("visual session ended", true)
 end
 
+-- Small matches at the game's real minimum: 2 wait, then rounds of 3, 4 and 5.
+local function small()
+	settings.HuntSeconds = 5
+	check("two players do not start a round", waitFor(40, function() return #Players:GetPlayers() == 2 end) and not waitFor(5, function() return phase() ~= "WaitingForPlayers" end))
+	for size = 3, 5 do
+		-- The next player joins during the last results screen, except for the first round.
+		StudioTestService:AddPlayers(1)
+		check(`{size} players are in`, waitFor(60, function() return #Players:GetPlayers() == size end))
+		if size > 3 then settings.HuntSeconds, settings.ResultsSeconds = 5, 3 end
+		-- Hold the countdown until the newcomer's character is standing in the lobby.
+		check(`a round starts with {size}`, waitFor(60, function() return phase() == "HidePhase" and #Round.activeHiders() == size - 1 end), #Round.activeHiders() + 1)
+		task.wait(1.5)
+		local seekers, hiders, states = survey()
+		check(`{size} players: one Seeker, {size - 1} Hiders`, #seekers == 1 and #hiders == size - 1)
+		local rooms, count = {}, 0
+		for _, hider in hiders do
+			local at = root(hider).Position
+			local room = MapLayout.roomAt(MapLayout.build(), at.X, at.Y, at.Z)
+			if room and not rooms[room.id] then rooms[room.id] = true count += 1 end
+		end
+		check(`{size} players: Hiders start in different rooms`, count == size - 1)
+		settings.HuntSeconds = 60
+		check(`{size} players: hunt begins`, waitFor(20, function() return phase() == "HuntPhase" end))
+		task.wait(1)
+		ask:InvokeClient(seekers[1], "scan")
+		task.wait(0.6)
+		check(`{size} players: scan marks every Hider`, ask:InvokeClient(seekers[1], "state").markers == size - 1)
+		settings.ResultsSeconds = 12 -- time for the next client to load
+		for index, hider in hiders do
+			put(hider, 20, 0, -60, -20, -60) put(seekers[1], -10, 0, -60, 20, -60)
+			task.wait(1.4)
+			fireAt(seekers[1], hider)
+			waitFor(3, function() return #Round.activeHiders() == #hiders - index end)
+		end
+		check(`{size} players: tagging all {size - 1} wins for the Seeker`, waitFor(3, function() return phase() == "RoundEnd" end) and ask:InvokeClient(hiders[1], "state").outcome == "SeekerWins")
+		if size < 5 then settings.IntermissionSeconds = 25 end
+	end
+	for _, player in Players:GetPlayers() do
+		local errors = ask:InvokeClient(player, "state").errors
+		check(`{player.Name} client log is clean`, #errors == 0, table.concat(errors, " | "))
+	end
+end
+
+-- The full five-player match. The minimum is raised to five so nobody is left out while clients load.
 local function run()
-	check("four players do not start a round", waitFor(40, function() return #Players:GetPlayers() == 4 end) and not waitFor(4, function() return phase() ~= "WaitingForPlayers" end))
+	settings.MinPlayers = 5
+	check("nobody starts below the minimum", waitFor(40, function() return #Players:GetPlayers() == 4 end) and not waitFor(4, function() return phase() ~= "WaitingForPlayers" end))
 	StudioTestService:AddPlayers(1)
 	check("fifth player starts the intermission", waitFor(60, function() return phase() == "Intermission" end))
 	check("hide phase begins", waitFor(30, function() return phase() == "HidePhase" end))
@@ -317,7 +362,7 @@ local function run()
 end
 
 task.spawn(function()
-	local ok, err = xpcall(if args.mode == "walk" then walk elseif args.mode == "visual" then visual else run, debug.traceback)
+	local ok, err = xpcall(if args.mode == "walk" then walk elseif args.mode == "small" then small elseif args.mode == "visual" then visual else run, debug.traceback)
 	if not ok then check("harness ran to the end", false, err) end
 	finish()
 end)

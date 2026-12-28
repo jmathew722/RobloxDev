@@ -3,7 +3,7 @@
 | Milestone | State |
 |---|---|
 | M0 Foundation | done |
-| M1 Five-player rounds | done, tested with five clients |
+| M1 Rounds for 3 to 5 players | done, tested with three, four and five clients |
 | M2 Mansion | done: 51 areas, 3 floors, 4 staircases |
 | M3 Outline vision | done, tested and checked by eye |
 | M4 Tag gun | done, tested with five clients |

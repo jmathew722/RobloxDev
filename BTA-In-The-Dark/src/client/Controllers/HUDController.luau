@@ -64,7 +64,7 @@ local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 	if revealed and new.role == "Seeker" then
 		showCard(
 			"YOU ARE THE SEEKER",
-			`You see only white outlines. Tag all four Hiders with your light blaster. Scan every {Config.ScanCooldownSeconds} seconds to reveal where they are. You are released when the countdown ends.`,
+			`You see only white outlines. Tag all {new.hidersTotal} Hiders with your light blaster. Scan every {Config.ScanCooldownSeconds} seconds to reveal where they are. You are released when the countdown ends.`,
 			8
 		)
 	elseif revealed and new.role == "Hider" then
@@ -129,9 +129,9 @@ local function render()
 	end
 
 	if s.phase == "WaitingForPlayers" then
-		ui.lobbyStatus.Text = `Waiting for players: {s.readyCount}/{s.matchSize}`
+		ui.lobbyStatus.Text = `Waiting for players: {s.readyCount} of {s.minPlayers} needed`
 	elseif s.phase == "Intermission" then
-		ui.lobbyStatus.Text = `Round starts in {math.max(0, math.ceil(left))}`
+		ui.lobbyStatus.Text = `Round starts in {math.max(0, math.ceil(left))} with {s.readyCount} players`
 	elseif s.phase == "HuntPhase" then
 		ui.lobbyStatus.Text =
 			`{if s.status == "Eliminated" then "You were found" else "Round in progress"}: {TimeFormat.clock(

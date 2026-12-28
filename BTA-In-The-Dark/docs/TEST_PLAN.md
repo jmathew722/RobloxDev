@@ -21,6 +21,12 @@ Open `build/test.rbxlx` and run this in Studio's command bar. It plays three rou
 print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(4, { name = "bta" }))
 ```
 
+For rounds of three, four and five at the game's real minimum:
+
+```lua
+print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, { name = "bta", mode = "small" }))
+```
+
 For stairs and routes, with one player:
 
 ```lua
@@ -31,10 +37,11 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "bta", 
 
 | Check | Result |
 |---|---|
-| Rules | 18 of 18 passed |
+| Rules | 21 of 21 passed |
 | Map | 0 problems, 51 areas |
 | Type check, lint, format | clean |
-| Five-client run, three rounds | 52 of 53 passed, 6 of them about sound. The miss was the clean-log check on one client: Roblox's own player list logged an error. Two earlier tries did not start because Studio opened one test client as an editor |
+| Five-client run, three rounds | 53 of 53 passed, 6 of them about sound. Some tries do not start because Studio fails to open every test client; close Studio and run it again |
+| Rounds of 3, 4 and 5 clients | 27 of 27 passed |
 | Path to all 51 areas; all four stairs walked both ways | 10 of 10 passed |
 | Seeker view, figures, markers, role card | looked at in Studio, desktop and iPhone 13 size |
 | Mouse, Q, and both touch buttons | pressed in Studio, requests reached the server |
@@ -44,7 +51,7 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "bta", 
 
 ## Still to do by hand
 
-- [ ] Play a full match at real length with five people
+- [ ] Play a full match at real length with three to five people
 - [ ] Gamepad buttons (bound, never pressed)
 - [ ] A real phone, for frame rate and thumb reach
 - [ ] Listen to the sounds in a real match and judge the mix

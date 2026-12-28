@@ -4,7 +4,8 @@
 **Engine:** Roblox Studio / Luau  
 **Genre:** Asymmetric multiplayer hide-and-seek suspense  
 **Working title:** MANSION: BLACKOUT (temporary; verify naming availability before publishing)  
-**Match size:** Exactly 5 players, 1 seeker + 4 hiders
+**Match size:** Exactly 5 players, 1 seeker + 4 hiders  
+**Changed 28 December 2026 by the owner:** 3 to 5 players, 1 seeker and everyone else hides. This replaces every "exactly five" below.
 
 ## How to use this document
 

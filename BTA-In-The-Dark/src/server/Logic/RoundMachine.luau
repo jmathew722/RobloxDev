@@ -127,10 +127,12 @@ local function startRound(self: RoundMachine, ready: { number })
 	self.roundNumber += 1
 	self.roundId = `round-{self.roundNumber}-{math.floor(self.deps.now() * 1000)}`
 
-	for index = 1, config.MatchSize do
+	-- Everyone who is ready plays, up to the maximum.
+	local size = math.min(#ready, config.MaxPlayers)
+	for index = 1, size do
 		self.roster[index] = ready[index]
 	end
-	local seekerId = self.roster[self.deps.pick(config.MatchSize)]
+	local seekerId = self.roster[self.deps.pick(size)]
 	self.seekerId = seekerId
 	for _, userId in self.roster do
 		self.participants[userId] = {
@@ -154,12 +156,12 @@ function RoundMachine.step(self: RoundMachine)
 	local config, rules, now = deps.config, deps.rules, deps.now()
 
 	if self.phase == "WaitingForPlayers" then
-		if rules.canStart(#deps.readyIds(), config.MatchSize) then
+		if rules.canStart(#deps.readyIds(), config.MinPlayers) then
 			setPhase(self, "Intermission", now + config.IntermissionSeconds)
 		end
 	elseif self.phase == "Intermission" then
 		local ready = deps.readyIds()
-		if not rules.canStart(#ready, config.MatchSize) then
+		if not rules.canStart(#ready, config.MinPlayers) then
 			setPhase(self, "WaitingForPlayers", 0)
 		elseif rules.isExpired(now, self.deadline) then
 			startRound(self, ready)

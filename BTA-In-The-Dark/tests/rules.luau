@@ -23,7 +23,7 @@ local function eq(actual, expected, label)
 	end
 end
 
-local CONFIG = { MatchSize = 5, IntermissionSeconds = 15, HideSeconds = 20, HuntSeconds = 300, ResultsSeconds = 8 }
+local CONFIG = { MinPlayers = 3, MaxPlayers = 5, IntermissionSeconds = 15, HideSeconds = 20, HuntSeconds = 300, ResultsSeconds = 8 }
 
 local function world(seekerIndex)
 	local w = { time = 100, ready = {}, log = {}, prepareOk = true }
@@ -31,7 +31,7 @@ local function world(seekerIndex)
 		config = CONFIG,
 		rules = RoundRules,
 		now = function() return w.time end,
-		pick = function(n) eq(n, 5, "pick range") return seekerIndex or 1 end,
+		pick = function(n) eq(n, math.min(#w.ready, 5), "pick range") return seekerIndex or 1 end,
 		readyIds = function() return table.clone(w.ready) end,
 		hooks = {
 			prepare = function() table.insert(w.log, "prepare") return w.prepareOk end,
@@ -49,32 +49,66 @@ local function world(seekerIndex)
 	return w
 end
 
-test("one to four players never start", function()
-	for n = 1, 4 do
+test("one or two players never start", function()
+	for n = 1, 2 do
 		local w = world()
 		for i = 1, n do w.ready[i] = i end
 		for _ = 1, 50 do w.advance(10) end
 		eq(w.machine.phase, "WaitingForPlayers")
 	end
 end)
-test("fifth player starts the intermission, leaving cancels it", function()
+test("third player starts the intermission, dropping to two cancels it", function()
 	local w = world()
-	w.ready = { 1, 2, 3, 4, 5 }
+	w.ready = { 1, 2, 3 }
 	w.machine:step()
 	eq(w.machine.phase, "Intermission")
-	w.ready = { 1, 2, 3, 4 }
+	w.ready = { 1, 2 }
 	w.advance(20)
 	eq(w.machine.phase, "WaitingForPlayers")
 	eq(w.count("prepare"), 0)
 end)
-test("exactly one seeker and four hiders for every pick", function()
-	for index = 1, 5 do
-		local w = world(index)
-		w.toHide()
-		eq(w.machine.phase, "HidePhase")
-		eq(w.machine.seekerId, index)
-		eq(#w.machine:activeHiders(), 4)
+test("three, four and five players: one seeker, everyone else hides, for every pick", function()
+	for size = 3, 5 do
+		for index = 1, size do
+			local w = world(index)
+			for id = 1, size do w.ready[id] = id end
+			w.machine:step() w.advance(15)
+			eq(w.machine.phase, "HidePhase")
+			eq(#w.machine.roster, size)
+			eq(w.machine.seekerId, index)
+			eq(#w.machine:activeHiders(), size - 1)
+			eq(w.machine:hiderTotal(), size - 1)
+		end
 	end
+end)
+test("players who join during the intermission are in the round", function()
+	local w = world()
+	w.ready = { 1, 2, 3 }
+	w.machine:step() w.advance(5)
+	w.ready = { 1, 2, 3, 4, 5 }
+	w.advance(10)
+	eq(w.machine.phase, "HidePhase")
+	eq(#w.machine.roster, 5)
+end)
+test("someone leaving a full intermission does not cancel it", function()
+	local w = world()
+	w.ready = { 1, 2, 3, 4, 5 }
+	w.machine:step() w.advance(5)
+	w.ready = { 1, 3, 4, 5 }
+	w.advance(10)
+	eq(w.machine.phase, "HidePhase")
+	eq(#w.machine.roster, 4)
+	eq(w.machine.participants[2], nil)
+end)
+test("two tags win a three-player round", function()
+	local w = world()
+	w.ready = { 1, 2, 3 }
+	w.machine:step() w.advance(15) w.advance(20)
+	eq(w.machine:tag(w.machine.roundId, 1, 2), true)
+	eq(w.machine.phase, "HuntPhase")
+	eq(w.machine:tag(w.machine.roundId, 1, 3), true)
+	eq(w.machine.summary.outcome, "SeekerWins")
+	eq(w.machine.summary.tags, 2)
 end)
 test("a sixth ready player is not in the roster", function()
 	local w = world()

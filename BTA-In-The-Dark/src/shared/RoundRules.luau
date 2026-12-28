@@ -3,8 +3,8 @@
 
 local RoundRules = {}
 
-function RoundRules.canStart(readyCount: number, matchSize: number): boolean
-	return readyCount >= matchSize
+function RoundRules.canStart(readyCount: number, minPlayers: number): boolean
+	return readyCount >= minPlayers
 end
 
 -- The deadline itself counts as "time is up", so a shot exactly at the deadline is late.

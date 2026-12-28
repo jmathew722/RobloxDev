@@ -29,7 +29,7 @@ export type Snapshot = {
 	roundId: string,
 	deadline: number,
 	readyCount: number,
-	matchSize: number,
+	minPlayers: number,
 	hidersActive: number,
 	hidersTotal: number,
 	role: PlayerRole,

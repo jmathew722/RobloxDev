@@ -4,7 +4,8 @@
 return {
 	GameName = "BTA IN THE DARK",
 
-	MatchSize = 5,
+	MinPlayers = 3, -- a round starts once this many are ready
+	MaxPlayers = 5, -- most in one round, Seeker included; also the server size on Roblox
 	IntermissionSeconds = 15,
 	HideSeconds = 20,
 	HuntSeconds = 300,

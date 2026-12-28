@@ -8,7 +8,7 @@ local Palette = require(script.Parent.Palette)
 
 local LobbyBuilder = {}
 
-local RULES = [[One player is the Seeker. Four players hide.
+local RULES = [[3 to 5 players. One is the Seeker. Everyone else hides.
 
 SEEKER: you see only white outlines in the dark. Tag every Hider before time runs out. Scan every 20 seconds to reveal where they are.
 

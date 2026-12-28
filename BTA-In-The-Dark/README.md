@@ -1,6 +1,6 @@
 # BTA In The Dark
 
-A five-player Roblox hide-and-seek game in a three-floor mansion. One random player is the Seeker, who sees only white outlines on black. The other four hide.
+A Roblox hide-and-seek game for 3 to 5 players in a three-floor mansion. One random player is the Seeker, who sees only white outlines on black. Everyone else hides.
 
 | Seeker | Hider |
 |---|---|
@@ -9,7 +9,7 @@ A five-player Roblox hide-and-seek game in a three-floor mansion. One random pla
 - Hiders get 20 seconds to hide, then must survive 5 minutes.
 - The Seeker tags Hiders with a light blaster (one hit, 1.25 s between shots, 90 studs).
 - Every 20 seconds the Seeker can scan. It marks where each Hider was at that moment for 3 seconds, through walls and floors.
-- The Seeker wins by clearing out all four Hiders. Any Hider left when time runs out wins.
+- The Seeker wins by clearing out all the Hiders. Any Hider left when time runs out wins.
 
 | Action | Keyboard and mouse | Gamepad | Touch |
 |---|---|---|---|
@@ -18,9 +18,9 @@ A five-player Roblox hide-and-seek game in a three-floor mansion. One random pla
 
 ## Play it
 
-Open `place/BTA-In-The-Dark.rbxl` in Roblox Studio. A round needs five players: in the **Test** tab, choose a local server with **5 players** and start it.
+Open `place/BTA-In-The-Dark.rbxl` in Roblox Studio. A round needs at least three players: in the **Test** tab, choose a local server with **3 to 5 players** and start it.
 
-To try a round with fewer people, select **Workspace** and add number attributes such as `Test_MatchSize` = 2 or `Test_HuntSeconds` = 60. Any number in `src/shared/Config.luau` can be overridden this way. A text attribute `Test_ForceSeeker` set to a username picks the Seeker. These work only in Studio.
+To try a round with fewer people, select **Workspace** and add number attributes such as `Test_MinPlayers` = 2 or `Test_HuntSeconds` = 60. Any number in `src/shared/Config.luau` can be overridden this way. A text attribute `Test_ForceSeeker` set to a username picks the Seeker. These work only in Studio.
 
 ## Before you publish
 
@@ -42,7 +42,7 @@ Balance numbers are in `src/shared/Config.luau`. The map is data in `src/shared/
 
 ## Problems
 
-- **Stuck on "Waiting for players":** five players must be loaded and alive in the lobby.
+- **Stuck on "Waiting for players":** at least three players must be loaded and alive in the lobby.
 - **Rojo won't connect:** its Studio plugin and the `rojo` command must be the same major version. This project uses port 34880.
 - **Seeker sees only black with a message:** the outline view failed to build. Look for `[Vision]` in the Output window. It stays black on purpose.
 
