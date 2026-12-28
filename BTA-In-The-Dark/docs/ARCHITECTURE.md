@@ -18,7 +18,7 @@ client/Main
   WeaponController, ScanController, InputController, CameraController, HUDController,
   SoundController
 
-shared/  Config, Types, NetNames, RoundRules, MapLayout, MapValidator
+shared/  Config, Types, NetNames, RoundRules, MapLayout, Furniture, BoxShape, MapValidator
 ```
 
 ## Round state
@@ -28,6 +28,8 @@ shared/  Config, Types, NetNames, RoundRules, MapLayout, MapValidator
 ## One map, two uses
 
 `MapLayout` is a table of boxes and edges. The server turns the boxes into Parts. The Seeker's client turns the same boxes into black solids and the edges into white lines. Collision and outlines cannot disagree, because neither is drawn by hand.
+
+`Furniture` lists every piece as parts with a mode: `outlined` (solid, and the Seeker sees it), `solid`, or `detail` (decoration the Seeker never sees and shots pass through). `MapValidator.checkFurniture` rejects decoration that looks like cover but is not solid, parts that leave the footprint, and faces that would flicker. Surfaces are Roblox's built-in realistic materials, tinted by `Palette`, so there are no texture files to load.
 
 ## Seeker view
 

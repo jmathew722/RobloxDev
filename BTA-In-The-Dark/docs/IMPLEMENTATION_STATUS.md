@@ -15,5 +15,5 @@
 
 - **New ability:** follow `DetectionService` and `ScanController`.
 - **New objective:** add the win rule to `RoundRules.outcome`.
-- **New room or furniture:** add a row to `ROOMS` and `DOORS`, or a `PREFABS` entry.
+- **New room or furniture:** add a row to `ROOMS` and `DOORS`, or a `define` block in `src/shared/Furniture.luau`.
 - **Sound:** add a row to `CUES` in `SoundController`, then play it from the event that needs it.

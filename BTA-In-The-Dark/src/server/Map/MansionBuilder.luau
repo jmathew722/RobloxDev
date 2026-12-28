@@ -2,6 +2,7 @@
 -- Turns MapLayout data into Parts. Runs once at server start.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BoxShape = require(ReplicatedStorage.Shared.BoxShape)
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Palette = require(script.Parent.Palette)
 
@@ -10,6 +11,25 @@ local MansionBuilder = {}
 local function material(name: string): Enum.Material
 	return (Enum.Material :: any)[name]
 end
+
+-- A light polish on lacquer, brass and glazed china.
+local SHEEN: { [string]: number } = {
+	black = 0.06,
+	brass = 0.12,
+	copper = 0.1,
+	steel2 = 0.1,
+	marble = 0.04,
+	blueglaze = 0.08,
+	water = 0.15,
+	moon = 0.1,
+}
+
+-- Lamp fittings, drawn around the bulb: colour, diameter, height, offset from the bulb's centre.
+local FITTING = {
+	{ "brass", 1.6, 0.15, 1.02 }, -- ceiling plate
+	{ "brass", 0.2, 0.7, 0.75 }, -- rod
+	{ "brass", 1.1, 0.25, 0.45 }, -- cap
+}
 
 function MansionBuilder.build(layout: MapLayout.Layout): Model
 	local mansion = Instance.new("Model")
@@ -39,20 +59,19 @@ function MansionBuilder.build(layout: MapLayout.Layout): Model
 		part.Anchored = true
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
-		part.Size = Vector3.new(box.sx, box.sy, box.sz)
-		part.CFrame = CFrame.new(box.x, box.y, box.z)
+		BoxShape(part, box)
 		part.Color = Palette[box.color]
 		part.Material = material(box.material)
+		if box.material == "Glass" and box.color ~= "moon" then
+			part.Transparency = 0.25
+		end
+		part.Reflectance = SHEEN[box.color] or 0
 		if box.kind == "trim" then
 			-- Decoration: never blocks movement or shots, and never appears to the Seeker.
 			part.CanCollide = false
 			part.CanQuery = false
 			part.CanTouch = false
 			part.CastShadow = false
-			if box.color == "moon" then
-				part.Material = Enum.Material.Neon
-				part.Transparency = 0.35
-			end
 		else
 			part.CanTouch = false
 			part:SetAttribute("ProxyKind", box.kind)
@@ -74,17 +93,38 @@ function MansionBuilder.build(layout: MapLayout.Layout): Model
 		lamp.CanQuery = false
 		lamp.CanTouch = false
 		lamp.CastShadow = false
-		lamp.Size = Vector3.new(1.4, 1.4, 1.4)
+		lamp.Size = Vector3.new(1.1, 1.1, 1.1)
 		lamp.Position = Vector3.new(spec.x, spec.y, spec.z)
 		lamp.Color = Palette.lamp
 		lamp.Material = Enum.Material.Neon
 		local light = Instance.new("PointLight")
 		light.Range = spec.range
 		light.Brightness = 0.55
-		light.Color = Color3.fromRGB(255, 206, 150)
+		light.Color = Color3.fromRGB(255, 220, 178)
 		light.Shadows = false
 		light.Parent = lamp
 		lamp.Parent = folderFor(spec.room)
+		for _, fit in FITTING do
+			local part = Instance.new("Part")
+			part.Name = "LampFitting"
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			part.Material = Enum.Material.Metal
+			part.Color = Palette[fit[1] :: string]
+			BoxShape(part, {
+				x = spec.x,
+				y = spec.y + (fit[4] :: number),
+				z = spec.z,
+				sx = fit[2],
+				sy = fit[3],
+				sz = fit[2],
+				shape = "cylinder",
+			})
+			part.Parent = folderFor(spec.room)
+		end
 	end
 
 	local function marker(spot: MapLayout.Spot, tag: string)

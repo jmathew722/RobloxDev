@@ -38,7 +38,7 @@ lune run tests/rules                                     # round, weapon and sca
 lune run tests/map                                       # map connectivity and cover
 ```
 
-Balance numbers are in `src/shared/Config.luau`. The map is data in `src/shared/MapLayout.luau`.
+Balance numbers are in `src/shared/Config.luau`. The map is data in `src/shared/MapLayout.luau`, and furniture in `src/shared/Furniture.luau`.
 
 ## Problems
 

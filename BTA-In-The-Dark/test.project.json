@@ -29,8 +29,10 @@
           0.4
         ],
         "GlobalShadows": true,
-        "EnvironmentDiffuseScale": 0.2,
-        "EnvironmentSpecularScale": 0.3
+        "EnvironmentDiffuseScale": 0.4,
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": true,
+        "EnvironmentSpecularScale": 0.7
       }
     },
     "SoundService": {

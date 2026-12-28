@@ -7,6 +7,7 @@ local started = os.clock()
 local layout = MapLayout.build()
 print(string.format("built in %.0f ms", (os.clock() - started) * 1000))
 local report = MapValidator.check(layout, MapLayout.stairRect)
+for _, text in MapValidator.checkFurniture(MapLayout.furniture) do table.insert(report.problems, text) end
 for key, value in report.stats do
 	if type(value) == "table" then
 		local parts = {}

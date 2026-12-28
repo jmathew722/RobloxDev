@@ -15,26 +15,28 @@ local SoundController = {}
 type Cue = { id: number, volume: number, speed: number?, stop: number? }
 
 -- Free Creator Store audio; sources are listed in docs/AUDIO.md. Volumes were set from measured peaks.
-local LASER, SONAR, BELL = 115842676995967, 116046084124523, 87058958593472
+local LASER, SONAR = 115842676995967, 116046084124523
 local CUES: { [string]: Cue } = {
-	Shot = { id = LASER, volume = 0.4 },
-	TagConfirm = { id = BELL, volume = 0.4, speed = 2.5 },
+	Shot = { id = LASER, volume = 0.65 },
+	TagConfirm = { id = 1839884744, volume = 0.7 },
 	Scan = { id = SONAR, volume = 0.6 },
 	ScanWarning = { id = SONAR, volume = 0.5, speed = 0.75 },
 	Countdown = { id = 136924498052589, volume = 0.3, stop = 2.9 }, -- beeps at 0, 1 and 2 s
-	Release = { id = BELL, volume = 0.6 },
-	Tagged = { id = 1845391028, volume = 0.9 },
+	Release = { id = 1839895012, volume = 0.6 },
+	Tagged = { id = 1837950656, volume = 0.6 },
 	Win = { id = 120558599391303, volume = 0.5 },
-	Lose = { id = 1846887425, volume = 0.8 },
+	Lose = { id = 1837950639, volume = 0.6 },
 }
-local WIND = 9113203785 -- a very quiet recording, so its volume can go above 1 without clipping
-local WIND_PLAYING, WIND_LOBBY = 2, 0.8
+-- Background music: quiet in the lobby, up a little while hiding, full during the hunt, silent for the result.
+-- Kept low so nearby footsteps still come through.
+local MUSIC = 1839857793
+local MUSIC_LOBBY, MUSIC_HIDE, MUSIC_HUNT = 0.1, 0.16, 0.26
 local COUNTDOWN_SECONDS = 3
 local SHOT_FALLOFF = { [0] = 1, [15] = 0.8, [50] = 0.3, [110] = 0 }
 
 local players: { [string]: AudioPlayer } = {}
 local master: AudioFader
-local wind: AudioPlayer
+local music: AudioPlayer
 local shotPoint: Attachment
 local worldShot: AudioPlayer
 local enabled = true
@@ -80,14 +82,20 @@ end
 
 local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 	local playing = new.status == "Active" and (new.phase == "HidePhase" or new.phase == "HuntPhase")
-	TweenService:Create(wind, TweenInfo.new(2), { Volume = if playing then WIND_PLAYING else WIND_LOBBY })
-		:Play()
+	local level = MUSIC_LOBBY
+	if playing then
+		level = if new.phase == "HuntPhase" then MUSIC_HUNT else MUSIC_HIDE
+	elseif new.phase == "RoundEnd" then
+		level = 0
+	end
+	TweenService:Create(music, TweenInfo.new(0.8), { Volume = level }):Play()
 	if new.phase == old.phase then
 		return
 	end
 	players.Countdown:Stop()
 	if new.phase == "HuntPhase" and playing then
 		SoundController.play("Release")
+		music.TimePosition = 0 -- the hunt opens on the start of the track
 	elseif new.phase == "RoundEnd" and new.summary and new.role ~= "None" then
 		local outcome = new.summary.outcome
 		if outcome ~= "Aborted" then
@@ -133,12 +141,12 @@ function SoundController.init()
 		players[name] = player
 	end
 
-	wind = newPlayer("Wind", WIND, WIND_LOBBY)
-	wind.Looping = true
-	wind.LoopRegion = NumberRange.new(2, 84) -- skips the fades at each end of the recording
-	wind.Parent = folder
-	wire(wind, master)
-	wind:Play()
+	music = newPlayer("Music", MUSIC, MUSIC_LOBBY)
+	music.Looping = true
+	music.LoopRegion = NumberRange.new(2, 248) -- skips the ending
+	music.Parent = folder
+	wire(music, master)
+	music:Play()
 
 	shotPoint = Instance.new("Attachment")
 	shotPoint.Name = "ShotSound"
@@ -146,7 +154,7 @@ function SoundController.init()
 	local emitter = Instance.new("AudioEmitter")
 	emitter:SetDistanceAttenuation(SHOT_FALLOFF)
 	emitter.Parent = shotPoint
-	worldShot = newPlayer("WorldShot", LASER, 0.6)
+	worldShot = newPlayer("WorldShot", LASER, 0.8)
 	worldShot.Parent = shotPoint
 	wire(worldShot, emitter)
 

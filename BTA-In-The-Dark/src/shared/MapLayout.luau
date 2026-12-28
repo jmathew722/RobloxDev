@@ -4,7 +4,10 @@
 -- Plain numbers only (no Vector3), deterministic, and free of Roblox services: tests run it offline.
 -- Units are studs. x runs west to east, z runs back (-) to front (+), y is up.
 
+local Furniture = require("./Furniture")
+
 local MapLayout = {}
+MapLayout.furniture = Furniture
 
 MapLayout.STORY = 16 -- floor to floor
 MapLayout.CEILING = 15 -- clear height inside a room
@@ -40,8 +43,11 @@ export type Box = {
 	room: string?,
 	outlined: boolean,
 	prefab: string?,
+	shape: string?, -- nil = block; see BoxShape
 }
-export type Edge = { x: number, y: number, z: number, length: number, axis: string, room: string }
+-- yaw turns an "x" edge around the vertical; only the short segments of round outlines use it.
+export type Edge =
+	{ x: number, y: number, z: number, length: number, axis: string, room: string, yaw: number? }
 export type Door = {
 	a: string,
 	b: string,
@@ -627,255 +633,20 @@ local HIDER_SPAWN_ROOMS = {
 	"workshop",
 }
 
--- Prefab parts: x, bottom y, z, sx, sy, sz, color, material, outlined.
--- Depth runs along z; a wall prop's back is at -z.
-type Prefab = { w: number, d: number, wall: boolean, parts: { { any } } }
-local PREFABS: { [string]: Prefab } = {
-	pillar = { w = 3, d = 3, wall = false, parts = { { 0, 0, 0, 3, 15, 3, "marble", "Marble", true } } },
-	bookshelf = {
-		w = 7,
-		d = 1.8,
-		wall = true,
-		parts = {
-			{ 0, 0, 0, 7, 9.5, 1.8, "darkwood", "Wood", true },
-			{ 0, 4.6, 0.86, 6.6, 0.25, 0.2, "brass", "Metal", false },
-		},
-	},
-	stacks = {
-		w = 11,
-		d = 2,
-		wall = false,
-		parts = {
-			{ 0, 0, 0, 11, 9.5, 2, "darkwood", "Wood", true },
-			{ 0, 9.5, 0, 11.4, 0.4, 2.4, "wood", "Wood", false },
-		},
-	},
-	wardrobe = {
-		w = 6.4,
-		d = 4,
-		wall = true,
-		parts = {
-			{ 0, 0, -1.85, 6.4, 9, 0.3, "darkwood", "Wood", false },
-			{ -3.05, 0, 0, 0.3, 9, 4, "darkwood", "Wood", true },
-			{ 3.05, 0, 0, 0.3, 9, 4, "darkwood", "Wood", true },
-			{ 0, 9, 0, 6.6, 0.4, 4.2, "wood", "Wood", true },
-			{ -1.5, 0, 1.85, 2.8, 9, 0.3, "wood", "Wood", true },
-		},
-	},
-	nook = {
-		w = 9,
-		d = 4.6,
-		wall = true,
-		parts = {
-			{ -1.6, 0, 2, 5.8, 11, 0.5, "curtain", "Fabric", true },
-			{ 0, 11, 2, 9, 0.6, 0.7, "brass", "Metal", true },
-			{ 4.3, 0, 2, 0.4, 11, 0.5, "brass", "Metal", false },
-		},
-	},
-	fireplace = {
-		w = 9,
-		d = 2.4,
-		wall = true,
-		parts = {
-			{ 0, 0, 0, 9, 6.5, 2.4, "stone", "Slate", true },
-			{ 0, 6.5, 0.1, 10, 0.6, 2.8, "marble", "Marble", true },
-			{ 0, 7.1, -0.4, 6, 7.9, 1.6, "stone", "Slate", true },
-		},
-	},
-	dresser = { w = 5.5, d = 2.2, wall = true, parts = { { 0, 0, 0, 5.5, 4.2, 2.2, "wood", "Wood", true } } },
-	counter = { w = 9, d = 2.6, wall = true, parts = { { 0, 0, 0, 9, 3.6, 2.6, "slate", "Slate", true } } },
-	fridge = { w = 3.4, d = 3, wall = true, parts = { { 0, 0, 0, 3.4, 8, 3, "steel", "Metal", true } } },
-	rack = { w = 8, d = 2.4, wall = true, parts = { { 0, 0, 0, 8, 8.5, 2.4, "wood", "WoodPlanks", true } } },
-	clock = {
-		w = 2.4,
-		d = 1.8,
-		wall = true,
-		parts = {
-			{ 0, 0, 0, 2.4, 9.5, 1.8, "darkwood", "Wood", true },
-			{ 0, 6.8, 0.85, 1.6, 1.6, 0.2, "lamp", "SmoothPlastic", true },
-		},
-	},
-	desk = {
-		w = 7,
-		d = 3.4,
-		wall = false,
-		parts = {
-			{ 0, 3, 0, 7, 0.5, 3.4, "wood", "Wood", true },
-			{ -2.9, 0, 0, 1.1, 3, 3, "darkwood", "Wood", true },
-			{ 2.9, 0, 0, 1.1, 3, 3, "darkwood", "Wood", true },
-		},
-	},
-	table = {
-		w = 6,
-		d = 4,
-		wall = false,
-		parts = {
-			{ 0, 2.8, 0, 6, 0.4, 4, "wood", "Wood", true },
-			{ 0, 0, 0, 1.4, 2.8, 1.4, "darkwood", "Wood", true },
-		},
-	},
-	longtable = {
-		w = 16,
-		d = 4.6,
-		wall = false,
-		parts = {
-			{ 0, 3, 0, 16, 0.5, 4.6, "wood", "Wood", true },
-			{ -5.5, 0, 0, 1.4, 3, 3, "darkwood", "Wood", true },
-			{ 5.5, 0, 0, 1.4, 3, 3, "darkwood", "Wood", true },
-		},
-	},
-	island = { w = 9, d = 4, wall = false, parts = { { 0, 0, 0, 9, 3.8, 4, "slate", "Slate", true } } },
-	sofa = {
-		w = 8,
-		d = 3.4,
-		wall = false,
-		parts = {
-			{ 0, 0, 0.3, 8, 1.8, 2.8, "fabric", "Fabric", true },
-			{ 0, 0, -1.35, 8, 4.8, 0.7, "fabric", "Fabric", true },
-			{ -3.7, 1.8, 0.3, 0.6, 1, 2.8, "fabric", "Fabric", false },
-			{ 3.7, 1.8, 0.3, 0.6, 1, 2.8, "fabric", "Fabric", false },
-		},
-	},
-	armchair = {
-		w = 3.8,
-		d = 3.4,
-		wall = false,
-		parts = {
-			{ 0, 0, 0.3, 3.8, 1.8, 2.8, "curtain", "Fabric", true },
-			{ 0, 0, -1.35, 3.8, 5.2, 0.7, "curtain", "Fabric", true },
-		},
-	},
-	screen = {
-		w = 7,
-		d = 0.5,
-		wall = false,
-		parts = {
-			{ 0, 0, 0, 7, 7.5, 0.5, "fabric", "Fabric", true },
-			{ 0, 7.5, 0, 7.2, 0.3, 0.6, "brass", "Metal", false },
-		},
-	},
-	partition = {
-		w = 14,
-		d = 1,
-		wall = false,
-		parts = {
-			{ 0, 0, 0, 14, 10.5, 1, "plaster", "SmoothPlastic", true },
-			{ 0, 4, 0, 6, 4, 1.2, "brass", "Metal", true },
-		},
-	},
-	crates = {
-		w = 5.5,
-		d = 5,
-		wall = false,
-		parts = {
-			{ -0.3, 0, 0, 4.8, 4.6, 5, "crate", "WoodPlanks", true },
-			{ 0.2, 4.6, -0.3, 3.6, 3.4, 3.6, "crate", "WoodPlanks", true },
-		},
-	},
-	barrels = {
-		w = 4,
-		d = 4,
-		wall = false,
-		parts = {
-			{ 0, 0, 0, 4, 5.6, 4, "crate", "Wood", true },
-			{ 0, 2.6, 0, 4.1, 0.4, 4.1, "steel", "Metal", false },
-		},
-	},
-	boiler = {
-		w = 6,
-		d = 6,
-		wall = false,
-		parts = {
-			{ 0, 0, 0, 6, 10, 6, "steel", "DiamondPlate", true },
-			{ 0, 10, 0, 2, 5, 2, "steel", "Metal", true },
-		},
-	},
-	plant = {
-		w = 2.8,
-		d = 2.8,
-		wall = false,
-		parts = {
-			{ 0, 0, 0, 2.2, 2, 2.2, "clay", "Slate", true },
-			{ 0, 2, 0, 2.8, 4.8, 2.8, "leaf", "Grass", true },
-		},
-	},
-	hedge = { w = 9, d = 2.4, wall = false, parts = { { 0, 0, 0, 9, 7.5, 2.4, "leaf", "Grass", true } } },
-	statue = {
-		w = 3,
-		d = 3,
-		wall = false,
-		parts = {
-			{ 0, 0, 0, 3, 2.6, 3, "marble", "Marble", true },
-			{ 0, 2.6, 0, 1.9, 4.4, 1.3, "stone", "Marble", true },
-			{ 0, 7, 0, 1.2, 1.3, 1.2, "stone", "Marble", true },
-		},
-	},
-	mannequin = {
-		w = 2.2,
-		d = 2.2,
-		wall = false,
-		parts = {
-			{ 0, 0, 0, 0.4, 2.4, 0.4, "brass", "Metal", true },
-			{ 0, 2.4, 0, 2, 3, 1.1, "plaster", "Fabric", true },
-			{ 0, 5.4, 0, 1.1, 1.2, 1.1, "plaster", "Fabric", true },
-		},
-	},
-	bench = { w = 7, d = 2, wall = true, parts = { { 0, 0, 0, 7, 1.9, 2, "wood", "Wood", true } } },
-	pew = {
-		w = 10,
-		d = 2.2,
-		wall = false,
-		parts = {
-			{ 0, 0, 0.3, 10, 1.7, 1.6, "darkwood", "Wood", true },
-			{ 0, 0, -0.8, 10, 4.8, 0.6, "darkwood", "Wood", true },
-		},
-	},
-	billiard = {
-		w = 10,
-		d = 5.4,
-		wall = false,
-		parts = {
-			{ 0, 2, 0, 10, 1.4, 5.4, "leaf", "Fabric", true },
-			{ 0, 0, 0, 7, 2, 3.4, "darkwood", "Wood", true },
-		},
-	},
-	piano = {
-		w = 6.4,
-		d = 6,
-		wall = false,
-		parts = {
-			{ 0, 0, 0, 6.4, 4.4, 6, "black", "SmoothPlastic", true },
-			{ -0.6, 4.4, -1, 5, 3.6, 0.3, "black", "SmoothPlastic", true },
-		},
-	},
-	bed = {
-		w = 7,
-		d = 9,
-		wall = true,
-		parts = {
-			{ 0, 0, 0, 7, 2.6, 9, "fabric", "Fabric", true },
-			{ 0, 0, -4.2, 7.6, 6.5, 0.6, "darkwood", "Wood", true },
-		},
-	},
-	bathtub = { w = 8, d = 4, wall = true, parts = { { 0, 0, 0, 8, 2.8, 4, "marble", "Marble", true } } },
-	washer = { w = 3.6, d = 3.4, wall = true, parts = { { 0, 0, 0, 3.6, 4.4, 3.4, "steel", "Metal", true } } },
-	workbench = {
-		w = 9,
-		d = 3.4,
-		wall = true,
-		parts = {
-			{ 0, 3, 0, 9, 0.6, 3.4, "wood", "WoodPlanks", true },
-			{ -3.8, 0, 0, 1, 3, 3, "darkwood", "Wood", true },
-			{ 3.8, 0, 0, 1, 3, 3, "darkwood", "Wood", true },
-			{ 0, 3.6, -1.5, 9, 4, 0.4, "darkwood", "Wood", true },
-		},
-	},
-	trunk = {
-		w = 4.6,
-		d = 2.8,
-		wall = false,
-		parts = { { 0, 0, 0, 4.6, 2.8, 2.8, "wood", "WoodPlanks", true } },
-	},
+-- What each kind of room is floored with.
+local FLOORS: { [string]: string } = {
+	wood = "WoodPlanks",
+	blue = "WoodPlanks",
+	red = "Carpet",
+	stone = "CeramicTiles",
+	hall = "Marble",
+	cellar = "Cobblestone",
+}
+
+-- Upholstery follows the room: blue by default, green among the books, pale in tiled rooms.
+local CLOTH: { [string]: { [string]: string } } = {
+	wood = { fabric = "moss", fabric2 = "moss2" },
+	stone = { fabric = "linen", fabric2 = "linen2" },
 }
 
 type Rect = { x0: number, x1: number, z0: number, z1: number }
@@ -968,7 +739,8 @@ function MapLayout.build(): Layout
 		material: string,
 		room: string?,
 		outlined: boolean?,
-		prefab: string?
+		prefab: string?,
+		shape: string?
 	)
 		table.insert(boxes, {
 			x = x,
@@ -983,6 +755,7 @@ function MapLayout.build(): Layout
 			room = room,
 			outlined = outlined == true,
 			prefab = prefab,
+			shape = shape,
 		})
 	end
 	-- An outline segment from lo to hi along one axis; long ones are split so distance fading is local.
@@ -1013,6 +786,38 @@ function MapLayout.build(): Layout
 				line("x", x - hx, x + hx, y + a * hy, z + b * hz, room)
 				line("y", y - hy, y + hy, x + a * hx, z + b * hz, room)
 				line("z", z - hz, z + hz, x + a * hx, y + b * hy, room)
+			end
+		end
+	end
+
+	-- An upright cylinder: an eight-sided ring at each end and four uprights.
+	local function outlineRound(x: number, y: number, z: number, diameter: number, sy: number, room: string)
+		local radius = diameter / 2 * 1.09 -- just outside the surface, or the solid would hide the lines
+		local step = math.pi / 4
+		local flat, side = radius * math.cos(step / 2), 2 * radius * math.sin(step / 2)
+		for index = 0, 7 do
+			local angle = index * step
+			for _, end_ in { -1, 1 } do
+				table.insert(edges, {
+					x = x + math.cos(angle) * flat,
+					y = y + end_ * sy / 2,
+					z = z + math.sin(angle) * flat,
+					length = side,
+					axis = "x",
+					room = room,
+					yaw = math.atan2(-math.cos(angle), -math.sin(angle)),
+				})
+			end
+			if index % 2 == 0 then
+				local corner = angle + step / 2
+				line(
+					"y",
+					y - sy / 2,
+					y + sy / 2,
+					x + math.cos(corner) * radius,
+					z + math.sin(corner) * radius,
+					room
+				)
 			end
 		end
 	end
@@ -1079,18 +884,15 @@ function MapLayout.build(): Layout
 				material,
 				room.id
 			)
+			-- Plaster on the underside, for the room below.
+			if top > FLOOR_Y.Basement then
+				local x, z, sx, sz = (p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, p.x1 - p.x0, p.z1 - p.z0
+				box(x, top - 1.05, z, sx, 0.1, sz, "trim", "ceiling", "Plaster", room.id)
+			end
 		end
 	end
 	for _, room in rooms do
-		slab(
-			room,
-			room.y,
-			"floor_" .. room.theme,
-			if room.theme == "stone" or room.theme == "cellar"
-				then "Slate"
-				elseif room.theme == "hall" then "Marble"
-				else "WoodPlanks"
-		)
+		slab(room, room.y, "floor_" .. room.theme, FLOORS[room.theme])
 		if room.floor == "Upper" or room.sealed then
 			slab(room, room.y + STORY, "roof", "Slate")
 		end
@@ -1184,6 +986,24 @@ function MapLayout.build(): Layout
 					line("z", from, to, face, y, room.id)
 				end
 			end
+			-- Decoration on this wall: along, height, distance out, length, tall, thick.
+			local function fix(
+				along: number,
+				y: number,
+				out: number,
+				length: number,
+				tall: number,
+				thick: number,
+				color: string,
+				material: string
+			)
+				local at = side.line + side.dir * (WALL / 2 + out)
+				if side.axis == "x" then
+					box(along, y, at, length, tall, thick, "trim", color, material, room.id)
+				else
+					box(at, y, along, thick, tall, length, "trim", color, material, room.id)
+				end
+			end
 			level(top, lo, hi)
 			local openings: { Door } = {}
 			for _, door in doors do
@@ -1201,35 +1021,11 @@ function MapLayout.build(): Layout
 			local cursor = lo
 			local function baseboard(from: number, to: number)
 				level(bottom, from, to)
-				local panel = side.line + side.dir * (WALL / 2 + 0.1)
 				if to - from > 0.1 and not room.sealed then
-					if side.axis == "x" then
-						box(
-							(from + to) / 2,
-							room.y + 1.9,
-							panel,
-							to - from,
-							3.8,
-							0.2,
-							"trim",
-							"panel_" .. room.theme,
-							"Wood",
-							room.id
-						)
-					else
-						box(
-							panel,
-							room.y + 1.9,
-							(from + to) / 2,
-							0.2,
-							3.8,
-							to - from,
-							"trim",
-							"panel_" .. room.theme,
-							"Wood",
-							room.id
-						)
-					end
+					local middle, length = (from + to) / 2, to - from
+					fix(middle, room.y + 1.9, 0.1, length, 3.8, 0.2, "panel_" .. room.theme, "Wood")
+					fix(middle, room.y + 3.85, 0.12, length, 0.25, 0.24, "darkwood", "Wood")
+					fix(middle, room.y + 0.3, 0.115, length, 0.6, 0.23, "darkwood", "Wood")
 				end
 			end
 			for _, door in openings do
@@ -1244,36 +1040,19 @@ function MapLayout.build(): Layout
 					end
 				end
 				level(room.y + door.height, a, b)
-				local frame = side.line + side.dir * (WALL / 2 + 0.15)
 				for _, edge in { a - 0.35, b + 0.35 } do
-					if side.axis == "x" then
-						box(
-							edge,
-							room.y + door.height / 2,
-							frame,
-							0.7,
-							door.height,
-							0.3,
-							"trim",
-							"darkwood",
-							"Wood",
-							room.id
-						)
-					else
-						box(
-							frame,
-							room.y + door.height / 2,
-							edge,
-							0.3,
-							door.height,
-							0.7,
-							"trim",
-							"darkwood",
-							"Wood",
-							room.id
-						)
-					end
+					fix(edge, room.y + door.height / 2, 0.15, 0.7, door.height, 0.3, "darkwood", "Wood")
 				end
+				fix(
+					door.at,
+					room.y + door.height + 0.35,
+					0.17,
+					door.width + 1.8,
+					0.7,
+					0.34,
+					"darkwood",
+					"Wood"
+				)
 			end
 			baseboard(cursor, hi)
 			-- Tall moonlit windows on walls that face outside.
@@ -1295,11 +1074,15 @@ function MapLayout.build(): Layout
 					local count = math.floor((side.hi - side.lo) / 13)
 					for index = 1, count do
 						local at = side.lo + (side.hi - side.lo) * (index - 0.5) / count
-						local pane = side.line + side.dir * (WALL / 2 + 0.06)
-						if side.axis == "x" then
-							box(at, room.y + 9, pane, 4, 8, 0.12, "trim", "moon", "Glass", room.id)
-						else
-							box(pane, room.y + 9, at, 0.12, 8, 4, "trim", "moon", "Glass", room.id)
+						local y = room.y + 9
+						fix(at, y, 0.06, 4, 8, 0.12, "moon", "Glass")
+						for _, offset in { -2, 2 } do
+							fix(at + offset, y, 0.15, 0.4, 8.4, 0.3, "wood", "Wood")
+							fix(at, y + offset * 2, 0.16, 4.4, 0.4, 0.32, "wood", "Wood")
+						end
+						fix(at, y, 0.1, 0.16, 8, 0.2, "wood", "Wood")
+						for _, offset in { -1.35, 1.35 } do
+							fix(at, y + offset, 0.09, 4, 0.16, 0.18, "wood", "Wood")
 						end
 					end
 				end
@@ -1453,7 +1236,7 @@ function MapLayout.build(): Layout
 
 	-- Props. GAP keeps every walkway wide enough that an avatar cannot get wedged.
 	local GAP = 3.4
-	local skipped = 0
+	local skipped, props = 0, 0
 	for roomIndex, room in rooms do
 		local random = newRandom(7919 * roomIndex + 104729)
 		local placed: { Rect } = {}
@@ -1471,7 +1254,7 @@ function MapLayout.build(): Layout
 			return true
 		end
 		local function place(name: string, x: number, z: number, turn: number)
-			local prefab = PREFABS[name]
+			local prefab = Furniture[name]
 			local quarter = turn % 2 == 1
 			local w, d = if quarter then prefab.d else prefab.w, if quarter then prefab.w else prefab.d
 			local rect = { x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2 }
@@ -1479,8 +1262,10 @@ function MapLayout.build(): Layout
 				return false
 			end
 			table.insert(placed, rect)
-			for _, part in prefab.parts do
-				local px, pz = part[1], part[3]
+			props += 1
+			local cloth = CLOTH[room.theme]
+			for index, part in prefab.parts do
+				local px, pz = part.x, part.z
 				-- turn 0 faces +z, 1 faces +x, 2 faces -z, 3 faces -x
 				local ox, oz
 				if turn == 0 then
@@ -1492,11 +1277,41 @@ function MapLayout.build(): Layout
 				else
 					ox, oz = -pz, px
 				end
-				local sx, sz = if quarter then part[6] else part[4], if quarter then part[4] else part[6]
-				local cy = room.y + part[2] + part[5] / 2
-				box(x + ox, cy, z + oz, sx, part[5], sz, "prop", part[7], part[8], room.id, part[9], name)
-				if part[9] then
-					outline(x + ox, cy, z + oz, sx, part[5], sz, room.id)
+				local sx, sz = if quarter then part.sz else part.sx, if quarter then part.sx else part.sz
+				local cy = room.y + part.y + part.sy / 2
+				local color = part.color :: string
+				local shape = part.shape
+				if color == "book" or color == "art" then
+					color = `{color}{(index * 7 + props * 3) % 5 + 1}`
+				elseif cloth and cloth[color] then
+					color = cloth[color]
+				end
+				if quarter and shape == "rollx" then
+					shape = "rollz"
+				elseif quarter and shape == "rollz" then
+					shape = "rollx"
+				end
+				local kind = if part.mode == "detail" then "trim" else "prop"
+				local lined = part.mode == "outlined"
+				box(
+					x + ox,
+					cy,
+					z + oz,
+					sx,
+					part.sy,
+					sz,
+					kind,
+					color,
+					part.material,
+					room.id,
+					lined,
+					name,
+					shape
+				)
+				if lined and shape == "cylinder" then
+					outlineRound(x + ox, cy, z + oz, sx, part.sy, room.id)
+				elseif lined then
+					outline(x + ox, cy, z + oz, sx, part.sy, sz, room.id)
 				end
 			end
 			return true
@@ -1512,8 +1327,8 @@ function MapLayout.build(): Layout
 				continue
 			end
 			local name, countText = string.match(token, "^(%a+)%*?(%d*)$")
-			assert(name and PREFABS[name], `unknown prop {token}`)
-			local prefab = PREFABS[name]
+			assert(name and Furniture[name], `unknown prop {token}`)
+			local prefab = Furniture[name]
 			for _ = 1, tonumber(countText) or 1 do
 				local done = false
 				for _ = 1, 120 do

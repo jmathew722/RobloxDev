@@ -197,7 +197,7 @@ local function run()
 	check("Seeker released into the entrance", root(seeker).Position.Z < 92)
 	check("Seeker holds the blaster", seeker.Character:FindFirstChild("TagBlaster") ~= nil)
 
-	check("countdown and bell play for both sides", heard(seeker, "Countdown") == 1 and heard(seeker, "Release") == 1 and heard(hiders[1], "Countdown") == 1 and heard(hiders[1], "Release") == 1)
+	check("countdown and release hit play for both sides", heard(seeker, "Countdown") == 1 and heard(seeker, "Release") == 1 and heard(hiders[1], "Countdown") == 1 and heard(hiders[1], "Release") == 1)
 
 	-- Scan: Hiders on three floors.
 	put(hiders[1], 0, 0, -40) put(hiders[2], -96, 16, 60) put(hiders[3], 0, -16, 26) put(hiders[4], 100, 0, -60)

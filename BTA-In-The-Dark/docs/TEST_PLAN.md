@@ -34,12 +34,13 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "bta", 
 | Rules | 18 of 18 passed |
 | Map | 0 problems, 51 areas |
 | Type check, lint, format | clean |
-| Five-client run, three rounds | 53 of 53 passed, 6 of them about sound |
+| Five-client run, three rounds | 52 of 53 passed, 6 of them about sound. The miss was the clean-log check on one client: Roblox's own player list logged an error. Two earlier tries did not start because Studio opened one test client as an editor |
 | Path to all 51 areas; all four stairs walked both ways | 10 of 10 passed |
 | Seeker view, figures, markers, role card | looked at in Studio, desktop and iPhone 13 size |
 | Mouse, Q, and both touch buttons | pressed in Studio, requests reached the server |
-| Each sound, and the off switch | output level measured in Studio; loudest peak 0.84 of 1 |
-| Frame rate in the Seeker view | 60 FPS on a Mac with about 3,000 parts in view |
+| Each sound, and the off switch | output level measured over the music in Studio; loudest peak 0.75 of 1 |
+| Frame rate in the Seeker view | 60 FPS on a Mac in four rooms, up to 1,900 parts in view |
+| Frame rate in the Hider view | 60 FPS on the same Mac in five rooms; the mansion is about 12,000 parts, untested on a phone |
 
 ## Still to do by hand
 

@@ -5,9 +5,77 @@
 local MapValidator = {}
 
 local RADIUS = 1.05 -- half the width of a standing avatar's colliding body
+local OVERHANG = 0.351 -- how far a cornice or handle may stick out
 local BODY_LOW, BODY_HIGH = 1.2, 5 -- anything lower can be stepped over
 
 export type Report = { problems: { string }, stats: { [string]: any } }
+
+-- Checks every piece of furniture on its own. Decoration must stay on the footprint, must not look like
+-- cover that a shot would pass through, and no two faces may share a plane (they would flicker; undersides near the floor are never seen).
+function MapValidator.checkFurniture(furniture: any): { string }
+	local problems: { string } = {}
+	local AXES = { { "x", "sx" }, { "y", "sy" }, { "z", "sz" } }
+	local function range(part: any, axis: { string }): (number, number)
+		local low = if axis[1] == "y" then part.y else part[axis[1]] - part[axis[2]] / 2
+		return low, low + part[axis[2]]
+	end
+	local function shared(a: any, b: any, axis: { string }): number
+		local a0, a1 = range(a, axis)
+		local b0, b1 = range(b, axis)
+		return math.min(a1, b1) - math.max(a0, b0)
+	end
+	for name, prefab in furniture do
+		for i, part in prefab.parts do
+			if
+				math.abs(part.x) + part.sx / 2 > prefab.w / 2 + OVERHANG
+				or math.abs(part.z) + part.sz / 2 > prefab.d / 2 + OVERHANG
+				or part.y < 0
+				or part.y + part.sy > 15
+			then
+				table.insert(problems, `{name} part {i} leaves its footprint`)
+			end
+			if part.mode == "detail" then
+				-- How far the decoration sticks out past the nearest solid, on its best side.
+				local best = math.huge
+				for _, other in prefab.parts do
+					if other.mode ~= "detail" then
+						local worst = 0
+						for _, axis in AXES do
+							local a0, a1 = range(part, axis)
+							local b0, b1 = range(other, axis)
+							worst = math.max(worst, b0 - a0, a1 - b1)
+						end
+						best = math.min(best, worst)
+					end
+				end
+				local wide = math.max(part.sx, part.sz)
+				if part.sy >= 1.8 and wide >= 1.8 and best > 0.7 then
+					table.insert(problems, `{name} part {i} looks like cover but is not solid`)
+				end
+			end
+			for j = i + 1, #prefab.parts do
+				local other = prefab.parts[j]
+				if part.shape or other.shape then
+					continue
+				end
+				for k, axis in AXES do
+					local u, v = AXES[k % 3 + 1], AXES[(k + 1) % 3 + 1]
+					if shared(part, other, u) > 0.02 and shared(part, other, v) > 0.02 then
+						local a0, a1 = range(part, axis)
+						local b0, b1 = range(other, axis)
+						if
+							math.abs(a0 - b0) < 0.009 and not (axis[1] == "y" and a0 < 3)
+							or math.abs(a1 - b1) < 0.009
+						then
+							table.insert(problems, `{name} parts {i} and {j} share a face on {axis[1]}`)
+						end
+					end
+				end
+			end
+		end
+	end
+	return problems
+end
 
 function MapValidator.check(layout: any, stairRect: (any) -> any): Report
 	local problems: { string } = {}

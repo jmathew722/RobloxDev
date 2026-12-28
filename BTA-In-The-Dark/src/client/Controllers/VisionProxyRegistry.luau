@@ -3,6 +3,7 @@
 -- Solids hide what is behind them (real depth), edges are what the Seeker sees.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local BoxShape = require(Shared.BoxShape)
 local MapLayout = require(Shared.MapLayout)
 
 local Registry = {}
@@ -66,6 +67,7 @@ function Registry.new(world: WorldModel, range: number)
 		if box.kind ~= "trim" then
 			local part =
 				newPart(Vector3.new(box.sx, box.sy, box.sz), Vector3.new(box.x, box.y, box.z), Color3.new())
+			BoxShape(part, box)
 			if box.kind == "prop" and box.room then
 				part.Parent = self.rooms[box.room].model
 			else
@@ -84,6 +86,9 @@ function Registry.new(world: WorldModel, range: number)
 		local position = Vector3.new(edge.x, edge.y, edge.z)
 		local part = newPart(size, position, Color3.new())
 		part.Transparency = 1
+		if edge.yaw then
+			part.CFrame = CFrame.new(position) * CFrame.Angles(0, edge.yaw, 0)
+		end
 		local proxy = self.rooms[edge.room]
 		part.Parent = proxy.model
 		table.insert(
