@@ -1,0 +1,264 @@
+--!strict
+-- Black solids and white edges for the Seeker's view, built once from MapLayout.
+-- Solids hide what is behind them (real depth), edges are what the Seeker sees.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage.Shared
+local MapLayout = require(Shared.MapLayout)
+
+local Registry = {}
+Registry.__index = Registry
+
+type EdgeRecord = { part: Part, position: Vector3, half: number, axis: string, level: number }
+type RoomProxy = { model: Model, edges: { EdgeRecord }, shown: boolean }
+type Portal = { room: string, door: MapLayout.Door }
+
+local LEVELS = 8 -- brightness steps between near (white) and the edge of sight (gone)
+local EDGE_WIDTH = 0.13
+local layout = MapLayout.build()
+
+local function newPart(size: Vector3, position: Vector3, color: Color3): Part
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.SmoothPlastic
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Size = size
+	part.Position = position
+	part.Color = color
+	return part
+end
+Registry.newPart = newPart
+
+function Registry.new(world: WorldModel, range: number)
+	local self = setmetatable({
+		world = world,
+		range = range,
+		width = EDGE_WIDTH,
+		rooms = {} :: { [string]: RoomProxy },
+		shell = {} :: { { part: Part, half: Vector3, shown: boolean } },
+		portals = {} :: { [string]: { Portal } },
+		lastRoom = nil :: string?,
+	}, Registry)
+
+	for _, room in layout.rooms do
+		local model = Instance.new("Model")
+		model.Name = room.id
+		self.rooms[room.id] = { model = model, edges = {}, shown = false }
+		self.portals[room.id] = {}
+	end
+	for _, door in layout.doors do
+		table.insert(self.portals[door.a], { room = door.b, door = door })
+		table.insert(self.portals[door.b], { room = door.a, door = door })
+	end
+
+	local built = 0
+	local function breathe()
+		built += 1
+		if built % 1500 == 0 then
+			task.wait()
+		end
+	end
+	for _, box in layout.boxes do
+		if box.kind ~= "trim" then
+			local part =
+				newPart(Vector3.new(box.sx, box.sy, box.sz), Vector3.new(box.x, box.y, box.z), Color3.new())
+			if box.kind == "prop" and box.room then
+				part.Parent = self.rooms[box.room].model
+			else
+				-- Walls, floors, stairs and rails belong to no single room, so they are culled by distance.
+				table.insert(self.shell, { part = part, half = part.Size / 2, shown = false })
+			end
+			breathe()
+		end
+	end
+	for _, edge in layout.edges do
+		local w = EDGE_WIDTH
+		local size = if edge.axis == "x"
+			then Vector3.new(edge.length + w, w, w)
+			elseif edge.axis == "y" then Vector3.new(w, edge.length + w, w)
+			else Vector3.new(w, w, edge.length + w)
+		local position = Vector3.new(edge.x, edge.y, edge.z)
+		local part = newPart(size, position, Color3.new())
+		part.Transparency = 1
+		local proxy = self.rooms[edge.room]
+		part.Parent = proxy.model
+		table.insert(
+			proxy.edges,
+			{ part = part, position = position, half = edge.length / 2, axis = edge.axis, level = 0 }
+		)
+		breathe()
+	end
+	return self
+end
+
+export type Registry = typeof(Registry.new(nil :: any, 0))
+
+-- Thicker or thinner lines: an accessibility setting, not extra information.
+function Registry.setWidth(self: Registry, scale: number)
+	local w = EDGE_WIDTH * scale
+	if w == self.width then
+		return
+	end
+	self.width = w
+	local count = 0
+	for _, proxy in self.rooms do
+		for _, edge in proxy.edges do
+			local length = edge.half * 2 + w
+			edge.part.Size = if edge.axis == "x"
+				then Vector3.new(length, w, w)
+				elseif edge.axis == "y" then Vector3.new(w, length, w)
+				else Vector3.new(w, w, length)
+			count += 1
+			if count % 1500 == 0 then
+				task.wait()
+			end
+		end
+	end
+end
+
+local TAU = math.pi * 2
+
+-- Rooms with a line of sight through doorways. Works on the floor plan with angle ranges.
+-- Rooms are convex, so inside one room everything is potentially visible.
+function Registry.visibleRooms(self: Registry, eye: Vector3): { [string]: boolean }
+	local current = MapLayout.roomAt(layout, eye.X, eye.Y, eye.Z)
+	local start = if current then current.id else self.lastRoom
+	local seen: { [string]: boolean } = {}
+	if not start then
+		return seen
+	end
+	self.lastRoom = start
+
+	local function visit(id: string, low: number, high: number, depth: number, from: string?)
+		seen[id] = true
+		if depth >= 9 then
+			return
+		end
+		for _, portal in self.portals[id] do
+			if portal.room == from then
+				continue
+			end
+			local door = portal.door
+			local half = door.width / 2 + 1.5 -- slack covers movement between updates
+			local ax, az, bx, bz
+			if door.axis == "x" then
+				ax, az, bx, bz = door.at - half, door.line, door.at + half, door.line
+			else
+				ax, az, bx, bz = door.line, door.at - half, door.line, door.at + half
+			end
+			local dx, dz =
+				math.clamp(eye.X, math.min(ax, bx), math.max(ax, bx)) - eye.X,
+				math.clamp(eye.Z, math.min(az, bz), math.max(az, bz)) - eye.Z
+			local distance = math.sqrt(dx * dx + dz * dz)
+			if distance > self.range then
+				continue
+			end
+			if distance < 3 then
+				visit(portal.room, low, high, depth + 1, id)
+				continue
+			end
+			local a, b = math.atan2(az - eye.Z, ax - eye.X), math.atan2(bz - eye.Z, bx - eye.X)
+			local span = (b - a + math.pi) % TAU - math.pi
+			if span < 0 then
+				a, span = b, -span
+			end
+			-- Bring the door's range next to the current one, then intersect.
+			local middle = (low + high) / 2
+			local centre = a + span / 2
+			centre += math.floor((middle - centre) / TAU + 0.5) * TAU
+			local nextLow, nextHigh = math.max(low, centre - span / 2), math.min(high, centre + span / 2)
+			if high - low >= TAU - 0.001 then
+				nextLow, nextHigh = centre - span / 2, centre + span / 2
+			end
+			if nextHigh > nextLow then
+				visit(portal.room, nextLow, nextHigh, depth + 1, id)
+			end
+		end
+	end
+	visit(start, 0, TAU, 0, nil)
+
+	-- Stairwells open one floor to the next.
+	for _, stair in layout.stairs do
+		local lower, upper = seen[stair.lower], seen[stair.upper]
+		if lower ~= upper then
+			local rect = MapLayout.stairRect(stair)
+			local dx = math.clamp(eye.X, rect.x0, rect.x1) - eye.X
+			local dz = math.clamp(eye.Z, rect.z0, rect.z1) - eye.Z
+			if dx * dx + dz * dz < self.range * self.range then
+				seen[if lower then stair.upper else stair.lower] = true
+			end
+		end
+	end
+	return seen
+end
+
+-- Shows what can be seen from `eye` and fades edges with distance. Called about ten times a second.
+function Registry.update(self: Registry, eye: Vector3)
+	local range = self.range
+	local visible = Registry.visibleRooms(self, eye)
+	for id, proxy in self.rooms do
+		local show = visible[id] == true
+		if proxy.shown ~= show then
+			proxy.shown = show
+			proxy.model.Parent = if show then self.world else nil
+		end
+		if show then
+			for _, edge in proxy.edges do
+				-- Distance to the nearest point of the segment.
+				local offset = eye - edge.position
+				local x, y, z = offset.X, offset.Y, offset.Z
+				local half = edge.half
+				if edge.axis == "x" then
+					x = math.max(math.abs(x) - half, 0)
+				elseif edge.axis == "y" then
+					y = math.max(math.abs(y) - half, 0)
+				else
+					z = math.max(math.abs(z) - half, 0)
+				end
+				local distance = math.sqrt(x * x + y * y + z * z)
+				local level = 0
+				if distance < range then
+					-- Full white for the nearer half, then fade out.
+					level = math.ceil(math.min(1, (1 - distance / range) * 2) * LEVELS)
+				end
+				if level ~= edge.level then
+					edge.level = level
+					edge.part.Transparency = if level == 0 then 1 else 0
+					local shade = level / LEVELS
+					edge.part.Color = Color3.new(shade, shade, shade)
+				end
+			end
+		end
+	end
+	for _, item in self.shell do
+		local offset = item.part.Position - eye
+		local half = item.half
+		local x, y, z =
+			math.max(math.abs(offset.X) - half.X, 0),
+			math.max(math.abs(offset.Y) - half.Y, 0),
+			math.max(math.abs(offset.Z) - half.Z, 0)
+		local show = x * x + y * y + z * z < (range + 6) * (range + 6)
+		if show ~= item.shown then
+			item.shown = show
+			item.part.Parent = if show then self.world else nil
+		end
+	end
+end
+
+function Registry.hideAll(self: Registry)
+	for _, proxy in self.rooms do
+		proxy.model.Parent = nil
+		proxy.shown = false
+	end
+	for _, item in self.shell do
+		item.part.Parent = nil
+		item.shown = false
+	end
+	self.lastRoom = nil
+end
+
+return Registry

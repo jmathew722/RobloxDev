@@ -1,0 +1,8 @@
+# Other people's work and local files: not ours to publish
+/tools/
+/.claude/
+/video-frames/
+/TESTRUN1.rbxl
+*.lock
+.DS_Store
+.env*

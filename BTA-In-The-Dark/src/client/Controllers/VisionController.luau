@@ -1,0 +1,209 @@
+--!strict
+-- The Seeker's sight: a full-screen black view with white outlines. While the Seeker role is active
+-- the curtain is up first and only comes down after the role ends, so a failure shows black, not colour.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
+local Config = require(ReplicatedStorage.Shared.Config)
+local ClientState = require(script.Parent.Parent.ClientState)
+local Registry = require(script.Parent.VisionProxyRegistry)
+local CharacterProxies = require(script.Parent.CharacterProxies)
+
+local VisionController = {}
+
+local STEP_NAME = "BTA_SeekerVision"
+local UPDATE_INTERVAL = 0.1
+
+local gui: ScreenGui
+local viewport: ViewportFrame
+local status: TextLabel
+local camera: Camera
+local world: WorldModel
+local registry: Registry.Registry? = nil
+local figures: CharacterProxies.CharacterProxies? = nil
+local building = false
+local active = false
+local lineScale = 1
+local bubblesWereEnabled = true
+
+local function setBubbles(enabled: boolean)
+	-- Chat bubbles draw above ScreenGuis and would show Hiders through walls.
+	local bubbles = TextChatService:FindFirstChildOfClass("BubbleChatConfiguration")
+	if bubbles then
+		if not enabled then
+			bubblesWereEnabled = bubbles.Enabled
+		end
+		bubbles.Enabled = enabled and bubblesWereEnabled
+	end
+end
+
+local function build()
+	if registry or building then
+		return
+	end
+	building = true
+	local ok, result = pcall(Registry.new, world, Config.VisionDistance)
+	if ok then
+		registry = result
+		figures = CharacterProxies.new(world, Config.VisionDistance, function()
+			local others = Players:GetPlayers()
+			local me = table.find(others, Players.LocalPlayer)
+			if me then
+				table.remove(others, me)
+			end
+			return others
+		end)
+		if lineScale ~= 1 then
+			result:setWidth(lineScale)
+		end
+	else
+		warn("[Vision] could not build the outline view: " .. tostring(result))
+	end
+	building = false
+end
+
+local sinceUpdate = math.huge
+
+local function render(dt: number)
+	local view = workspace.CurrentCamera
+	local map, people = registry, figures
+	if not map or not people or not view then
+		viewport.Visible = false
+		status.Text = if building
+			then "Your eyes are adjusting..."
+			else "Outline sight failed to start. Hold on for the next round."
+		return
+	end
+	camera.CFrame = view.CFrame
+	camera.FieldOfView = view.FieldOfView
+	sinceUpdate += dt
+	if sinceUpdate >= UPDATE_INTERVAL then
+		sinceUpdate = 0
+		map:update(view.CFrame.Position)
+		people:refresh(view.CFrame.Position)
+	end
+	people:move()
+	viewport.Visible = true
+	status.Text = ""
+end
+
+local function start()
+	if active then
+		return
+	end
+	active = true
+	gui.Enabled = true
+	sinceUpdate = math.huge
+	setBubbles(false)
+	RunService:BindToRenderStep(STEP_NAME, Enum.RenderPriority.Camera.Value + 1, function(dt)
+		local ok, err = pcall(render, dt)
+		if not ok then
+			viewport.Visible = false
+			status.Text = "Outline sight hit a problem."
+			warn("[Vision] " .. tostring(err))
+		end
+	end)
+end
+
+local function stop()
+	if not active then
+		return
+	end
+	active = false
+	RunService:UnbindFromRenderStep(STEP_NAME)
+	if figures then
+		figures:clear()
+	end
+	if registry then
+		registry:hideAll()
+	end
+	viewport.Visible = false
+	gui.Enabled = false
+	setBubbles(true)
+end
+
+-- A short white streak for the Seeker's own shot.
+function VisionController.beam(from: Vector3, to: Vector3)
+	local length = (to - from).Magnitude
+	if not active or length < 0.5 then
+		return
+	end
+	local part = Registry.newPart(Vector3.new(0.07, 0.07, length), Vector3.zero, Color3.new(1, 1, 1))
+	part.CFrame = CFrame.lookAt((from + to) / 2, to)
+	part.Parent = world
+	task.delay(0.09, function()
+		part:Destroy()
+	end)
+end
+
+function VisionController.setLineScale(scale: number)
+	lineScale = scale
+	if registry then
+		registry:setWidth(scale)
+	end
+end
+
+function VisionController.isActive(): boolean
+	return active
+end
+
+function VisionController.init()
+	gui = Instance.new("ScreenGui")
+	gui.Name = "SeekerVision"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.DisplayOrder = -10
+	gui.Enabled = false
+
+	local curtain = Instance.new("Frame")
+	curtain.Name = "Curtain"
+	curtain.Size = UDim2.fromScale(1, 1)
+	curtain.BackgroundColor3 = Color3.new()
+	curtain.BorderSizePixel = 0
+	curtain.Parent = gui
+
+	status = Instance.new("TextLabel")
+	status.BackgroundTransparency = 1
+	status.Size = UDim2.fromScale(1, 1)
+	status.Font = Enum.Font.GothamMedium
+	status.TextSize = 20
+	status.TextColor3 = Color3.fromRGB(240, 234, 220)
+	status.Text = ""
+	status.Parent = curtain
+
+	viewport = Instance.new("ViewportFrame")
+	viewport.Size = UDim2.fromScale(1, 1)
+	viewport.BackgroundColor3 = Color3.new()
+	viewport.BackgroundTransparency = 0
+	viewport.BorderSizePixel = 0
+	-- Flat light: black stays black, white stays white, nothing is shaded.
+	viewport.Ambient = Color3.new(1, 1, 1)
+	viewport.LightColor = Color3.new()
+	viewport.Visible = false
+	viewport.ZIndex = 2
+	viewport.Parent = gui
+
+	camera = Instance.new("Camera")
+	camera.Parent = viewport
+	viewport.CurrentCamera = camera
+	world = Instance.new("WorldModel")
+	world.Parent = viewport
+
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	task.spawn(build)
+
+	ClientState.onChange(function()
+		if ClientState.isSeeker() then
+			start()
+			if not registry then
+				task.spawn(build)
+			end
+		else
+			stop()
+		end
+	end)
+end
+
+return VisionController
