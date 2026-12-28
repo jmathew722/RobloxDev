@@ -15,7 +15,8 @@ client/Main
   VisionController  Seeker's black view
     VisionProxyRegistry  room and wall outlines
     CharacterProxies     Hider figures
-  WeaponController, ScanController, InputController, CameraController, HUDController
+  WeaponController, ScanController, InputController, CameraController, HUDController,
+  SoundController
 
 shared/  Config, Types, NetNames, RoundRules, MapLayout, MapValidator
 ```

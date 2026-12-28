@@ -46,4 +46,4 @@ Balance numbers are in `src/shared/Config.luau`. The map is data in `src/shared/
 - **Rojo won't connect:** its Studio plugin and the `rojo` command must be the same major version. This project uses port 34880.
 - **Seeker sees only black with a message:** the outline view failed to build. Look for `[Vision]` in the Output window. It stays black on purpose.
 
-More: [design](docs/GAME_DESIGN.md), [architecture](docs/ARCHITECTURE.md), [map](docs/MAP_LAYOUT.md), [network](docs/NETWORK_CONTRACTS.md), [tests](docs/TEST_PLAN.md), [status](docs/IMPLEMENTATION_STATUS.md), [original spec](docs/MASTER_SPEC.md).
+More: [design](docs/GAME_DESIGN.md), [architecture](docs/ARCHITECTURE.md), [map](docs/MAP_LAYOUT.md), [network](docs/NETWORK_CONTRACTS.md), [audio](docs/AUDIO.md), [tests](docs/TEST_PLAN.md), [status](docs/IMPLEMENTATION_STATUS.md), [original spec](docs/MASTER_SPEC.md).

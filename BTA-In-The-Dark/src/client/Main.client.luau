@@ -12,12 +12,14 @@ local ClientState = require(root.ClientState)
 local Controllers = root.Controllers
 local HUDController = require(Controllers.HUDController)
 local ScanController = require(Controllers.ScanController)
+local SoundController = require(Controllers.SoundController)
 local WeaponController = require(Controllers.WeaponController)
 local InputController = require(Controllers.InputController)
 
 -- The curtain goes first, so the Seeker is never shown the normal world.
 require(Controllers.VisionController).init()
 require(Controllers.CameraController).init()
+SoundController.init()
 ScanController.init()
 WeaponController.init()
 HUDController.init()

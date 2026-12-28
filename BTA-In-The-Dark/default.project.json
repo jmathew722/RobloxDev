@@ -33,6 +33,11 @@
         "EnvironmentSpecularScale": 0.3
       }
     },
+    "SoundService": {
+      "$properties": {
+        "DefaultListenerLocation": "Camera"
+      }
+    },
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared"

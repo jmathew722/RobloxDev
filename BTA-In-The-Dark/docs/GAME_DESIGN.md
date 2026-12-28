@@ -19,8 +19,8 @@
 
 - Names above heads are off for everyone, and chat bubbles are off for the Seeker. Both would give Hiders away.
 - The Seeker's outlines are full white for the nearer half of the 65-stud range, then fade.
-- Display options in the lobby: thicker outlines, no pulsing effects, larger text. They last for the session.
-- There is no sound yet. The spec allows silent placeholders, and no original audio exists.
+- Display options in the lobby: thicker outlines, no pulsing effects, larger text, sound off. They last for the session.
+- Sounds are licensed Creator Store audio, listed in [AUDIO.md](AUDIO.md). Hiders can hear roughly where a shot came from.
 
 ## Not included on purpose
 

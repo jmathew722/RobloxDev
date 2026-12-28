@@ -34,10 +34,11 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "bta", 
 | Rules | 18 of 18 passed |
 | Map | 0 problems, 51 areas |
 | Type check, lint, format | clean |
-| Five-client run, three rounds | 47 of 47 passed |
+| Five-client run, three rounds | 53 of 53 passed, 6 of them about sound |
 | Path to all 51 areas; all four stairs walked both ways | 10 of 10 passed |
 | Seeker view, figures, markers, role card | looked at in Studio, desktop and iPhone 13 size |
 | Mouse, Q, and both touch buttons | pressed in Studio, requests reached the server |
+| Each sound, and the off switch | output level measured in Studio; loudest peak 0.84 of 1 |
 | Frame rate in the Seeker view | 60 FPS on a Mac with about 3,000 parts in view |
 
 ## Still to do by hand
@@ -45,5 +46,6 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "bta", 
 - [ ] Play a full match at real length with five people
 - [ ] Gamepad buttons (bound, never pressed)
 - [ ] A real phone, for frame rate and thumb reach
+- [ ] Listen to the sounds in a real match and judge the mix
 - [ ] A slow connection
 - [ ] Every room on foot, looking for awkward corners

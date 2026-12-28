@@ -46,6 +46,7 @@ ask.OnClientInvoke = function(command, value)
 			markers = require(Client.Controllers.ScanController).markerCount(),
 			figures = figures, overlays = overlays, errors = errors,
 			scans = seen.scans, warnings = seen.warnings, shots = seen.shots, lastShot = seen.lastShot, floors = seen.floors, firstMarker = seen.firstMarker,
+			played = require(Client.Controllers.SoundController).played,
 		}
 	elseif command == "scan" then
 		require(Client.Controllers.ScanController).request()

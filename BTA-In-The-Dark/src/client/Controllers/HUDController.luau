@@ -14,6 +14,7 @@ local remote = require(script.Parent.Parent.Net)
 local HUD = require(script.Parent.Parent.UI.HUD)
 local Theme = require(script.Parent.Parent.UI.Theme)
 local ScanController = require(script.Parent.ScanController)
+local SoundController = require(script.Parent.SoundController)
 local VisionController = require(script.Parent.VisionController)
 local WeaponController = require(script.Parent.WeaponController)
 
@@ -193,11 +194,16 @@ local function connectOptions()
 	local thick, large = false, false
 	local buttons = ui.settingButtons
 	local function refresh()
+		buttons.Sound.Text = `Sound: {if SoundController.isEnabled() then "on" else "off"}`
 		buttons.Lines.Text = `Seeker outlines: {if thick then "thick" else "normal"}`
 		buttons.Flashes.Text = `Pulsing effects: {if Theme.reducedFlashes then "off" else "on"}`
 		buttons.Size.Text = `Text and panels: {if large then "large" else "normal"}`
 	end
 	refresh()
+	buttons.Sound.Activated:Connect(function()
+		SoundController.setEnabled(not SoundController.isEnabled())
+		refresh()
+	end)
 	ui.options.Activated:Connect(function()
 		ui.settings.Visible = not ui.settings.Visible
 	end)

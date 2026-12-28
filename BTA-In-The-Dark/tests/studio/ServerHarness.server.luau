@@ -54,6 +54,9 @@ local function survey()
 	end
 	return seekers, hiders, states
 end
+local function heard(player, cue)
+	return ask:InvokeClient(player, "state").played[cue] or 0
+end
 local function fireAt(seeker, target)
 	return ask:InvokeClient(seeker, "fireAt", target.Character.HumanoidRootPart.Position)
 end
@@ -194,6 +197,8 @@ local function run()
 	check("Seeker released into the entrance", root(seeker).Position.Z < 92)
 	check("Seeker holds the blaster", seeker.Character:FindFirstChild("TagBlaster") ~= nil)
 
+	check("countdown and bell play for both sides", heard(seeker, "Countdown") == 1 and heard(seeker, "Release") == 1 and heard(hiders[1], "Countdown") == 1 and heard(hiders[1], "Release") == 1)
+
 	-- Scan: Hiders on three floors.
 	put(hiders[1], 0, 0, -40) put(hiders[2], -96, 16, 60) put(hiders[3], 0, -16, 26) put(hiders[4], 100, 0, -60)
 	task.wait(0.8)
@@ -204,6 +209,7 @@ local function run()
 	check("scan covers three floors", seen.floors == 3, seen.floors)
 	check("other clients never receive scan data", ask:InvokeClient(hiders[1], "state").scans == 0)
 	check("Hiders get a warning", ask:InvokeClient(hiders[1], "state").warnings == 1)
+	check("scan sound for the Seeker, warning sound for Hiders", heard(seeker, "Scan") == 1 and heard(hiders[1], "ScanWarning") == 1 and heard(hiders[1], "Scan") == 0)
 	local before = seen.firstMarker
 	put(hiders[1], 0, 0, 60)
 	task.wait(0.6)
@@ -249,6 +255,8 @@ local function run()
 	local after = ask:InvokeClient(seeker, "state")
 	check("open shot tags exactly one Hider", #Round.activeHiders() == 3 and after.lastShot == "Hit", after.lastShot)
 	check("rapid fire gives one shot", after.shots == 2, after.shots)
+	check("tag sounds reach the right players", heard(seeker, "TagConfirm") == 1 and heard(hiders[1], "Tagged") == 1 and heard(hiders[2], "Tagged") == 0)
+	check("Hiders hear shots in the world", heard(hiders[2], "WorldShot") == 2, heard(hiders[2], "WorldShot"))
 	check("tagged Hider returns to the lobby", waitFor(6, function() return root(hiders[1]) and root(hiders[1]).Position.X > 500 end))
 
 	-- Death and leaving count as forfeits.
@@ -273,6 +281,8 @@ local function run()
 	task.wait(0.5)
 	local result = ask:InvokeClient(seeker, "state")
 	check("result is a Seeker win", result.outcome == "SeekerWins")
+	check("win and lose sounds match the result", heard(seeker, "Win") == 1 and heard(seeker, "Lose") == 0 and heard(hiders[4], "Lose") == 1 and heard(hiders[4], "Win") == 0)
+	check("Seeker never hears a Hider-only sound", heard(seeker, "ScanWarning") == 0 and heard(seeker, "Tagged") == 0 and heard(seeker, "WorldShot") == 0)
 	check("Seeker sight and weapon removed", not result.vision and not seeker.Character:FindFirstChild("TagBlaster"))
 
 	settings.HuntSeconds = 5

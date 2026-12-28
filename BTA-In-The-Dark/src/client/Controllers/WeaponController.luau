@@ -7,6 +7,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
 local ScanController = require(script.Parent.ScanController)
+local SoundController = require(script.Parent.SoundController)
 local VisionController = require(script.Parent.VisionController)
 
 local WeaponController = {}
@@ -22,6 +23,7 @@ function WeaponController.request()
 	-- Shown straight away; the server's answer corrects it.
 	WeaponController.nextShotAt = ClientState.now() + Config.FireCooldownSeconds
 	remote(NetNames.RequestFire):FireServer(ClientState.snapshot.roundId, aim)
+	SoundController.play("Shot")
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude

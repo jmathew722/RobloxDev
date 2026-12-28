@@ -167,7 +167,7 @@ function HUD.build(playerGui: Instance)
 		Theme.make("UIStroke", { Color = Theme.ivory, Transparency = 0.4, Parent = pip })
 		pipList[index] = pip
 	end
-	local options = Theme.button(lobby, "Display options", {
+	local options = Theme.button(lobby, "Options", {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -8),
 		Size = UDim2.fromOffset(170, 32),
@@ -178,11 +178,11 @@ function HUD.build(playerGui: Instance)
 		Name = "Options",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 164),
-		Size = UDim2.fromOffset(330, 156),
+		Size = UDim2.fromOffset(330, 202),
 		Visible = false,
 	})
 	local settingButtons: { [string]: TextButton } = {}
-	for index, name in { "Lines", "Flashes", "Size" } do
+	for index, name in { "Sound", "Lines", "Flashes", "Size" } do
 		settingButtons[name] = Theme.button(settings, name, {
 			Position = UDim2.fromOffset(10, 10 + (index - 1) * 46),
 			Size = UDim2.new(1, -20, 0, 40),
