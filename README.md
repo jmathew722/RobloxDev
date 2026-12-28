@@ -2,8 +2,8 @@
 
 Roblox games built with Luau, Rojo and Claude Code.
 
-| Game | What it is |
-|---|---|
-| [BTA In The Dark](BTA-In-The-Dark/) | Hide-and-seek for 3 to 5 players in a mansion, where the Seeker sees only white outlines |
+| Game | What it is | Play |
+|---|---|---|
+| [Mansion Blackout](Mansion-Blackout/) | Hide-and-seek for 3 to 5 players; the Hunter sees only white outlines | [Roblox](https://www.roblox.com/games/99136580835216/Mansion-Blackout) |
 
-Each game has its own README. `rokit.toml` lists the tools; run `rokit install` to get them.
+Each game lives in its own folder with its own README and docs. `rokit.toml` lists the tools; run `rokit install` to get them.

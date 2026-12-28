@@ -1,0 +1,135 @@
+-- Client half of the live-client tests. Uses the real controllers; "raw" calls skip them on purpose.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local LogService = game:GetService("LogService")
+local StudioTestService = game:GetService("StudioTestService")
+local errors = {}
+LogService.MessageOut:Connect(function(text, kind)
+	if
+		(kind == Enum.MessageType.MessageError or kind == Enum.MessageType.MessageWarning)
+		and #errors < 5
+		and not string.find(text, "ChatScript")
+	then -- Roblox's own chat start-up race
+		table.insert(errors, text)
+	end
+end)
+local ask = ReplicatedStorage:WaitForChild("HarnessAsk", 30)
+if not ask then
+	return
+end
+local player = Players.LocalPlayer
+local Client = player.PlayerScripts:WaitForChild("Client")
+local ClientState = require(Client:WaitForChild("ClientState"))
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local seen = { scans = 0, warnings = 0, shots = 0, lastResult = "" }
+remotes.ScanStart.OnClientEvent:Connect(function()
+	seen.scans += 1
+end)
+remotes.ScanWarning.OnClientEvent:Connect(function()
+	seen.warnings += 1
+end)
+remotes.AttackFeedback.OnClientEvent:Connect(function(feedback)
+	seen.shots += 1
+	seen.lastResult = feedback.result
+end)
+
+local Controllers = Client:WaitForChild("Controllers")
+local function figures(name)
+	local gui = player.PlayerGui:FindFirstChild(name)
+	local world = gui and gui:FindFirstChildWhichIsA("WorldModel", true)
+	local count = 0
+	for _, item in if world then world:GetChildren() else {} do
+		if item.Name == "Figure" then
+			count += 1
+		end
+	end
+	return count
+end
+
+ask.OnClientInvoke = function(command, value)
+	if command == "state" then
+		local snapshot, profile, watching = ClientState.snapshot, ClientState.profile, ClientState.spectating
+		local overlays = 0
+		for _, gui in player.PlayerGui:GetChildren() do
+			if gui.Name == "SeekerVision" then
+				overlays += 1
+			end
+		end
+		local vision = require(Controllers.VisionController)
+		local camera = workspace.CurrentCamera
+		return {
+			role = snapshot.role,
+			status = snapshot.status,
+			phase = snapshot.phase,
+			mapId = snapshot.mapId,
+			weapon = snapshot.weapon,
+			outcome = snapshot.summary and snapshot.summary.outcome,
+			vision = vision.isActive() and player.PlayerGui.SeekerVision.Enabled,
+			firstPerson = player.CameraMode == Enum.CameraMode.LockFirstPerson,
+			cameraType = camera.CameraType.Name,
+			subject = if camera.CameraSubject and camera.CameraSubject.Parent
+				then camera.CameraSubject.Parent.Name
+				else "",
+			baseline = figures("SeekerVision"),
+			revealed = figures("ScanReveal"),
+			overlays = overlays,
+			ringView = vision.world():FindFirstChild("HunterCircle") ~= nil,
+			ringWorld = workspace:FindFirstChild("HunterCircle") ~= nil,
+			tier = require(Controllers.EffectsController).tier(),
+			music = require(Controllers.SoundController).state,
+			watching = watching and watching.targetId,
+			watchingRole = watching and watching.role,
+			wins = profile.wins,
+			unlocked = profile.unlocked,
+			preferred = profile.weapon,
+			scans = seen.scans,
+			warnings = seen.warnings,
+			shots = seen.shots,
+			lastResult = seen.lastResult,
+			played = require(Controllers.SoundController).played,
+			errors = errors,
+		}
+	elseif command == "audio" then
+		local folder = game:GetService("SoundService"):FindFirstChild("GameAudio")
+		local total, missing = 0, {}
+		for _, item in if folder then folder:GetDescendants() else {} do
+			if item:IsA("AudioPlayer") then
+				total += 1
+				if not item.IsReady or item.TimeLength <= 0 then
+					table.insert(missing, item.Name)
+				end
+			end
+		end
+		return { total = total, missing = missing }
+	elseif command == "scan" then
+		require(Controllers.ScanController).request()
+	elseif command == "rawScan" then
+		remotes.RequestScan:FireServer(ClientState.snapshot.roundId)
+	elseif command == "raw" then
+		remotes.RequestAttack:FireServer(ClientState.snapshot.roundId, value[1], value[2])
+	elseif command == "fireAt" then
+		local head = player.Character and player.Character:FindFirstChild("Head")
+		if head then
+			remotes.RequestAttack:FireServer(
+				ClientState.snapshot.roundId,
+				"Fire",
+				(value - head.Position).Unit
+			)
+		end
+	elseif command == "hold" then
+		-- Presses and releases the real attack action.
+		local action = ReplicatedStorage.HunterContext.Attack
+		action:Fire(true)
+		task.wait(value)
+		action:Fire(false)
+	elseif command == "weapon" then
+		remotes.RequestWeapon:FireServer(value)
+	elseif command == "spectate" then
+		remotes.RequestSpectate:FireServer(ClientState.snapshot.roundId, value)
+	elseif command == "leave" then
+		task.delay(0.2, function()
+			StudioTestService:LeaveTest()
+		end)
+	end
+	return true
+end

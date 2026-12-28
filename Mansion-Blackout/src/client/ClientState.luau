@@ -1,0 +1,89 @@
+--!strict
+-- The latest server snapshot, profile and spectator choice, plus a change signal.
+-- Controllers read this; none of them decide anything.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Types = require(ReplicatedStorage.Shared.Types)
+
+local ClientState = {}
+
+ClientState.snapshot = {
+	revision = -1,
+	phase = "WaitingForPlayers",
+	roundId = "",
+	deadline = 0,
+	readyCount = 0,
+	minPlayers = 3,
+	rosterSize = 0,
+	mapId = "Compact",
+	hunterId = 0,
+	hidersActive = 0,
+	hidersTotal = 0,
+	role = "None",
+	status = "Lobby",
+	weapon = "Gun",
+	summary = nil,
+} :: Types.Snapshot
+
+ClientState.profile = {
+	state = "Loading",
+	wins = 0,
+	weapon = "Gun",
+	unlocked = false,
+	saving = false,
+} :: Types.Profile
+
+ClientState.spectating = nil :: Types.Spectating?
+
+local listeners: { (Types.Snapshot, Types.Snapshot) -> () } = {}
+
+function ClientState.onChange(listener: (new: Types.Snapshot, old: Types.Snapshot) -> ())
+	table.insert(listeners, listener)
+end
+
+local function emit(old: Types.Snapshot)
+	for _, listener in listeners do
+		listener(ClientState.snapshot, old)
+	end
+end
+
+function ClientState.apply(snapshot: Types.Snapshot)
+	local old = ClientState.snapshot
+	if snapshot.revision < old.revision then
+		return -- arrived late
+	end
+	ClientState.snapshot = snapshot
+	emit(old)
+end
+
+function ClientState.setSpectating(value: Types.Spectating?)
+	ClientState.spectating = value
+	emit(ClientState.snapshot)
+end
+
+function ClientState.now(): number
+	return workspace:GetServerTimeNow()
+end
+
+local function live(phase: string): boolean
+	return phase == "AssignRoles" or phase == "HidePhase" or phase == "HuntPhase"
+end
+
+function ClientState.isSeeker(): boolean
+	local s = ClientState.snapshot
+	return s.role == "Seeker" and s.status == "Active" and live(s.phase)
+end
+
+-- True while the screen shows the Hunter's restricted view: playing as the Hunter, or watching them.
+function ClientState.viewingHunter(): boolean
+	local watching = ClientState.spectating
+	return ClientState.isSeeker()
+		or (watching ~= nil and watching.role == "Seeker" and live(ClientState.snapshot.phase))
+end
+
+function ClientState.isHunting(): boolean
+	return ClientState.isSeeker()
+		and ClientState.snapshot.phase == "HuntPhase"
+		and ClientState.now() < ClientState.snapshot.deadline
+end
+
+return ClientState
