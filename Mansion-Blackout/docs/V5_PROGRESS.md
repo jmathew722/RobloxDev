@@ -2,6 +2,13 @@
 
 Newest first. Every entry says what changed, what was tested, what was not, and what is next.
 
+## Studio tests complete
+
+- Changed: tests only (two waits were shorter than the lobby they waited for; one check read the state before it arrived). Editor settings for the Luau companion plugin.
+- Tested in Studio, no failures: `crew` mini 22, `beside` 15, `wishes` 7 (twice), flame 19, bots 2 (6) and 3 (8), Taunt shop 14, Angel 27, King's Challenge 19.
+- The "who holds the seat" failure did not come back with Studio signed in. The only game change made for it is the username fallback; its earlier cause was not proven.
+- Next: look at every screen.
+
 ## Several players, bots in trouble, ten rounds (paused here)
 
 - Changed: the message naming who asked to be the Beast falls back to the username. New Studio test modes: `crew` (round = knockout, angels or mini), `beside`, `wishes`, `trouble`, `soak`.

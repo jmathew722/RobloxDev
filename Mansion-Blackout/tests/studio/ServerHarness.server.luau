@@ -1566,7 +1566,13 @@ local function taunts()
 			"one robot, in a hall of its own",
 			session ~= nil and #workspace.Bots:GetChildren() == 1 and root(me).Position.X < -900
 		)
-		check("out of the lobby's count", state(me).ready == 0, state(me).ready)
+		check(
+			"out of the lobby's count",
+			waitFor(1.5, function()
+				return state(me).ready == 0
+			end),
+			state(me).ready
+		)
 		check("nobody moves during the countdown", session.duel.state == "Countdown" and root(me).Anchored)
 		check(
 			"the fight starts",
@@ -2167,7 +2173,7 @@ local function crew()
 	local function begin()
 		check(
 			"the hunt starts",
-			waitFor(60, function()
+			waitFor(150, function()
 				return phase() == "HuntPhase"
 			end)
 		)
@@ -2667,7 +2673,7 @@ local function beside()
 			task.wait(0.05)
 		end
 	end)
-	check("a round of four starts without them", waitFor(60, function()
+	check("a round of four starts without them", waitFor(150, function()
 		return phase() == "HuntPhase"
 	end) and alive() == 3, alive())
 	local beast = Round.hunter().player
