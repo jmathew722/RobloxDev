@@ -2,12 +2,15 @@
 -- Every sound in the game. Cues play flat, with no direction, except a shot heard by Hiders.
 -- The Hunter is only ever told "someone is near", never who, where or how many.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
+local ActorRules = require(ReplicatedStorage.Shared.ActorRules)
 local AudioManifest = require(ReplicatedStorage.Shared.AudioManifest)
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
 local EffectsController = require(script.Parent.EffectsController)
@@ -18,6 +21,7 @@ local CROSSFADE = 1
 local FINAL_MINUTE, FINAL_SECONDS = 60, 15
 local COUNTDOWN_SECONDS = 3
 local PING_GAP = 2
+local BEAST_HEARING = 45
 local SHOT_FALLOFF = { [0] = 1, [15] = 0.8, [50] = 0.3, [110] = 0 }
 
 local cues: { [string]: AudioPlayer } = {}
@@ -110,6 +114,23 @@ local function mix()
 		local volume = AudioManifest.loops[name].volume * (levels[name] or 0)
 		TweenService:Create(player, TweenInfo.new(CROSSFADE), { Volume = volume }):Play()
 	end
+end
+
+-- The Beast's own noises: always for the Beast's view, and for others only from close by.
+local function nearBeast(name: string)
+	if not ClientState.viewingHunter() then
+		local mine = Actors.root(ActorRules.humanKey(Players.LocalPlayer.UserId))
+		local camera = workspace.CurrentCamera
+		local beast = Actors.root(ClientState.snapshot.hunterKey)
+		local from = if ClientState.spectating and camera
+			then camera.CFrame.Position
+			elseif mine then mine.Position
+			else nil
+		if not from or not beast or (from - beast.Position).Magnitude > BEAST_HEARING then
+			return
+		end
+	end
+	SoundController.play(name)
 end
 
 local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
@@ -218,8 +239,8 @@ function SoundController.init()
 		SoundController.play("Freeze")
 	end)
 	onRound(NetNames.CombatCue, function(data)
-		if data.kind == "Slash" then
-			SoundController.play("Slash")
+		if data.kind == "Dash" then
+			nearBeast("Dash")
 		elseif data.kind == "SweepWindup" then
 			SoundController.play("SweepCharge")
 		elseif data.kind == "Shot" and enabled then
@@ -229,6 +250,15 @@ function SoundController.init()
 				shotPoint.WorldPosition = data.from
 				start("WorldShot", worldShot, 0)
 			end
+		end
+	end)
+	EffectsController.onFlame(function(state)
+		if state == "Charging" then
+			nearBeast("FlameCharge")
+		elseif state == "Burning" then
+			nearBeast("Flame")
+		elseif state ~= "Firing" then
+			cues.FlameCharge:Stop()
 		end
 	end)
 	local previousTier = 0

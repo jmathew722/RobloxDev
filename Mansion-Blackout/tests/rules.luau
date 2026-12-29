@@ -18,6 +18,10 @@ local SpectatorRules = require("../src/server/Logic/SpectatorRules")
 local RoomRules = require("../src/shared/RoomRules")
 local MapLayout = require("../src/shared/MapLayout")
 local Config = require("../src/shared/Config")
+local RewardRules = require("../src/shared/RewardRules")
+local StatsRules = require("../src/shared/StatsRules")
+local FlameRules = require("../src/server/Logic/FlameRules")
+local AdminRules = require("../src/server/Logic/AdminRules")
 local RateLimiter = require("../src/server/Logic/RateLimiter")
 
 local passed, failed = 0, 0
@@ -47,6 +51,8 @@ local function world(seekerIndex)
 		ids = 0,
 		draws = 0,
 		drawn = 1,
+		rareDraws = 0,
+		rare = 200,
 		mode = "Qualifying",
 	}
 	w.machine = RoundMachine.new({
@@ -57,6 +63,7 @@ local function world(seekerIndex)
 			outcome = RoundRules.outcome,
 			isWheelRound = WheelRules.isWheelRound,
 			multiplier = WheelRules.multiplier,
+			candidate = RewardRules.candidate,
 			isHuman = function(id) -- here people are numbers and bots are strings
 				return type(id) == "number"
 			end,
@@ -64,6 +71,10 @@ local function world(seekerIndex)
 		draw = function()
 			w.draws += 1
 			return w.drawn
+		end,
+		rareDraw = function()
+			w.rareDraws += 1
+			return w.rare
 		end,
 		mode = function()
 			return w.mode
@@ -255,6 +266,13 @@ test("balance numbers match the specification", function()
 			WheelEvery = 3,
 			IcePassPrice = 10,
 			SweepCooldownSeconds = 40,
+			GunCooldownSeconds = 1 / 3,
+			DashCooldownSeconds = 2,
+			FlameChargeSeconds = 3,
+			FlameFireSeconds = 3,
+			FlameRechargeSeconds = 5,
+			FlameMaxBreaks = 6,
+			ElectricPassPrice = 100,
 		}
 	do
 		eq((Config :: any)[key], value, key)
@@ -416,16 +434,6 @@ test("forgiving hit volume: near miss hits, wide miss does not, and it stays cap
 	eq(big, 2.5, "capped")
 	eq(WeaponRules.lateral(3, 0, 10, 0, 0, 1) > Config.AimAssistLateral, true, "too far from the aim line")
 end)
-test("Scythe arc: front and in range only", function()
-	local arc = function(x, y, z)
-		return WeaponRules.inArc(0, -1, x, y, z, 8, 100)
-	end
-	eq(arc(0, 0, -7), true)
-	eq(arc(0, 0, -8.1), false, "too far")
-	eq(arc(0, 0, 5), false, "behind")
-	eq(arc(6, 0, -3), false, "off to the side")
-	eq(arc(0, 9, -3), false, "another floor")
-end)
 test("circle: boundary, hysteresis and floors", function()
 	local tier = function(previous, x, y)
 		return ProximityRules.tier(Config, previous, x, y or 0, 0)
@@ -445,45 +453,135 @@ test("scan: 20s cooldown, 3s reveal, never past the deadline", function()
 	eq(ScanRules.expiresAt(50, 3, 999), 53)
 	eq(ScanRules.expiresAt(998, 3, 999), 999)
 end)
+local function award(profile, id, amount, candidate, passes, now)
+	return ProfileRules.award(
+		profile,
+		{ roundId = id, amount = amount, candidate = candidate or "Trophies", completedAt = now or 100 },
+		passes or {},
+		now or 100
+	)
+end
 test("profile: a round pays out once, by the amount drawn, however often it is retried", function()
 	local profile = ProfileRules.fresh()
-	profile = ProfileRules.award(profile, "r1", 5, 100, 100)
-	profile = ProfileRules.award(profile, "r1", 5, 100, 110)
+	profile = award(profile, "r1", 5)
+	profile = award(profile, "r1", 5, nil, nil, 110)
 	eq(profile.lifetimeWins, 5)
-	eq(profile.winCredits, 5)
-	profile = ProfileRules.award(profile, "r2", 1, 200, 200)
+	eq(profile.trophies, 5)
+	profile = award(profile, "r2", 1, nil, nil, 200)
 	eq(profile.lifetimeWins, 6)
 	local late = 100 + ProfileRules.RECEIPT_KEEP_SECONDS
-	profile = ProfileRules.award(profile, "r3", 1, late, late)
+	profile = award(profile, "r3", 1, nil, nil, late)
 	eq(profile.awardReceipts.r1, nil, "old receipt pruned")
 	eq(ProfileRules.RETRY_LIMIT_SECONDS < ProfileRules.RECEIPT_KEEP_SECONDS, true)
 	for _, bad in { 0, 6, 1.5, -1 } do
-		eq(pcall(ProfileRules.award, profile, "bad", bad, 1, 1), false, `award of {bad}`)
+		eq(pcall(award, profile, "bad", bad), false, `award of {bad}`)
 	end
+end)
+test("rare drop: exactly 2 Ice, 1 Electric and 197 trophies in 200", function()
+	local counts = { Ice = 0, Electric = 0, Trophies = 0 }
+	for draw = 1, RewardRules.DRAWS do
+		counts[RewardRules.candidate(draw)] += 1
+	end
+	eq(counts.Ice, 2)
+	eq(counts.Electric, 1)
+	eq(counts.Trophies, 197)
+	for _, bad in { 0, 201, 1.5 } do
+		eq(pcall(RewardRules.candidate, bad), false, `draw of {bad}`)
+	end
+end)
+test("rare drop: a new skin replaces trophies, a known one does not, and a replay changes nothing", function()
+	local won = award(ProfileRules.fresh(), "r1", 3, "Electric")
+	eq(won.lifetimeWins, 3)
+	eq(won.trophies, 0)
+	eq(won.ownedEarnedSkins.Electric, true)
+	eq(won.awardReceipts.r1.skin, "Electric")
+	local replay = award(ProfileRules.read(won), "r1", 3, "Electric", { Electric = true })
+	eq(replay.lifetimeWins, 3)
+	eq(replay.trophies, 0)
+	eq(replay.awardReceipts.r1.skin, "Electric")
+	local again = award(won, "r2", 2, "Electric")
+	eq(again.lifetimeWins, 5)
+	eq(again.trophies, 2)
+	eq(again.awardReceipts.r2.skin, nil)
+	eq(again.awardReceipts.r2.candidate, "Electric")
+	local passed4 = award(ProfileRules.fresh(), "r1", 4, "Ice", { Ice = true })
+	eq(passed4.trophies, 4, "a pass owner gets trophies")
+	eq(passed4.ownedEarnedSkins.Ice, nil, "a pass is never saved")
+	eq(ProfileRules.fresh().ownedEarnedSkins.Electric, nil, "nothing shared between profiles")
+end)
+test("rare drop: one draw per human winner of a qualifying round, and none otherwise", function()
+	local w = world()
+	w.rare = 3
+	w.toHunt(4)
+	w.tag(2)
+	w.time = w.machine.deadline
+	w.machine:step()
+	eq(w.rareDraws, 2, "two survivors")
+	for _, item in w.awards[1].list do
+		eq(item.candidate, "Electric")
+	end
+	w = world()
+	w.mode = "Practice"
+	w.toHunt(3)
+	w.time = w.machine.deadline
+	w.machine:step()
+	eq(w.rareDraws, 0, "practice")
+	w = world()
+	w.toHunt(3)
+	w.machine:playerLeft(1)
+	eq(w.rareDraws, 0, "aborted")
 end)
 test("profile: V2 saves migrate once and keep their history", function()
 	local old = { schemaVersion = 2, wins = 8, preferredWeapon = "Scythe", receipts = { r1 = 100 } }
 	local profile = ProfileRules.read(old)
-	eq(profile.schemaVersion, 3)
+	eq(profile.schemaVersion, 4)
 	eq(profile.lifetimeWins, 8)
-	eq(profile.winCredits, 8)
+	eq(profile.trophies, 8)
 	eq(profile.preferences.weapon, "Scythe")
 	eq(profile.preferences.circle, "Boost")
-	eq(ProfileRules.award(profile, "r1", 1, 100, 200).lifetimeWins, 8, "an old receipt is not paid again")
+	eq(award(profile, "r1", 1, nil, nil, 200).lifetimeWins, 8, "an old receipt is not paid again")
 	eq(old.wins, 8, "the stored value is not touched")
-	-- Spending everything and loading again must not hand the credits back.
-	profile.lifetimeWins, profile.winCredits = 10, 10
-	local bought = ProfileRules.buyFire(profile, "op", 1)
+	-- Spending everything and loading again must not hand the trophies back.
+	profile.lifetimeWins, profile.trophies = 10, 10
+	local bought = ProfileRules.buy(profile, "Fire", "op", 1)
 	local again = ProfileRules.read(ProfileRules.read(bought))
-	eq(again.winCredits, 0)
+	eq(again.trophies, 0)
 	eq(again.lifetimeWins, 10)
-	eq(again.ownedSkins.Fire, true)
+	eq(again.ownedEarnedSkins.Fire, true)
 	eq(again.awardReceipts.r1.completedAt, 100)
+end)
+test("profile: V3 saves become V4 with the same balance and nothing granted", function()
+	local old = {
+		schemaVersion = 3,
+		lifetimeWins = 23,
+		winCredits = 13,
+		ownedSkins = { Fire = true, Electric = true },
+		preferences = { weapon = "Fist", circle = "Freeze", ability = "Wallbreaker", skin = "Fire" },
+		awardReceipts = { r9 = { amount = 5, completedAt = 100 } },
+		purchaseReceipts = { op = { item = "Fire" } },
+	}
+	local profile = ProfileRules.read(old)
+	eq(profile.schemaVersion, 4)
+	eq(profile.lifetimeWins, 23)
+	eq(profile.trophies, 13)
+	eq(profile.ownedEarnedSkins.Fire, true)
+	eq(profile.ownedEarnedSkins.Electric, nil, "V3 never had it")
+	eq(StatsRules.remaining(profile.hunterStats), 75)
+	eq(next(profile.ownedWeapons), nil)
+	eq(profile.preferences.weapon, "Fist")
+	eq(profile.purchaseReceipts.op.item, "Fire")
+	eq(award(profile, "r9", 5, nil, nil, 200).trophies, 13, "a V3 receipt still counts")
+	local twice = ProfileRules.read(profile)
+	eq(twice.trophies, 13)
+	eq(twice.lifetimeWins, 23)
+	eq(twice.migratedFromVersion, 3)
+	eq(old.winCredits, 13, "the stored value is not touched")
 end)
 test("profile: unreadable data is refused, never replaced", function()
 	eq(ProfileRules.read(nil).lifetimeWins, 0)
 	eq(ProfileRules.read("junk"), nil)
-	eq(ProfileRules.read({ schemaVersion = 4, lifetimeWins = 1, winCredits = 1 }), nil)
+	eq(ProfileRules.read({ schemaVersion = 5, lifetimeWins = 1, trophies = 1 }), nil)
+	eq(ProfileRules.read({ schemaVersion = 4, lifetimeWins = 1, winCredits = 1 }), nil, "trophies missing")
 	eq(ProfileRules.read({ schemaVersion = 2, wins = 0 / 0 }), nil)
 	eq(ProfileRules.read({ schemaVersion = 2, wins = -1 }), nil)
 	eq(ProfileRules.read({ schemaVersion = 3, lifetimeWins = 5 }), nil, "credits missing")
@@ -491,30 +589,214 @@ test("profile: unreadable data is refused, never replaced", function()
 		ProfileRules.read({ schemaVersion = 2, wins = 4, preferredWeapon = "Laser" }).preferences.weapon,
 		"Gun"
 	)
+	local odd = ProfileRules.read({
+		schemaVersion = 4,
+		lifetimeWins = 1,
+		trophies = 1,
+		hunterStats = { speed = 99, visibility = -2, hitbox = "x" },
+	})
+	eq(odd.hunterStats.speed, 5)
+	eq(odd.hunterStats.visibility, 0)
+	eq(odd.hunterStats.hitbox, 0)
 end)
-test("shop: Fire costs exactly ten credits, once, and never lifetime wins", function()
-	local profile = ProfileRules.fresh()
-	profile.lifetimeWins, profile.winCredits = 12, 9
-	local none, why = ProfileRules.buyFire(profile, "op1", 1)
-	eq(none, nil)
-	eq(why, "Insufficient")
-	profile.winCredits = 12
-	local bought, status = ProfileRules.buyFire(profile, "op1", 1)
-	eq(status, "Bought")
-	eq(bought.winCredits, 2)
-	eq(bought.lifetimeWins, 12)
-	eq(profile.winCredits, 12, "pure")
-	local twice, second = ProfileRules.buyFire(bought, "op1", 2)
-	eq(twice, nil)
-	eq(second, "Owned")
+test("shop: Flamethrower 35 and Fire 10, once each, and never lifetime wins", function()
+	for id, price in { Flamethrower = 35, Fire = 10 } do
+		for _, extra in { -1, 0, 1 } do
+			local profile = ProfileRules.fresh()
+			profile.lifetimeWins, profile.trophies = 50, price + extra
+			local bought, status = ProfileRules.buy(profile, id, "op1", 1)
+			if extra < 0 then
+				eq(bought, nil)
+				eq(status, "Insufficient")
+			else
+				eq(status, "Bought")
+				eq(bought.trophies, extra)
+				eq(bought.lifetimeWins, 50)
+				eq(profile.trophies, price + extra, "pure")
+				eq(ProfileRules.owned(bought, {}, false).items[id], true)
+				eq(ProfileRules.read(bought).trophies, extra, "survives a reload")
+				eq(ProfileRules.buy(bought, id, "op1", 2).trophies, extra, "same operation, no second charge")
+				local twice, second = ProfileRules.buy(bought, id, "op2", 2)
+				eq(twice, nil)
+				eq(second, "Owned")
+			end
+		end
+	end
+	for _, id in { "Ice", "Electric", "Fist", "Gun", "trophies", 5 } do
+		local none, why = ProfileRules.buy(ProfileRules.fresh(), id, "op", 1)
+		eq(none, nil)
+		eq(why, "Invalid", tostring(id))
+	end
 	-- A win saved between the click and the write is kept.
-	local merged = ProfileRules.buyFire(ProfileRules.award(profile, "r", 3, 1, 1), "op2", 1)
-	eq(merged.winCredits, 5)
+	local rich = ProfileRules.fresh()
+	rich.lifetimeWins, rich.trophies = 12, 12
+	local merged = ProfileRules.buy(award(rich, "r", 3), "Fire", "op2", 1)
+	eq(merged.trophies, 5)
 	eq(merged.lifetimeWins, 15)
+end)
+test("stats: five trophies a point, 75 for everything, and a stale click spends nothing", function()
+	local profile = ProfileRules.fresh()
+	profile.lifetimeWins, profile.trophies = 80, 76
+	local spent = 0
+	for _, kind in StatsRules.kinds do
+		for level = 0, 4 do
+			local stale, why = ProfileRules.upgrade(profile, kind, level + 1, "stale", 1)
+			eq(stale, nil)
+			eq(why, "Stale")
+			local op = `{kind}{level}`
+			local after, status = ProfileRules.upgrade(profile, kind, level, op, 1)
+			eq(status, "Upgraded")
+			eq(after.trophies, profile.trophies - 5)
+			eq(profile.hunterStats[kind], level, "pure")
+			eq(ProfileRules.upgrade(after, kind, level, op, 1).trophies, after.trophies, "replayed write")
+			profile = after
+			spent += 5
+		end
+		local none, why = ProfileRules.upgrade(profile, kind, 5, "more", 1)
+		eq(none, nil)
+		eq(why, "Maxed")
+	end
+	eq(spent, 75)
+	eq(profile.trophies, 1)
+	eq(profile.lifetimeWins, 80)
+	eq(StatsRules.remaining(ProfileRules.read(profile).hunterStats), 0)
+	local poor, why = ProfileRules.upgrade(ProfileRules.fresh(), "speed", 0, "op", 1)
+	eq(poor, nil)
+	eq(why, "Insufficient")
+	eq(select(2, ProfileRules.upgrade(profile, "damage", 0, "op", 1)), "Invalid")
+end)
+test("stats: what each level is worth, and the caps", function()
+	local none, all = StatsRules.fresh(), StatsRules.max()
+	eq(StatsRules.walkSpeed(Config, none), 17)
+	eq(math.abs(StatsRules.walkSpeed(Config, all) - 19.125) < 1e-6, true)
+	eq(StatsRules.visionRange(Config, none), 65)
+	eq(StatsRules.visionRange(Config, all), 90)
+	eq(StatsRules.gunInflation(Config, all), 1.5)
+	eq(math.abs(StatsRules.fistTolerance(Config, all) - 0.25) < 1e-6, true)
+	eq(StatsRules.flameHalfAngle(Config, all), 35)
+	eq(StatsRules.walkSpeed(Config, StatsRules.read({ speed = 1e9 })) < 19.2, true, "never past level 5")
+end)
+local function flame()
+	local f, press = FlameRules.new(), 0
+	local h = { f = f }
+	function h.pull(now, allowed)
+		press += 1
+		FlameRules.input(Config, f, now, press, true, allowed ~= false)
+	end
+	function h.hold(now)
+		FlameRules.input(Config, f, now, press, true, true)
+	end
+	function h.drop(now)
+		FlameRules.input(Config, f, now, press, false, true)
+	end
+	-- Holds from one moment to another, stepping like the server does.
+	function h.run(from, to)
+		for tick = 0, math.floor((to - from) * 20 + 0.5) do
+			h.hold(from + tick / 20)
+			FlameRules.step(Config, f, from + tick / 20)
+		end
+	end
+	return h
+end
+test("flame: three seconds to charge, three of flame, five to recharge", function()
+	local h = flame()
+	h.pull(10)
+	eq(h.f.state, "Charging")
+	h.run(10, 12.95)
+	eq(h.f.state, "Charging")
+	h.run(13, 13.05)
+	eq(h.f.state, "Firing")
+	eq(h.f.fireEndsAt, 16)
+	h.run(13.1, 15.95)
+	eq(h.f.state, "Firing")
+	h.run(16, 16.05)
+	eq(h.f.state, "Recharging")
+	eq(h.f.readyAt, 21)
+	h.run(16.1, 20.95)
+	eq(h.f.state, "Recharging")
+	h.run(21, 25)
+	eq(h.f.state, "Ready", "still holding the old press does not charge again")
+	h.drop(25)
+	h.pull(25.1)
+	eq(h.f.state, "Charging")
+end)
+test("flame: letting go early, and no saving up charge", function()
+	local h = flame()
+	h.pull(0)
+	h.run(0, 2.9)
+	h.drop(2.9)
+	eq(h.f.state, "Ready", "costs nothing")
+	h.pull(3)
+	eq(h.f.chargeEndsAt, 6, "starts from nothing")
+	h.run(3, 6.5)
+	eq(h.f.state, "Firing")
+	h.drop(6.5)
+	eq(h.f.state, "Recharging", "a short burst still costs the whole tank")
+	eq(h.f.readyAt, 11.5)
+	h.pull(8)
+	h.run(8, 13)
+	eq(h.f.state, "Ready", "a press during the recharge is used up")
+end)
+test("flame: silence counts as letting go, old messages do nothing, Wallbreaker blocks", function()
+	local h = flame()
+	h.pull(0, false)
+	eq(h.f.state, "Ready", "blocked")
+	h.pull(1)
+	FlameRules.step(Config, h.f, 2.1)
+	eq(h.f.state, "Ready", "no word for a second")
+	h.hold(2.2)
+	eq(h.f.state, "Ready")
+	FlameRules.input(Config, h.f, 3, 1, true, true)
+	eq(h.f.state, "Ready", "an older press")
+end)
+test("flame: cone, range and unbroken exposure", function()
+	local inside = function(x, y, z)
+		return FlameRules.inCone(x, y, z, 0, 0, -1, Config.FlameRange, Config.FlameHalfAngle)
+	end
+	eq(inside(0, 0, -12), true)
+	eq(inside(0, 0, -12.1), false, "too far")
+	eq(inside(5.7, 0, -10), true, "just inside thirty degrees")
+	eq(inside(5.9, 0, -10), false, "just outside")
+	eq(inside(0, 0, 5), false, "behind")
+	eq(FlameRules.expose(nil, 0.05, 0.13), 0.05)
+	eq(FlameRules.expose(0.2, 9, 0.13), 0.33, "a frozen server cannot tag in one step")
+end)
+test("admin room: the code alone never lets anyone in", function()
+	local function judge(changes)
+		local attempt = {
+			tokenMatches = true,
+			expired = false,
+			near = true,
+			free = true,
+			withinLimit = true,
+			authorized = true,
+			code = "admin",
+		}
+		for key, value in changes do
+			attempt[key] = value
+		end
+		return AdminRules.judge(attempt)
+	end
+	eq(judge({}), "Granted")
+	eq(judge({ authorized = false }), "Denied", "right code, ordinary player")
+	eq(judge({ authorized = false, code = "nope" }), "Denied")
+	eq(judge({ code = "Admin" }), "WrongCode")
+	eq(judge({ code = " admin" }), "WrongCode")
+	eq(judge({ code = 5 }), "Denied")
+	eq(judge({ code = string.rep("a", 33) }), "Denied")
+	eq(judge({ expired = true }), "Expired")
+	eq(judge({ tokenMatches = false }), "Expired")
+	eq(judge({ near = false }), "Expired")
+	eq(judge({ free = false }), "Expired")
+	eq(judge({ withinLimit = false }), "TooMany")
+	local gate, room = AdminRules.gate, AdminRules.room
+	eq(AdminRules.gateDistance(gate.x - 4, gate.z), 4)
+	eq(AdminRules.inRoom(gate.x - 4, 3, gate.z), false, "in the lobby")
+	eq(AdminRules.inRoom((room.x0 + room.x1) / 2, 3, gate.z), true)
 end)
 test("free unlocks at 3, 5, 7 and 10 lifetime wins", function()
 	local function has(wins)
-		local owned = { wins = wins, fire = false, ice = false, preview = false }
+		local owned = { wins = wins, items = {}, preview = false }
 		local list = {}
 		for _, spec in
 			{
@@ -553,12 +835,13 @@ end)
 test("loadout: one item per slot, only what is owned, wrong slots refused", function()
 	local profile = ProfileRules.fresh()
 	profile.lifetimeWins = 7
-	local owned = ProfileRules.owned(profile, false, false)
+	local owned = ProfileRules.owned(profile, {}, false)
 	eq(ProfileRules.prefer(profile, "weapon", "Fist", owned), nil)
 	eq(ProfileRules.prefer(profile, "weapon", "Freeze", owned), nil, "wrong slot")
 	eq(ProfileRules.prefer(profile, "lifetimeWins", 99, owned), nil, "not a slot")
 	eq(ProfileRules.prefer(profile, "skin", "Ice", owned), nil)
 	eq(ProfileRules.prefer(profile, "skin", "Fire", owned), nil)
+	eq(ProfileRules.prefer(profile, "weapon", "Flamethrower", owned), nil)
 	local chosen = ProfileRules.prefer(profile, "circle", "Freeze", owned)
 	eq(chosen.preferences.circle, "Freeze")
 	eq(profile.preferences.circle, "Boost", "pure")
@@ -566,9 +849,9 @@ test("loadout: one item per slot, only what is owned, wrong slots refused", func
 	chosen.preferences.skin = "Ice"
 	eq(Catalog.resolve(chosen.preferences, owned).skin, "Default")
 	eq(chosen.preferences.skin, "Ice")
-	eq(Catalog.resolve(chosen.preferences, ProfileRules.owned(profile, true, false)).skin, "Ice")
+	eq(Catalog.resolve(chosen.preferences, ProfileRules.owned(profile, { Ice = true }, false)).skin, "Ice")
 	-- A developer preview opens everything without changing the profile.
-	eq(Catalog.isOwned("weapon", "Fist", ProfileRules.owned(profile, false, true)), true)
+	eq(Catalog.isOwned("weapon", "Fist", ProfileRules.owned(profile, {}, true)), true)
 end)
 test("wheel: exact odds and boundaries", function()
 	local counts = { 0, 0, 0, 0, 0 }

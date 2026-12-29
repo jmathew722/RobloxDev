@@ -105,6 +105,23 @@ function SpawnService.releaseSeeker(actor: Actor): boolean
 end
 
 local GROUP = "Avatars"
+SpawnService.GROUP = GROUP
+
+-- Puts a whole figure in another collision group, or back in the usual one.
+function SpawnService.setGroup(actor: Actor, group: string?)
+	local character = ActorService.character(actor)
+	for _, item in if character then character:GetDescendants() else {} do
+		if item:IsA("BasePart") then
+			item.CollisionGroup = group or GROUP
+		end
+	end
+end
+
+-- Moves someone in the lobby back to where people arrive.
+function SpawnService.sendBack(actor: Actor)
+	local lobby = MapLayout.LOBBY
+	place(actor, Vector3.new(lobby.x, lobby.y, lobby.z + 6))
+end
 
 -- Avatars pass through each other, so bumping into an unseen Hider cannot give them away.
 local function ghost(character: Model)

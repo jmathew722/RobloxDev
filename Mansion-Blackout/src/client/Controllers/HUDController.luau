@@ -11,6 +11,8 @@ local ActorRules = require(Shared.ActorRules)
 local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
 local NetNames = require(Shared.NetNames)
+local RewardRules = require(Shared.RewardRules)
+local StatsRules = require(Shared.StatsRules)
 local TimeFormat = require(Shared.TimeFormat)
 local Types = require(Shared.Types)
 local ClientState = require(script.Parent.Parent.ClientState)
@@ -42,12 +44,18 @@ local menu: string? = nil -- the one open drop-down
 local storeTab = "weapon"
 local knownWins: number? = nil -- lifetime wins last seen, to announce new unlocks once
 local buying = false
+local wanted = "" -- the item the open question is about
+local reward: Types.RoundReward? = nil -- what the server last said was saved
+local resultsFor = "" -- the round whose results card is up
+local adminToken: string? = nil
 
 HUDController.ui = nil :: any
 
 local function showCard(title: string, body: string, seconds: number)
 	local ui = HUDController.ui
+	resultsFor = ""
 	ui.cardTitle.Text = title
+	ui.cardTitle.TextColor3 = Theme.ivory
 	ui.cardBody.Text = body
 	ui.card.Visible = true
 	cardUntil = os.clock() + seconds
@@ -74,9 +82,18 @@ local function rewardText(summary: Types.Summary, role: string): string
 	elseif not amount then
 		return "No win this round."
 	end
-	return `+{amount} {if amount == 1 then "win" else "wins"} and +{amount} {if amount == 1
-		then "credit"
-		else "credits"}`
+	local saved = reward
+	local wins = `+{amount} lifetime {if amount == 1 then "win" else "wins"}`
+	if not saved or saved.roundId ~= ClientState.snapshot.roundId then
+		return `{wins}. Saving your reward...`
+	elseif saved.skin then
+		return `{wins} • the skin replaces this round's trophies`
+	end
+	local text = `{wins} • +{saved.trophies} {if saved.trophies == 1 then "trophy" else "trophies"}`
+	if saved.candidate ~= "Trophies" then
+		text ..= `\nRare drop: {saved.candidate} Beast. You already own it, so you got trophies.`
+	end
+	return text
 end
 
 local function resultText(summary: Types.Summary, role: string, status: string): string
@@ -97,8 +114,9 @@ end
 
 local WEAPON_HELP: { [string]: string } = {
 	Gun = "Hold to fire your light blaster.",
-	Scythe = "Slash with your Scythe, and sweep a whole room with E, RB or SWEEP.",
+	Scythe = "Dash through Hiders with your Scythe, and sweep a whole room with E, RB or SWEEP.",
 	Fist = "Your fists need no button: touch a Hider to tag them.",
+	Flamethrower = "Hold for 3 seconds to light the flame, and keep holding to burn. Then it recharges.",
 }
 
 local ABILITY_HELP = "Wallbreaker (R, Y or BREAK) smashes inner walls for 5 seconds."
@@ -134,6 +152,8 @@ local function infoText(s: Types.Snapshot): string
 	return table.concat(lines, "\n")
 end
 
+local PREVIEW = "MAX PREVIEW ACTIVE • ALL ITEMS • STATS 5/5 • PRACTICE / no saved rewards"
+
 -- Shows and hides whole panels. Everything that decides this lives here.
 local function layout()
 	local ui, s = HUDController.ui, ClientState.snapshot
@@ -146,7 +166,11 @@ local function layout()
 	ui.top.Visible = inRound
 	ui.watch.Visible = ClientState.spectating ~= nil and not collapsed
 	ui.bar.Visible = lobby and not collapsed
-	ui.status.Visible = ui.bar.Visible and menu == nil
+	ui.status.Size = UDim2.fromOffset(
+		HUD.BarSize.X - 4,
+		HUD.StatusHeight + (if ClientState.profile.owned.preview then 18 else 0)
+	)
+	ui.status.Visible = ui.bar.Visible and menu == nil and adminToken == nil
 	ui.info.Visible = inRound and not collapsed
 	local open = if menu then ui.menus[menu] else nil
 	for _, panel in ui.menus do
@@ -169,6 +193,9 @@ local function layout()
 end
 
 function HUDController.toggle()
+	if UserInputService:GetFocusedTextBox() then
+		return -- typing an H is not a request to hide everything
+	end
 	collapsed = not collapsed
 	layout()
 end
@@ -194,7 +221,7 @@ function HUDController.refreshStore()
 		then "Developer Preview"
 		elseif
 			profile.state == "Ready"
-		then `Lifetime wins: {profile.lifetimeWins}\nCredits: {profile.winCredits}{if profile.saving
+		then `Lifetime wins: {profile.lifetimeWins}\nTrophies: {profile.trophies}{if profile.saving
 			then " (saving)"
 			else ""}`
 		elseif profile.state == "Loading" then "Loading your wins..."
@@ -213,26 +240,27 @@ function HUDController.refreshStore()
 		if equipped then
 			state, action, enabled = "", "EQUIPPED", false
 		elseif owned then
-			state, action = if item.wins or item.credits or item.pass then "Unlocked" else "Free", "Equip"
+			state, action = if item.wins or item.trophies or item.pass then "Unlocked" else "Free", "Equip"
 		elseif item.wins then
 			state = `Free at {item.wins} lifetime wins`
 			action, enabled = `Locked: {math.min(profile.lifetimeWins, item.wins)}/{item.wins}`, false
-		elseif item.credits then
-			local short = profile.winCredits < item.credits
-			state = `{item.credits} win credits, once`
+		elseif item.trophies then
+			local short = profile.trophies < item.trophies
+			state = `{item.trophies} trophies, once`
 			enabled = profile.state == "Ready" and not short and not buying
 			action = if buying
 				then "Working..."
-				elseif short then `{profile.winCredits}/{item.credits} credits`
+				elseif short then `{profile.trophies}/{item.trophies} trophies`
 				else "Unlock"
 		elseif item.pass then
-			local ice = profile.ice
-			if ice.status == "NotOwned" and ice.price then
-				state, action = "Roblox game pass", `Buy: {ice.price} Robux`
-			elseif ice.status == "Unknown" then
-				state, action = "Could not check ownership", "Check again"
+			local pass = profile.passes[item.id]
+			state = `Earnable free after qualifying wins: {(RewardRules.chances :: any)[item.id]}`
+			if pass and pass.status == "NotOwned" and pass.price then
+				action = `Buy: {pass.price} Robux`
+			elseif pass and pass.status == "Unknown" then
+				action = "Check game pass"
 			else
-				state, action, enabled = "Roblox game pass", "Unavailable", false
+				action, enabled = "Pass unavailable", false
 			end
 		end
 		card.state.Text = state
@@ -242,6 +270,56 @@ function HUDController.refreshStore()
 		card.button.BackgroundColor3 = if equipped then Theme.blue:Lerp(Theme.ink, 0.5) else Theme.panel
 		card.enabled = enabled
 	end
+
+	local stats: StatsRules.Stats = if profile.owned.preview then StatsRules.max() else profile.stats
+	local panel = ui.stats
+	panel.balance.Text = if profile.owned.preview
+		then "PREVIEW 5/5: every stat is at its highest. Nothing is spent or saved."
+		elseif profile.state ~= "Ready" then store.money.Text
+		else `Trophies: {profile.trophies}    Lifetime wins: {profile.lifetimeWins}\n{if StatsRules.remaining(
+				stats
+			) == 0
+			then "Everything is at its highest."
+			else `{StatsRules.remaining(stats)} trophies left to reach the highest of everything.`}`
+	for kind, row in panel.rows do
+		local level = (stats :: any)[kind]
+		for step, segment in row.segments do
+			segment.BackgroundColor3 = if step <= level then Theme.brass else Theme.empty
+		end
+		row.level.Text = `{level}/{StatsRules.MAX}`
+		local short = profile.trophies < StatsRules.COST
+		local text, on = `+1  ({StatsRules.COST} trophies)`, false
+		if profile.owned.preview then
+			text = "PREVIEW"
+		elseif profile.state ~= "Ready" then
+			text = "Unavailable"
+		elseif level >= StatsRules.MAX then
+			text = "MAX"
+		elseif buying then
+			text = "Saving..."
+		elseif short then
+			text = `{profile.trophies}/{StatsRules.COST} trophies`
+		else
+			on = true
+		end
+		row.button.Text = text
+		row.button.Active, row.button.AutoButtonColor = on, on
+		row.button.TextTransparency = if on then 0 else 0.4
+	end
+end
+
+-- An answer always comes; the timer only stops a lost one locking every button.
+local function spend(name: string, ...: any)
+	if buying then
+		return
+	end
+	buying = true
+	HUDController.refreshStore()
+	remote(name):FireServer(...)
+	task.delay(15, function()
+		buying = false
+		HUDController.refreshStore()
+	end)
 end
 
 local function pressCard(card: any)
@@ -251,24 +329,35 @@ local function pressCard(card: any)
 	local item: Catalog.Item, profile = card.item, ClientState.profile
 	if Catalog.isOwned(card.slot, item.id, profile.owned) then
 		remote(NetNames.RequestLoadout):FireServer(card.slot, item.id)
-	elseif item.credits then
+	elseif item.trophies then
 		local store = HUDController.ui.store
+		wanted = item.id
 		store.question.Text =
-			`Unlock {item.name} for {item.credits} win credits?\nYou have {profile.winCredits}. Your lifetime wins and free unlocks do not change.`
+			`Unlock {item.name} for {item.trophies} trophies?\nYou have {profile.trophies}. Your lifetime wins and free unlocks do not change.`
 		store.confirm.Visible = true
 	elseif item.pass then
-		remote(NetNames.RequestIce):FireServer(if profile.ice.status == "NotOwned" then "Buy" else "Refresh")
+		local pass = profile.passes[item.id]
+		remote(NetNames.RequestPass):FireServer(
+			item.id,
+			if pass and pass.status == "NotOwned" then "Buy" else "Refresh"
+		)
 	end
 end
 
 local function showResults(new: Types.Snapshot)
 	local summary = new.summary :: Types.Summary
 	local function card()
+		local saved = reward
+		local skin = if saved and saved.roundId == new.roundId then saved.skin else nil
 		showCard(
-			OUTCOMES[summary.outcome],
+			if skin then `{string.upper(skin)} BEAST UNLOCKED` else OUTCOMES[summary.outcome],
 			resultText(summary, new.role, new.status),
 			math.max(1, new.deadline - ClientState.now())
 		)
+		resultsFor = new.roundId
+		if skin then
+			HUDController.ui.cardTitle.TextColor3 = if skin == "Ice" then Theme.ice else Theme.electric
+		end
 	end
 	if not summary.wheel then
 		card()
@@ -276,10 +365,11 @@ local function showResults(new: Types.Snapshot)
 	end
 	cardUntil = 0
 	local wheel = HUDController.ui.wheel
-	local reward = if new.role == "None"
-		then "Winners this round get this many wins."
-		else rewardText(summary, new.role)
-	wheel.spin(summary.multiplier, reward, Theme.reducedFlashes, function()
+	local mine = summary.winners[myKey()]
+	local prize = if mine and summary.mode ~= "Practice"
+		then `+{mine} lifetime {if mine == 1 then "win" else "wins"}`
+		else "Winners this round get this many wins."
+	wheel.spin(summary.multiplier, prize, Theme.reducedFlashes, function()
 		task.delay(2.2, function()
 			wheel.hide()
 			if ClientState.snapshot.phase == "RoundEnd" and ClientState.snapshot.roundId == new.roundId then
@@ -287,6 +377,26 @@ local function showResults(new: Types.Snapshot)
 			end
 		end)
 	end)
+end
+
+local function onReward(saved: Types.RoundReward)
+	reward = saved
+	local s = ClientState.snapshot
+	if s.phase == "RoundEnd" and s.roundId == saved.roundId then
+		-- With the wheel still turning, the card that follows it will say this.
+		if resultsFor == saved.roundId and s.summary then
+			local wheel = s.summary.wheel
+			s = table.clone(s)
+			s.summary = table.clone(s.summary)
+			s.summary.wheel = false
+			showResults(s)
+			s.summary.wheel = wheel
+		end
+	elseif saved.skin then
+		showNotice(`{saved.skin} Beast unlocked by a rare drop. Equip it under Loadout.`, 8)
+	else
+		showNotice(`Last round saved: +{saved.wins} wins, +{saved.trophies} trophies.`, 5)
+	end
 end
 
 local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
@@ -415,6 +525,9 @@ local function render()
 	else
 		ui.status.Text = "Round in progress"
 	end
+	if ClientState.profile.owned.preview then
+		ui.status.Text = `{PREVIEW}\n{ui.status.Text}`
+	end
 
 	-- Panels hang under the row that opened them; messages sit under whatever is open.
 	local scale = ui.scales[1].Scale
@@ -428,7 +541,7 @@ local function render()
 	ui.info.Position = UDim2.new(1, -12 - 66 * scale, 0, 4)
 	local under = if ui.top.Visible then 10 + HUD.DockHeight * scale else 6
 	if ui.status.Visible then
-		under = below + (HUD.StatusHeight + 6) * scale
+		under = below + (ui.status.Size.Y.Offset + 6) * scale
 	elseif menu and menu ~= "Info" then
 		under = below + (ui.menus[menu].Size.Y.Offset + 4) * scale
 	end
@@ -459,17 +572,21 @@ local function render()
 	ui.scan.box.Visible = chips and not touch
 	ui.ability.box.Visible = chips and breaker
 	if hunting then
-		if weapon == "Fist" then
-			ui.attack.label.Text = "FIST: touch to tag"
+		if weapon == "Flamethrower" then
+			ui.attack.label.Text = if touch then "" else `{key("Hold click", "RT")}FLAME`
+			ui.attack.label.TextColor3 = Theme.ivory
+			ui.attack.fill.Size = UDim2.new(1, 0, 0, 2)
+		elseif weapon == "Fist" then
+			ui.attack.label.Text = "FIST • Contact tags"
 			ui.attack.label.TextColor3 = Theme.ivory
 			ui.attack.fill.Size = UDim2.new(1, 0, 0, 2)
 		elseif weapon == "Scythe" then
 			setMeter(
 				ui.attack,
-				key("Click", "RT") .. "SLASH",
-				"SLASH",
-				WeaponController.nextMeleeAt,
-				Config.MeleeCooldownSeconds
+				key("Click", "RT") .. "DASH",
+				"DASH",
+				WeaponController.nextDashAt,
+				Config.DashCooldownSeconds
 			)
 			setMeter(
 				ui.sweep,
@@ -515,7 +632,44 @@ local function render()
 		end
 		setButton(ui.scanButton, "SCAN", ScanController.nextScanAt)
 		setButton(ui.sweepButton, "SWEEP", WeaponController.nextSweepAt)
-		ui.fireButton.Text = if weapon == "Scythe" then "SLASH" else "FIRE"
+		if weapon == "Scythe" then
+			setButton(ui.fireButton, "DASH", WeaponController.nextDashAt)
+		else
+			setButton(ui.fireButton, if weapon == "Flamethrower" then "FLAME" else "FIRE", 0)
+		end
+	end
+
+	-- The Flamethrower's tank: filling while charging, draining while burning, filling while recharging.
+	ui.energy.Visible = hunting and weapon == "Flamethrower"
+	if ui.energy.Visible then
+		-- On touch the action buttons own the bottom right, so the tank is narrower and sits left of them.
+		ui.energy.Size = UDim2.fromOffset(if touch then 190 else 300, 40)
+		ui.energy.Position = UDim2.new(0.5, if touch then -50 * scale else 0, 1, -14)
+		local flame = WeaponController.flame
+		local state = if flame and flame.roundId == s.roundId then flame.state else "Ready"
+		local full, text, color = 1, "Ready — hold to charge", Theme.ivory
+		if flame and state == "Charging" then
+			local held = math.clamp(
+				Config.FlameChargeSeconds - (flame.chargeEndsAt - serverNow),
+				0,
+				Config.FlameChargeSeconds
+			)
+			full = held / Config.FlameChargeSeconds
+			text =
+				`Charging {string.format("%.1f", held)} / {string.format("%.1f", Config.FlameChargeSeconds)}s`
+			color = Theme.brass
+		elseif flame and state == "Firing" then
+			full = math.clamp((flame.fireEndsAt - serverNow) / Config.FlameFireSeconds, 0, 1)
+			text, color = "Flame active", Color3.fromRGB(255, 140, 50)
+		elseif flame and state == "Recharging" then
+			local wait = math.max(0, flame.readyAt - serverNow)
+			full = math.clamp(1 - wait / Config.FlameRechargeSeconds, 0, 1)
+			text = `{if touch then "" else "FLAMETHROWER "}RECHARGING {string.format("%.1f", wait)}s`
+			color = Theme.muted
+		end
+		ui.energyText.Text = text
+		ui.energyFill.Size = UDim2.fromScale(full, 1)
+		ui.energyFill.BackgroundColor3 = color
 	end
 
 	-- The circle.
@@ -568,6 +722,7 @@ local function rescale()
 	local scale = math.min(
 		fit * uiScale,
 		(size.X - 12) / HUD.StoreSize.X,
+		size.X / (HUD.BarSize.X + 150), -- leaves room for Hide UI beside the menus
 		(size.Y - 14) / (HUD.BarSize.Y + HUD.StoreSize.Y)
 	)
 	for _, item in ui.scales do
@@ -654,7 +809,8 @@ function HUDController.init()
 	WeaponController.onResult = function(data: Types.AttackFeedback)
 		ui.feedback.Text = if data.attack == "RoomSweep" and data.result == "Hit"
 			then `SWEPT {data.tagged}`
-			else (FEEDBACK :: any)[data.result]
+			elseif data.attack == "Dash" and data.result == "Miss" then ""
+			else (FEEDBACK :: any)[data.result] or ""
 		ui.feedback.TextColor3 = if data.result == "Hit" then Color3.new(1, 1, 1) else Theme.muted
 		feedbackUntil = os.clock() + (if data.result == "Hit" or data.result == "NoRoom" then 1.6 else 0.7)
 	end
@@ -714,29 +870,81 @@ function HUDController.init()
 	end)
 	store.yes.Activated:Connect(function()
 		store.confirm.Visible = false
-		if not buying then
-			buying = true
-			HUDController.refreshStore()
-			remote(NetNames.RequestBuyFire):FireServer()
-			-- An answer always comes; this only stops a lost one locking the button.
-			task.delay(15, function()
-				buying = false
-			end)
-		end
+		spend(NetNames.RequestBuy, wanted)
 	end)
+	for kind, row in ui.stats.rows do
+		row.button.Activated:Connect(function()
+			local profile = ClientState.profile
+			local level = (profile.stats :: any)[kind]
+			if
+				profile.state == "Ready"
+				and not profile.owned.preview
+				and level < StatsRules.MAX
+				and profile.trophies >= StatsRules.COST
+			then
+				spend(NetNames.RequestUpgrade, kind, level)
+			end
+		end)
+	end
 	local SHOP: { [string]: string } = {
-		Bought = "Fire Beast unlocked. Equip it whenever you like.",
-		Owned = "You already own Fire Beast.",
-		Insufficient = "Not enough win credits yet.",
+		Bought = "%s unlocked. Equip it whenever you like.",
+		Owned = "You already own %s.",
+		Upgraded = "%s upgraded.",
+		Maxed = "%s is already at its highest.",
+		Stale = "%s had already changed, so nothing was spent.",
+		Insufficient = "Not enough trophies yet.",
 		Busy = "Still working on that...",
-		Preview = "Purchases are off in Developer Preview.",
+		Preview = "Spending is off in Developer Preview.",
 		Unavailable = "Your save is not loaded, so nothing was spent.",
-		Failed = "That did not save. Check your credits before trying again.",
+		Failed = "That did not save. Check your trophies before trying again.",
 	}
 	remote(NetNames.ShopFeedback).OnClientEvent:Connect(function(data)
 		buying = data.result == "Busy"
-		showNotice(SHOP[data.result] or "", 5)
+		local name = StatsRules.titles[data.item]
+		for _, slot in Catalog.slots do
+			local item = Catalog.find(slot, data.item)
+			name = name or (if item then item.name else nil)
+		end
+		showNotice(((SHOP[data.result] or ""):gsub("%%s", name or "It")), 5)
 		HUDController.refreshStore()
+	end)
+	remote(NetNames.RoundReward).OnClientEvent:Connect(onReward)
+
+	local admin = ui.admin
+	local function answer(action: string)
+		if adminToken then
+			remote(NetNames.RequestAdmin):FireServer(action, adminToken, admin.box.Text)
+			admin.box.Text = ""
+		end
+	end
+	admin.submit.Activated:Connect(function()
+		answer("Submit")
+	end)
+	admin.cancel.Activated:Connect(function()
+		answer("Cancel")
+	end)
+	admin.box.FocusLost:Connect(function(entered: boolean)
+		if entered then
+			answer("Submit")
+		end
+	end)
+	remote(NetNames.AdminState).OnClientEvent:Connect(function(data)
+		if data.state == "Prompt" then
+			adminToken = data.token
+			admin.box.Text = ""
+			admin.message.Text = "For the game's developers. This is a game code, never an account password."
+			admin.panel.Visible = true
+		elseif data.state == "Denied" then
+			admin.message.Text = data.text
+		else
+			adminToken = nil
+			admin.panel.Visible = false
+			admin.box:ReleaseFocus()
+			if data.text then
+				showNotice(data.text, 4)
+			end
+		end
+		layout()
 	end)
 	remote(NetNames.DevStatus).OnClientEvent:Connect(function(data)
 		showNotice(data.text, 5)

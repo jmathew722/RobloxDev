@@ -9,6 +9,7 @@ return {
 	IntermissionSeconds = 15,
 	HideSeconds = 20,
 	HuntSeconds = 180,
+	MapWaitSeconds = 8, -- longest a player is held still while the house loads on their device
 	ResultsSeconds = 8,
 	RespawnSeconds = 3,
 
@@ -20,15 +21,19 @@ return {
 	ProximityExitMargin = 2,
 	ProximityVertical = 8,
 
-	GunCooldownSeconds = 0.3,
+	GunCooldownSeconds = 1 / 3, -- exactly three shots a second
+	GunEarlySeconds = 0.15, -- a request this early waits its turn, so network jitter loses no shots
 	MaxShotDistance = 90,
 	HitboxInflation = 0.75,
 	HitboxMaxRadius = 2.5,
 	AimAssistLateral = 2,
 
-	MeleeCooldownSeconds = 0.85,
-	MeleeRange = 8,
-	MeleeArcDegrees = 100,
+	-- The Scythe's main attack: a short dash that tags whoever the Beast really runs into.
+	DashCooldownSeconds = 2, -- from the start of one dash to the start of the next
+	DashDistance = 11,
+	DashSlide = 1.5, -- how far a body coasts after the push ends; part of the distance, not extra
+	DashSeconds = 0.3,
+	DashRecoverySeconds = 0.15,
 	SweepCooldownSeconds = 40,
 	SweepWindupSeconds = 0.75,
 	SweepFirstDelaySeconds = 10,
@@ -42,6 +47,27 @@ return {
 	ContactChecksPerSecond = 20, -- the Fist
 	ContactTolerance = 0.15,
 
+	-- The Flamethrower: hold to charge, burn until empty or released, then recharge.
+	FlameChargeSeconds = 3,
+	FlameFireSeconds = 3,
+	FlameRechargeSeconds = 5,
+	FlameRange = 12,
+	FlameHalfAngle = 30,
+	FlameTagSeconds = 0.35, -- a Hider must stay in the flame this long
+	FlameBreakSeconds = 0.6, -- and a wall or piece of furniture this long
+	FlameMaxBreaks = 6, -- per burst
+	FlameChecksPerSecond = 15,
+	FlameHoldTimeout = 1, -- no word from the player for this long counts as letting go
+
+	-- What one point of each stat is worth (see StatsRules).
+	SpeedPerLevel = 0.025,
+	VisionPerLevel = 5,
+	GunInflationPerLevel = 0.15,
+	FistTolerancePerLevel = 0.02,
+	FistToleranceMax = 0.25,
+	DashTolerancePerLevel = 0.03,
+	FlameAnglePerLevel = 1,
+
 	WallbreakerSpeed = 2, -- replaces the circle's speed, never multiplies it
 	WallbreakerSeconds = 5,
 	WallbreakerCooldownSeconds = 45,
@@ -52,9 +78,16 @@ return {
 	WheelEvery = 3, -- completed rounds between free wheel spins
 	WheelSpinSeconds = 3,
 
-	-- The Ice Beast game pass (10 Robux). 0 would show it as unavailable in the shop.
+	-- The game passes for the two skins that can also be won. 0 shows one as unavailable in the shop.
+	-- The prices here are what Creator Hub should say; the shop always shows the one Roblox reports.
 	IcePassId = 2134757201,
 	IcePassPrice = 10,
+	ElectricPassId = 2134944651,
+	ElectricPassPrice = 100,
+
+	AdminCodeSeconds = 20, -- how long the Admin Room's code question stays open
+	AdminAttempts = 3, -- per AdminAttemptWindow
+	AdminAttemptWindow = 30,
 
 	VisionDistance = 65,
 	HiderWalkSpeed = 16,

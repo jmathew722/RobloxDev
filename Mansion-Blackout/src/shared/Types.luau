@@ -1,5 +1,6 @@
 --!strict
 local Catalog = require(script.Parent.Catalog)
+local StatsRules = require(script.Parent.StatsRules)
 
 export type Phase =
 	"WaitingForPlayers"
@@ -50,6 +51,7 @@ export type Snapshot = {
 	role: PlayerRole,
 	status: PlayerStatus,
 	loadout: Catalog.Loadout,
+	visionRange: number, -- how far the Beast's outlines reach this round
 	rolePreference: string,
 	broken: { string },
 	summary: Summary?,
@@ -58,11 +60,24 @@ export type Snapshot = {
 export type Profile = {
 	state: "Loading" | "Ready" | "Unavailable",
 	lifetimeWins: number,
-	winCredits: number,
+	trophies: number,
+	stats: StatsRules.Stats, -- what is saved, even while a preview shows everything at 5
 	owned: Catalog.Owned,
 	loadout: Catalog.Loadout,
 	saving: boolean,
-	ice: { status: "Unavailable" | "Unknown" | "NotOwned" | "Owned", price: number? },
+	passes: { [string]: { status: "Unavailable" | "Unknown" | "NotOwned" | "Owned", price: number? } },
+}
+
+-- What a finished round really gave this player, sent once it is safely saved.
+export type RoundReward =
+	{ roundId: string, wins: number, trophies: number, candidate: string, skin: string? }
+
+export type FlameState = {
+	roundId: string,
+	state: "Ready" | "Charging" | "Firing" | "Recharging",
+	chargeEndsAt: number,
+	fireEndsAt: number,
+	readyAt: number,
 }
 
 export type ScanTarget = { key: string, floorId: string? }
@@ -74,7 +89,7 @@ export type ScanStart = {
 	targets: { ScanTarget },
 }
 
-export type AttackId = "Fire" | "Melee" | "RoomSweep" | "Contact"
+export type AttackId = "Fire" | "Dash" | "RoomSweep" | "Contact"
 export type AttackFeedback = {
 	roundId: string,
 	sequence: number,
@@ -82,7 +97,7 @@ export type AttackFeedback = {
 	result: "Hit" | "Miss" | "Windup" | "Empty" | "NoRoom" | "Cancelled",
 	tagged: number,
 	nextShotAt: number,
-	nextMeleeAt: number,
+	nextDashAt: number,
 	nextSweepAt: number,
 }
 

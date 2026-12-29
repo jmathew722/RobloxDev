@@ -1,6 +1,6 @@
 --!strict
 -- What everyone wears. Hiders and people in the lobby are all the same blocky figure; the Beast has
--- three costumes. Costumes are looks only: every piece is massless, never collides, never blocks a ray,
+-- four costumes. Costumes are looks only: every piece is massless, never collides, never blocks a ray,
 -- so no skin changes how anyone moves or gets hit. All of it is made from plain parts.
 
 local Outfits = {}
@@ -48,6 +48,15 @@ local LOOKS: { [string]: Look } = {
 		accent = rgb(120, 196, 220),
 		glow = true,
 		particles = ColorSequence.new(rgb(225, 245, 255), rgb(120, 190, 220)),
+	},
+	Electric = {
+		head = rgb(20, 18, 32),
+		body = rgb(34, 32, 54),
+		limb = rgb(27, 25, 43),
+		cloth = rgb(56, 48, 92),
+		accent = rgb(112, 130, 255),
+		glow = true,
+		particles = ColorSequence.new(rgb(190, 205, 255), rgb(120, 80, 230)),
 	},
 }
 
@@ -106,6 +115,32 @@ local function pieces(skin: string, look: Look): { Piece }
 				look.accent,
 				Enum.Material.Glass
 			)
+		end
+	elseif skin == "Electric" then
+		-- Zigzag bolts down the legs and arms, and two short coils on the shoulders.
+		local violet = rgb(150, 100, 240)
+		for _, limb in { "Left Leg", "Right Leg", "Left Arm", "Right Arm" } do
+			for index = 0, 2 do
+				add(
+					limb,
+					Vector3.new(0.1, 0.5, 0.06),
+					CFrame.new(if index % 2 == 0 then 0.1 else -0.1, 0.35 - index * 0.38, -0.52)
+						* CFrame.Angles(0, 0, math.rad(if index % 2 == 0 then 32 else -32)),
+					if index == 1 then violet else look.accent,
+					NEON
+				)
+			end
+		end
+		for _, limb in { "Left Arm", "Right Arm" } do
+			for index = 0, 2 do
+				add(
+					limb,
+					Vector3.new(0.5 - index * 0.12, 0.09, 0.5 - index * 0.12),
+					CFrame.new(0, 1.25 + index * 0.2, 0) * CFrame.Angles(0, math.rad(45), 0),
+					if index == 1 then violet else look.accent,
+					NEON
+				)
+			end
 		end
 	elseif skin == "Fire" then
 		for _, spec in

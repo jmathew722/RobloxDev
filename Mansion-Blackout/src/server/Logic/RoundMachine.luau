@@ -13,7 +13,7 @@ export type Participant = {
 	eliminationTime: number?,
 }
 
-export type Award = { id: string, reason: string, amount: number }
+export type Award = { id: string, reason: string, amount: number, candidate: string }
 
 export type Rules = {
 	canStart: (number, number) -> boolean,
@@ -21,6 +21,7 @@ export type Rules = {
 	outcome: (number, number, number, number, number) -> string?,
 	isWheelRound: (number, number) -> boolean,
 	multiplier: (number) -> number,
+	candidate: (number) -> string,
 	isHuman: (string) -> boolean,
 }
 
@@ -41,6 +42,7 @@ export type Deps = {
 	pick: (roster: { string }) -> number,
 	mode: (roster: { string }) -> string,
 	draw: () -> number, -- a whole number from 1 to 100, for the wheel
+	rareDraw: () -> number, -- a whole number from 1 to 200, once for each winner
 	newId: () -> string,
 	readyIds: () -> { string }, -- people first, then bots
 	hooks: Hooks,
@@ -131,7 +133,13 @@ local function finish(self: RoundMachine, outcome: string, reason: string)
 	local function win(id: string, why: string)
 		winners[id] = multiplier
 		if self.mode == "Qualifying" and rules.isHuman(id) then
-			table.insert(awards, { id = id, reason = why, amount = multiplier })
+			-- The rare drop is fixed here, with the result. Saving it later can never draw again.
+			table.insert(awards, {
+				id = id,
+				reason = why,
+				amount = multiplier,
+				candidate = rules.candidate(self.deps.rareDraw()),
+			})
 		end
 	end
 	if outcome == "SeekerWins" and self.seekerId then

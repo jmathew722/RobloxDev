@@ -18,6 +18,8 @@ Open `build/test.rbxlx` and run one of these in the command bar.
 ```lua
 -- one person with bots: shop, freeze, Fist, Wallbreaker, /dev, a bot Beast (about 3 minutes)
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "solo" }))
+-- V4, one part at a time (about a minute each): shop, dash or flame
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v4", part = "shop" }))
 -- rounds of 3, 4 and 5 (about 5 minutes)
 print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, { name = "mansion" }))
 -- one match of 3 with the real timers, and every sound (about 4 minutes)
@@ -34,8 +36,8 @@ Pick a device in Studio's device emulator, then run:
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "hud" }))
 ```
 
-In the client view, switch screens from the command bar with `workspace:SetAttribute("Hud", "hunter")`. The values are `lobby`, `hunter`, `reveal`, `hider`, `watch` and `results`. Set `HudMenu` first to also open a menu (`Loadout`, `Shop`, `Bots`, `Spectate`, `Options` or `Info`), and `HudWeapon` to change weapon; `HudWheel` = true makes `results` spin the wheel. Check that nothing overlaps the thumbstick or jump button on a small phone (iPhone 7) and a tablet (iPad).
+In the client view, switch screens from the command bar with `workspace:SetAttribute("Hud", "hunter")`. The values are `lobby`, `hunter`, `reveal`, `hider`, `watch` and `results`. Set `HudMenu` first to also open a menu (`Loadout`, `Shop`, `Stats`, `Bots`, `Spectate`, `Options` or `Info`), and `HudWeapon` to change weapon; `HudFlame` (`Charging`, `Firing`, `Recharging`) fills the flame meter; `HudWheel` = true makes `results` spin the wheel. Check that nothing overlaps the thumbstick or jump button on a small phone (iPhone 7) and a tablet (iPad).
 
 Studio sometimes fails to open every test client; close it and run again.
 
-Results are in [V3_TEST_RESULTS.md](V3_TEST_RESULTS.md).
+Separate Studio windows can run different parts at the same time. Results are in [V4_TEST_RESULTS.md](V4_TEST_RESULTS.md).

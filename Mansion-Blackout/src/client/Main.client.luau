@@ -15,6 +15,8 @@ local CameraController = require(Controllers.CameraController)
 local EffectsController = require(Controllers.EffectsController)
 local HUDController = require(Controllers.HUDController)
 local InputController = require(Controllers.InputController)
+local MapController = require(Controllers.MapController)
+local PoseController = require(Controllers.PoseController)
 local ScanController = require(Controllers.ScanController)
 local SoundController = require(Controllers.SoundController)
 local SpectatorController = require(Controllers.SpectatorController)
@@ -23,12 +25,14 @@ local WeaponController = require(Controllers.WeaponController)
 
 -- The curtain goes first, so the Hunter is never shown the normal world.
 VisionController.init()
+MapController.init()
 CameraController.init()
 EffectsController.init()
 SoundController.init()
 ScanController.init()
 WeaponController.init()
 AbilityController.init()
+PoseController.init()
 SpectatorController.init()
 HUDController.init()
 InputController.init({
@@ -38,6 +42,7 @@ InputController.init({
 	ability = HUDController.ui.abilityButton,
 }, {
 	attack = WeaponController.request,
+	release = WeaponController.release,
 	sweep = WeaponController.sweep,
 	scan = ScanController.request,
 	ability = AbilityController.request,

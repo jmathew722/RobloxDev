@@ -25,6 +25,10 @@ local seen = { scans = 0, warnings = 0, shots = 0, lastResult = "" }
 remotes.ScanStart.OnClientEvent:Connect(function()
 	seen.scans += 1
 end)
+local token = ""
+remotes.AdminState.OnClientEvent:Connect(function(data)
+	token = data.token or token
+end)
 remotes.ScanWarning.OnClientEvent:Connect(function()
 	seen.warnings += 1
 end)
@@ -60,6 +64,7 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 		mode = "Practice",
 		rolePreference = "Auto",
 		broken = {},
+		visionRange = 65,
 		rosterSize = 5,
 		mapId = "Compact",
 		hunterKey = if hunter then `H:{player.UserId}` else "",
@@ -97,6 +102,17 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 			name = player.DisplayName,
 		})
 	end
+	local flame = workspace:GetAttribute("HudFlame")
+	local now = workspace:GetServerTimeNow()
+	require(Client.Controllers.WeaponController).flame = flame
+			and {
+				roundId = "hud",
+				state = flame,
+				chargeEndsAt = now + 3,
+				fireEndsAt = now + 3,
+				readyAt = now + 5,
+			}
+		or nil
 	local HUDController = require(Client.Controllers.HUDController)
 	HUDController.openMenu(nil)
 	HUDController.openMenu(workspace:GetAttribute("HudMenu"))
@@ -126,6 +142,10 @@ ask.OnClientInvoke = function(command, value)
 		end
 		local vision = require(Controllers.VisionController)
 		local camera = workspace.CurrentCamera
+		local hud = require(Controllers.HUDController).ui
+		local function status(skin)
+			return profile.passes[skin] and profile.passes[skin].status
+		end
 		return {
 			role = snapshot.role,
 			status = snapshot.status,
@@ -155,9 +175,17 @@ ask.OnClientInvoke = function(command, value)
 			watching = watching and watching.targetKey,
 			watchingRole = watching and watching.role,
 			wins = profile.lifetimeWins,
-			credits = profile.winCredits,
-			fire = profile.owned.fire,
-			ice = profile.ice.status,
+			trophies = profile.trophies,
+			stats = profile.stats,
+			items = profile.owned.items,
+			preview = profile.owned.preview,
+			passes = { Ice = status("Ice"), Electric = status("Electric") },
+			range = snapshot.visionRange,
+			pose = require(Controllers.PoseController).playing,
+			energy = hud.energyText.Text,
+			card = hud.cardTitle.Text,
+			admin = hud.admin.panel.Visible,
+			adminText = hud.admin.message.Text,
 			loadout = profile.loadout,
 			preferred = profile.loadout.weapon,
 			scans = seen.scans,
@@ -202,8 +230,22 @@ ask.OnClientInvoke = function(command, value)
 		action:Fire(false)
 	elseif command == "loadout" then
 		remotes.RequestLoadout:FireServer(value[1], value[2])
-	elseif command == "buyFire" then
-		remotes.RequestBuyFire:FireServer()
+	elseif command == "buy" then
+		remotes.RequestBuy:FireServer(value)
+	elseif command == "upgrade" then
+		remotes.RequestUpgrade:FireServer(value[1], value[2])
+	elseif command == "rawFlame" then
+		remotes.RequestTrigger:FireServer(ClientState.snapshot.roundId, 1, true, value)
+	elseif command == "look" then
+		local camera = workspace.CurrentCamera
+		camera.CFrame = CFrame.lookAt(camera.CFrame.Position, camera.CFrame.Position + value)
+	elseif command == "code" then
+		remotes.RequestAdmin:FireServer("Submit", token, value)
+	elseif command == "press" then
+		local prompt = workspace.Lobby:FindFirstChild(value, true)
+		prompt:InputHoldBegin()
+		task.wait(0.1)
+		prompt:InputHoldEnd()
 	elseif command == "bots" or command == "rawBots" then
 		remotes.RequestBots:FireServer(value)
 	elseif command == "role" then

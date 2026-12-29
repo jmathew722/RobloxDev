@@ -9,13 +9,17 @@ local Catalog = require(Shared.Catalog)
 local NetNames = require(Shared.NetNames)
 local RoundRules = require(Shared.RoundRules)
 local Outfits = require(Shared.Outfits)
+local RewardRules = require(Shared.RewardRules)
+local StatsRules = require(Shared.StatsRules)
 local WheelRules = require(Shared.WheelRules)
 local RoundMachine = require(script.Parent.Parent.Logic.RoundMachine)
 local AbilityService = require(script.Parent.AbilityService)
+local AdminRoomService = require(script.Parent.AdminRoomService)
 local ActorService = require(script.Parent.ActorService)
 local BotService = require(script.Parent.BotService)
 local ContactService = require(script.Parent.ContactService)
 local DevService = require(script.Parent.DevService)
+local FlameService = require(script.Parent.FlameService)
 local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
 local ProfileService = require(script.Parent.ProfileService)
@@ -34,6 +38,7 @@ type Actor = ActorService.Actor
 local config = Settings.values
 local random = Random.new()
 local locked: Catalog.Loadout = table.clone(Catalog.default)
+local lockedStats: StatsRules.Stats = StatsRules.fresh()
 local rolePreference: { [Player]: string } = {} -- "Auto", "Beast" or "Hider", for one person with bots
 local machine: RoundMachine.RoundMachine
 
@@ -154,6 +159,12 @@ local function sendSnapshot(player: Player, ready: { string })
 				and machine:isLive()
 			then locked
 			else ProfileService.loadout(player),
+		-- Only for eyes that see the Beast's view.
+		visionRange = if participant
+				and participant.role == "Hider"
+				and participant.status == "Active"
+			then config.VisionDistance
+			else StatsRules.visionRange(config, lockedStats),
 		rolePreference = rolePreference[player] or "Auto",
 		broken = MapService.brokenGroups(),
 		summary = machine.summary,
@@ -191,8 +202,9 @@ local function prepare(): boolean
 	if not beast or not MapService.load(RoundRules.variantFor(#machine.roster)) then
 		return false
 	end
-	-- The Beast's loadout is fixed here for the whole round. Hiders carry nothing.
+	-- The Beast's loadout and upgrades are fixed here for the whole round. Hiders carry nothing.
 	locked = if beast.player then ProfileService.loadout(beast.player) else table.clone(Catalog.default)
+	lockedStats = if beast.player then ProfileService.stats(beast.player) else StatsRules.fresh()
 	ProximityService.setCircle(locked.circle)
 	DetectionService.reset()
 	if not SpawnService.holdSeeker(beast) or not SpawnService.placeHiders(hiders) then
@@ -202,7 +214,7 @@ local function prepare(): boolean
 	if body then
 		Outfits.beast(body, locked.skin)
 	end
-	MovementService.begin(beast.key, config.SeekerWalkSpeed)
+	MovementService.begin(beast.key, StatsRules.walkSpeed(config, lockedStats))
 	for _, actor in hiders do
 		MovementService.begin(actor.key, config.HiderWalkSpeed)
 	end
@@ -213,6 +225,7 @@ end
 local function standDown()
 	BotService.stop()
 	WeaponService.clear()
+	FlameService.clear()
 	AbilityService.clear()
 	ProximityService.reset()
 	DetectionService.reset()
@@ -228,6 +241,7 @@ function RoundService.init()
 			outcome = RoundRules.outcome,
 			isWheelRound = WheelRules.isWheelRound,
 			multiplier = WheelRules.multiplier,
+			candidate = RewardRules.candidate,
 			isHuman = ActorRules.isHuman,
 		},
 		now = now,
@@ -235,6 +249,9 @@ function RoundService.init()
 		mode = modeOf,
 		draw = function()
 			return Settings.forcedDraw or random:NextInteger(1, 100)
+		end,
+		rareDraw = function()
+			return Settings.forcedRare or random:NextInteger(1, RewardRules.DRAWS)
 		end,
 		newId = function()
 			return HttpService:GenerateGUID(false)
@@ -253,7 +270,8 @@ function RoundService.init()
 				if not beast or not SpawnService.releaseSeeker(beast) then
 					return false
 				end
-				WeaponService.equip(beast, locked.weapon)
+				WeaponService.equip(beast, locked.weapon, lockedStats)
+				FlameService.equip(beast, locked.weapon, lockedStats, machine.roundId)
 				AbilityService.equip(beast, locked.ability, machine.roundId, now())
 				return true
 			end,
@@ -277,7 +295,12 @@ function RoundService.init()
 				for _, award in awards do
 					local userId = ActorRules.userId(award.id)
 					if userId then
-						ProfileService.award(userId, roundId, award.amount, math.floor(completedAt))
+						ProfileService.award(userId, {
+							roundId = roundId,
+							amount = award.amount,
+							candidate = award.candidate :: any,
+							completedAt = math.floor(completedAt),
+						})
 					end
 				end
 			end,
@@ -312,6 +335,11 @@ function RoundService.start()
 		sendSnapshot(player, readyIds())
 		ProfileService.send(player)
 	end)
+	NetworkService.on(NetNames.RequestMapReady, function(player: Player, roundId: any)
+		if roundId == machine.roundId then
+			MovementService.arrived(ActorRules.humanKey(player.UserId))
+		end
+	end)
 	NetworkService.on(NetNames.RequestBots, function(_player: Player, change: any)
 		if change == 1 then
 			if
@@ -345,12 +373,14 @@ function RoundService.start()
 	ProximityService.start(RoundService)
 	ContactService.start(RoundService)
 	AbilityService.start(RoundService)
+	FlameService.start(RoundService)
 	SpectatorService.start(RoundService, function(player)
 		DetectionService.join(player, now())
 	end)
 	SpawnService.start(function(actor)
 		machine:playerDied(actor.key)
 	end)
+	AdminRoomService.start(isFree)
 	Players.PlayerRemoving:Connect(function(player)
 		local key = ActorRules.humanKey(player.UserId)
 		SpawnService.forget(player)

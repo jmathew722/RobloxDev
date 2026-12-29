@@ -23,13 +23,22 @@ local function figure(parent: Instance, skin: string, weapon: string?)
 	end
 	local rig = source:Clone() :: Model
 	rig:PivotTo(CFrame.new(0, 3, 0) * CFrame.Angles(0, math.pi, 0))
+	local hand = rig:FindFirstChild("Right Arm")
+	if weapon == "Flamethrower" and hand and hand:IsA("BasePart") then
+		-- Held out in front, as it is in a round.
+		local joint = rig:FindFirstChild("Right Shoulder", true)
+		if joint then
+			joint:Destroy()
+		end
+		local shoulder = hand.CFrame * CFrame.new(0, hand.Size.Y / 4, 0)
+		hand.CFrame = shoulder * CFrame.Angles(math.pi / 2, 0, 0) * shoulder:ToObjectSpace(hand.CFrame)
+	end
 	Outfits.beast(rig, skin)
 	for _, item in rig:GetDescendants() do
 		if item:IsA("ParticleEmitter") then
 			item:Destroy()
 		end
 	end
-	local hand = rig:FindFirstChild("Right Arm")
 	if weapon and hand and hand:IsA("BasePart") then
 		local model = WeaponModels.build(hand, weapon)
 		if model then
@@ -43,7 +52,7 @@ return function(parent: GuiObject, slot: string, id: string)
 	local view = Theme.make("ViewportFrame", {
 		Name = "Preview",
 		Position = UDim2.fromOffset(6, 6),
-		Size = UDim2.new(1, -12, 0, 76),
+		Size = UDim2.new(1, -12, 0, 72),
 		BackgroundColor3 = Theme.ink,
 		BorderSizePixel = 0,
 		Ambient = Color3.fromRGB(170, 170, 180),
@@ -62,6 +71,8 @@ return function(parent: GuiObject, slot: string, id: string)
 	if slot == "skin" then
 		figure(world, id)
 	elseif slot == "weapon" then
+		-- From the side the weapon is on, so its length shows.
+		camera.CFrame = CFrame.lookAt(Vector3.new(-9.5, 4.6, 4.5), Vector3.new(0, 2.7, 1.2))
 		figure(world, "Default", id)
 	elseif slot == "circle" then
 		local color = if id == "Freeze" then Theme.ice else Color3.fromRGB(176, 90, 220)

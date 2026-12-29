@@ -10,11 +10,15 @@ local NetworkService = {}
 local remotes: { [string]: RemoteEvent } = {}
 local INCOMING = {
 	[NetNames.RequestSnapshot] = { rate = 1, burst = 3, args = 0 },
+	[NetNames.RequestMapReady] = { rate = 1, burst = 3, args = 1 },
 	[NetNames.RequestAttack] = { rate = 8, burst = 8, args = 3 },
 	[NetNames.RequestScan] = { rate = 3, burst = 4, args = 1 },
 	[NetNames.RequestLoadout] = { rate = 3, burst = 6, args = 2 },
-	[NetNames.RequestBuyFire] = { rate = 0.5, burst = 2, args = 0 },
-	[NetNames.RequestIce] = { rate = 0.5, burst = 3, args = 1 },
+	[NetNames.RequestBuy] = { rate = 0.5, burst = 2, args = 1 },
+	[NetNames.RequestUpgrade] = { rate = 2, burst = 4, args = 2 },
+	[NetNames.RequestPass] = { rate = 0.5, burst = 3, args = 2 },
+	[NetNames.RequestTrigger] = { rate = 14, burst = 20, args = 4 },
+	[NetNames.RequestAdmin] = { rate = 1, burst = 4, args = 3 },
 	[NetNames.RequestBots] = { rate = 4, burst = 5, args = 1 },
 	[NetNames.RequestRole] = { rate = 3, burst = 5, args = 1 },
 	[NetNames.RequestAbility] = { rate = 3, burst = 4, args = 2 },

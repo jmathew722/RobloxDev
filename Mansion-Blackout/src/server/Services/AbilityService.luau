@@ -2,14 +2,15 @@
 -- Wallbreaker: a few seconds of double speed during which the Beast smashes the inner walls and
 -- furniture in its way. Only pieces the map marks as breakable can go; outside walls, floors, stairs
 -- and the lobby never can. What is broken stays broken until the round ends.
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local ActorService = require(script.Parent.ActorService)
-local MapService = require(script.Parent.MapService)
+local DestructionService = require(script.Parent.DestructionService)
+local FlameService = require(script.Parent.FlameService)
 local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
 local Settings = require(script.Parent.Settings)
+local WeaponService = require(script.Parent.WeaponService)
 
 local AbilityService = {}
 
@@ -77,24 +78,19 @@ local function smash(actor: Actor, root: BasePart, roundId: string)
 	table.sort(found, function(a: { distance: number }, b: { distance: number })
 		return a.distance < b.distance
 	end)
-	local gone = {}
+	local ids = {}
 	for _, item in found do
-		if broken >= config.WallbreakerMaxBreaks then
-			break
-		end
-		if MapService.breakGroup(item.id) then
-			broken += 1
-			table.insert(gone, item.id)
-		end
+		table.insert(ids, item.id)
 	end
-	if #gone > 0 then
-		for _, player in Players:GetPlayers() do
-			NetworkService.send(
-				NetNames.DestructionDelta,
-				player,
-				{ roundId = roundId, groups = gone, at = root.Position + direction * reach }
-			)
-		end
+	local gone = DestructionService.destroy(
+		roundId,
+		ids,
+		config.WallbreakerMaxBreaks - broken,
+		root.Position + direction * reach,
+		"Wallbreaker"
+	)
+	if gone > 0 then
+		broken += gone
 		send(actor, roundId)
 	end
 end
@@ -106,6 +102,8 @@ function AbilityService.use(round: any, actor: Actor, roundId: any, id: any)
 	local context = round.context()
 	if context.now < nextAt or not ActorService.root(actor) then
 		return
+	elseif WeaponService.isBusy() or FlameService.isBusy() then
+		return -- one big move at a time: not mid-dash, mid-sweep or with the flame lit
 	end
 	generation += 1
 	local token = generation

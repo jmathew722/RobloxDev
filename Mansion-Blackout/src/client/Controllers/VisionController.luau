@@ -63,6 +63,7 @@ local function build()
 		registry = ready
 	end
 	ready:setWidth(lineScale)
+	ready.range = ClientState.snapshot.visionRange
 	ready:setBroken(broken)
 end
 
@@ -209,6 +210,10 @@ function VisionController.init()
 		if new ~= old then
 			broken = {}
 			VisionController.breakGroups(new.broken)
+			-- The Beast's Visibility upgrade: outlines reach farther. It never adds a Hider to the view.
+			if registry then
+				registry.range = new.visionRange
+			end
 		end
 		if new.mapId ~= old.mapId then
 			task.spawn(build)

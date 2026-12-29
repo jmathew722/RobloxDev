@@ -3,14 +3,15 @@
 -- decides who really owns what.
 
 export type Loadout = { weapon: string, circle: string, ability: string, skin: string }
-export type Owned = { wins: number, fire: boolean, ice: boolean, preview: boolean }
+-- items: ids bought with trophies, won as a rare drop, or verified as a game pass.
+export type Owned = { wins: number, items: { [string]: boolean }, preview: boolean }
 export type Item = {
 	id: string,
 	name: string,
 	blurb: string,
 	wins: number?, -- lifetime wins that unlock it for free
-	credits: number?, -- one-time price in earned win credits
-	pass: boolean?, -- sold as a Roblox game pass
+	trophies: number?, -- one-time price in trophies
+	pass: boolean?, -- a Roblox game pass that can also be won (see RewardRules)
 }
 
 local Catalog = {}
@@ -21,9 +22,15 @@ Catalog.default = { weapon = "Gun", circle = "Boost", ability = "None", skin = "
 
 Catalog.items = {
 	weapon = {
-		{ id = "Gun", name = "Light Blaster", blurb = "Hold to fire. Tags at range." },
-		{ id = "Scythe", name = "Scythe", blurb = "Slash close up, or sweep a whole room.", wins = 3 },
-		{ id = "Fist", name = "Fist", blurb = "No attack button. Touching a Hider tags them.", wins = 10 },
+		{ id = "Gun", name = "Light Blaster", blurb = "Hold to fire. Three shots a second." },
+		{ id = "Scythe", name = "Scythe", blurb = "Dash through Hiders, or sweep a whole room.", wins = 3 },
+		{ id = "Fist", name = "Fist", blurb = "No button. Touching a Hider tags them.", wins = 10 },
+		{
+			id = "Flamethrower",
+			name = "Flamethrower",
+			blurb = "Hold 3s to charge, then 3s of flame. Burns inner walls.",
+			trophies = 35,
+		},
 	},
 	circle = {
 		{ id = "Boost", name = "B Circle", blurb = "Move 1.25x faster while a Hider is inside." },
@@ -45,8 +52,9 @@ Catalog.items = {
 	},
 	skin = {
 		{ id = "Default", name = "Beast", blurb = "The original hood and horns." },
-		{ id = "Fire", name = "Fire Beast", blurb = "Charcoal and embers. Looks only.", credits = 10 },
+		{ id = "Fire", name = "Fire Beast", blurb = "Charcoal and embers. Looks only.", trophies = 10 },
 		{ id = "Ice", name = "Ice Beast", blurb = "Midnight and frost. Looks only.", pass = true },
+		{ id = "Electric", name = "Electric Beast", blurb = "Indigo and sparks. Looks only.", pass = true },
 	},
 } :: { [string]: { Item } }
 
@@ -68,10 +76,8 @@ function Catalog.isOwned(slot: any, id: any, owned: Owned): boolean
 		return false
 	elseif owned.preview then
 		return true
-	elseif item.credits then
-		return owned.fire
-	elseif item.pass then
-		return owned.ice
+	elseif item.trophies or item.pass then
+		return owned.items[item.id] == true
 	end
 	return owned.wins >= (item.wins or 0)
 end

@@ -8,7 +8,8 @@ local ClientState = require(script.Parent.Parent.ClientState)
 local InputController = {}
 
 export type Handlers = {
-	attack: () -> (),
+	attack: () -> (), -- repeats while held
+	release: () -> (),
 	sweep: () -> (),
 	scan: () -> (),
 	ability: () -> (),
@@ -73,20 +74,22 @@ function InputController.init(
 		holding = true
 		handlers.attack()
 	end)
-	attack.Released:Connect(function()
-		holding = false
-	end)
+	local function letGo()
+		if holding then
+			holding = false
+			handlers.release()
+		end
+	end
+	attack.Released:Connect(letGo)
 	sweep.Pressed:Connect(handlers.sweep)
 	scan.Pressed:Connect(handlers.scan)
-	UserInputService.WindowFocusReleased:Connect(function()
-		holding = false
-	end)
+	UserInputService.WindowFocusReleased:Connect(letGo)
 	RunService.Heartbeat:Connect(function()
 		if holding then
 			if ClientState.isHunting() then
 				handlers.attack()
 			else
-				holding = false
+				letGo()
 			end
 		end
 	end)
@@ -108,7 +111,7 @@ function InputController.init(
 		hunter.Enabled = ClientState.isHunting()
 		watching.Enabled = ClientState.spectating ~= nil
 		if not hunter.Enabled then
-			holding = false
+			letGo()
 		end
 	end)
 end

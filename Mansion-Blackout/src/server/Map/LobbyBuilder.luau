@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local MapLayout = require(Shared.MapLayout)
 local Config = require(Shared.Config)
+local AdminRoomBuilder = require(script.Parent.AdminRoomBuilder)
 local Palette = require(script.Parent.Palette)
 
 local LobbyBuilder = {}
@@ -14,7 +15,7 @@ BEAST: you see only white outlines in the dark. Tag every Hider before time runs
 
 HIDERS: you have 20 seconds to hide, then 3 minutes to survive. Stay out of the Beast's circle.
 
-WINS UNLOCK, FREE: Scythe 3, Freeze B Circle 5, Wallbreaker 7, Fist 10. Every third round spins the wheel for extra wins. Rounds with bots are practice and save nothing.]]
+WINS UNLOCK, FREE: Scythe 3, Freeze B Circle 5, Wallbreaker 7, Fist 10. Each win also pays a trophy: spend them on Beast stats and the Flamethrower. Every third round spins the wheel for more. Rounds with bots are practice and save nothing.]]
 
 function LobbyBuilder.build(): Model
 	local lobby = Instance.new("Model")
@@ -52,24 +53,26 @@ function LobbyBuilder.build(): Model
 			"wall_Ground",
 			Enum.Material.Plaster
 		)
-		part(
-			"Wall",
-			Vector3.new(1, 18, 64),
-			Vector3.new(side * 32.5, 9, 0),
-			"wall_Ground",
-			Enum.Material.Plaster
-		)
+		if side < 0 then -- the east wall has the Admin Room's doorway in it
+			part(
+				"Wall",
+				Vector3.new(1, 18, 64),
+				Vector3.new(side * 32.5, 9, 0),
+				"wall_Ground",
+				Enum.Material.Plaster
+			)
+			part(
+				"Panel",
+				Vector3.new(0.3, 4, 64),
+				Vector3.new(side * 31.85, 2, 0),
+				"panel_wood",
+				Enum.Material.Wood
+			)
+		end
 		part(
 			"Panel",
 			Vector3.new(64, 4, 0.3),
 			Vector3.new(0, 2, side * 31.85),
-			"panel_wood",
-			Enum.Material.Wood
-		)
-		part(
-			"Panel",
-			Vector3.new(0.3, 4, 64),
-			Vector3.new(side * 31.85, 2, 0),
 			"panel_wood",
 			Enum.Material.Wood
 		)
@@ -106,6 +109,8 @@ function LobbyBuilder.build(): Model
 			light.Parent = lamp
 		end
 	end
+
+	AdminRoomBuilder.build(part)
 
 	-- Sign on the wall players face when they arrive (spawns look toward -z).
 	local board =

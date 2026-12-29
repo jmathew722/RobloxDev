@@ -1,16 +1,18 @@
 --!strict
 -- Builds the screen elements. HUDController decides what they say.
+local AdminDialog = require(script.Parent.AdminDialog)
+local Stats = require(script.Parent.Stats)
 local Store = require(script.Parent.Store)
 local Theme = require(script.Parent.Theme)
 local Wheel = require(script.Parent.Wheel)
 
 local HUD = {}
 
-HUD.BarSize = Vector2.new(500, 44)
+HUD.BarSize = Vector2.new(538, 44)
 HUD.StatusHeight = 26
-HUD.StoreSize = Vector2.new(600, 270) -- the largest thing that drops down
+HUD.StoreSize = Vector2.new(600, 276) -- the largest thing that drops down
 HUD.DockHeight = 34
-HUD.Menus = { "Loadout", "Shop", "Bots", "Spectate", "Options" }
+HUD.Menus = { "Loadout", "Shop", "Stats", "Bots", "Spectate", "Options" }
 
 function HUD.build(playerGui: Instance)
 	local gui = Theme.make("ScreenGui", {
@@ -173,6 +175,36 @@ function HUD.build(playerGui: Instance)
 	local sweepButton = round("SweepButton", "SWEEP", -176, -164)
 	local abilityButton = round("AbilityButton", "BREAK", -290, -150)
 
+	-- The Flamethrower's tank. It stays on screen even with the rest of the UI hidden.
+	local energy = Theme.frame(gui, {
+		Name = "Energy",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -14),
+		Size = UDim2.fromOffset(300, 40),
+		Visible = false,
+	})
+	local energyText = Theme.label(energy, "", 13, {
+		Name = "Text",
+		Position = UDim2.fromOffset(6, 2),
+		Size = UDim2.new(1, -12, 0, 20),
+		Font = Enum.Font.GothamBold,
+	})
+	local track = Theme.make("Frame", {
+		Name = "Track",
+		Position = UDim2.new(0, 8, 1, -14),
+		Size = UDim2.new(1, -16, 0, 8),
+		BackgroundColor3 = Theme.ink,
+		BorderSizePixel = 0,
+		Parent = energy,
+	}) :: Frame
+	local energyFill = Theme.make("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Theme.brass,
+		BorderSizePixel = 0,
+		Parent = track,
+	}) :: Frame
+
 	-- Lobby: one row of menus. Each opens its own panel straight underneath, one at a time.
 	local bar = Theme.make("Frame", {
 		Name = "MenuBar",
@@ -186,9 +218,9 @@ function HUD.build(playerGui: Instance)
 	for index, name in HUD.Menus do
 		menuButtons[name] = Theme.button(bar, name, {
 			Name = name,
-			Position = UDim2.fromOffset((index - 1) * 101, 0),
-			Size = UDim2.fromOffset(96, 44),
-			TextSize = 14,
+			Position = UDim2.fromOffset((index - 1) * 90, 0),
+			Size = UDim2.fromOffset(87, 44),
+			TextSize = 13,
 			Font = Enum.Font.GothamBold,
 		})
 	end
@@ -347,6 +379,8 @@ function HUD.build(playerGui: Instance)
 
 	local store = Store.build(gui, HUD.StoreSize)
 	local wheel = Wheel.build(gui)
+	local stats = Stats.build(gui)
+	local admin = AdminDialog(gui, 32)
 
 	-- Scale everything together on small screens.
 	local scales: { UIScale } = {}
@@ -364,6 +398,9 @@ function HUD.build(playerGui: Instance)
 			card,
 			hide,
 			store.panel,
+			stats.panel,
+			admin.panel,
+			energy,
 			wheel.panel,
 			fireButton,
 			scanButton,
@@ -398,6 +435,7 @@ function HUD.build(playerGui: Instance)
 		menus = {
 			Loadout = store.panel,
 			Shop = store.panel,
+			Stats = stats.panel,
 			Bots = bots,
 			Spectate = spectate,
 			Options = settings,
@@ -414,6 +452,11 @@ function HUD.build(playerGui: Instance)
 		infoText = infoText,
 		hide = hide,
 		store = store,
+		stats = stats,
+		admin = admin,
+		energy = energy,
+		energyText = energyText,
+		energyFill = energyFill,
 		wheel = wheel,
 		settingButtons = settingButtons,
 		watch = watch,

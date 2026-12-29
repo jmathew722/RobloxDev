@@ -153,6 +153,7 @@ function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { B
 	marker(layout.holdingSpawn, "SeekerHolding")
 
 	mansion:SetAttribute("Variant", layout.variant)
+	mansion:SetAttribute("Pieces", #mansion:GetDescendants()) -- lets a client tell when it has all of it
 	mansion.Parent = workspace
 	return mansion, groups
 end

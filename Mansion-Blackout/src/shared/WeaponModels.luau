@@ -7,6 +7,9 @@ local function build(hand: BasePart, name: string): (Model, (Vector3, CFrame, Co
 	local model = Instance.new("Model")
 	model.Name = name
 	local grip = hand.CFrame * CFrame.new(0, -hand.Size.Y / 2, 0)
+	if name == "Flamethrower" then
+		grip *= CFrame.Angles(-math.pi / 2, 0, 0) -- runs along the arm, which is held out to use it
+	end
 	return model,
 		function(size: Vector3, offset: CFrame, color: Color3, material: Enum.Material): Part
 			local part = Instance.new("Part")
@@ -34,7 +37,7 @@ function WeaponModels.build(hand: BasePart, weapon: string): Model?
 	end
 	local ivory, black = Color3.fromRGB(232, 228, 218), Color3.fromRGB(24, 22, 28)
 	local plastic = Enum.Material.SmoothPlastic
-	local model, piece = build(hand, if weapon == "Scythe" then "Scythe" else "TagBlaster")
+	local model, piece = build(hand, if weapon == "Gun" then "TagBlaster" else weapon)
 	if weapon == "Scythe" then
 		piece(Vector3.new(0.28, 0.28, 5.2), CFrame.new(0, 0, -1.2), black, plastic)
 		piece(Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 0, -3.8), ivory, plastic)
@@ -51,6 +54,27 @@ function WeaponModels.build(hand: BasePart, weapon: string): Model?
 		glow.Range = 9
 		glow.Parent =
 			piece(Vector3.new(0.2, 0.2, 0.2), CFrame.new(1.6, 0, -3.6), glow.Color, Enum.Material.Neon)
+	elseif weapon == "Flamethrower" then
+		-- A lantern-like toy: a dark barrel, three glowing coils and a wide brass mouth.
+		local ember, brass = Color3.fromRGB(255, 140, 50), Color3.fromRGB(180, 134, 70)
+		piece(Vector3.new(0.7, 0.7, 2.4), CFrame.new(0, 0, -0.9), black, plastic)
+		piece(Vector3.new(1, 1.2, 1), CFrame.new(0, 0.15, 0.5), brass, plastic)
+		piece(Vector3.new(0.6, 0.8, 0.3), CFrame.new(0, 0.15, 1.05), ember, Enum.Material.Neon)
+		for index = 0, 2 do
+			piece(
+				Vector3.new(0.86, 0.86, 0.16),
+				CFrame.new(0, 0, -0.4 - index * 0.55),
+				ember,
+				Enum.Material.Neon
+			)
+		end
+		piece(Vector3.new(1.1, 1.1, 0.5), CFrame.new(0, 0, -2.2), brass, plastic)
+		local nozzle = piece(Vector3.new(0.7, 0.7, 0.2), CFrame.new(0, 0, -2.5), ember, Enum.Material.Neon)
+		nozzle.Name = "Nozzle"
+		local glow = Instance.new("PointLight")
+		glow.Color = ember
+		glow.Range = 9
+		glow.Parent = nozzle
 	else
 		piece(Vector3.new(0.6, 0.8, 2.2), CFrame.new(0, 0, -0.8), ivory, plastic)
 		piece(Vector3.new(0.9, 0.5, 0.9), CFrame.new(0, 0.4, -0.4), Color3.fromRGB(52, 58, 84), plastic)

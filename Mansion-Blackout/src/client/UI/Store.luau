@@ -37,52 +37,57 @@ function Store.build(gui: Instance, size: Vector2)
 		TextColor3 = Theme.brass,
 	})
 	-- The shop has one shelf, so it shows a heading where the loadout shows tabs.
-	local heading = Theme.label(panel, "Beast skins: looks only, no advantage", 15, {
-		Name = "Heading",
-		Position = UDim2.fromOffset(12, 5),
-		Size = UDim2.fromOffset(380, 44),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = Enum.Font.GothamBold,
-	})
+	local heading = Theme.label(
+		panel,
+		"Beast skins: looks only, no advantage.\nA rare drop you already own pays trophies instead.",
+		13,
+		{
+			Name = "Heading",
+			Position = UDim2.fromOffset(12, 5),
+			Size = UDim2.fromOffset(380, 44),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = Enum.Font.GothamBold,
+		}
+	)
 
 	local cards: { Card } = {}
 	for _, slot in Catalog.slots do
 		for index, item in Catalog.items[slot] do
 			local frame = Theme.frame(panel, {
 				Name = `Item_{item.id}`,
-				Position = UDim2.fromOffset(8 + (index - 1) * 196, 54),
-				Size = UDim2.fromOffset(190, 210),
+				Position = UDim2.fromOffset(8 + (index - 1) * 147, 54),
+				Size = UDim2.fromOffset(143, 216),
 				BackgroundColor3 = Theme.ink,
 				Visible = false,
 			})
 			task.spawn(Preview, frame, slot, item.id)
 			Theme.label(frame, item.name, 15, {
-				Position = UDim2.fromOffset(6, 84),
-				Size = UDim2.new(1, -12, 0, 18),
+				Position = UDim2.fromOffset(4, 80),
+				Size = UDim2.new(1, -8, 0, 18),
 				Font = Enum.Font.GothamBold,
 			})
-			Theme.label(frame, item.blurb, 12, {
-				Position = UDim2.fromOffset(6, 102),
-				Size = UDim2.new(1, -12, 0, 30),
+			Theme.label(frame, item.blurb, 11, {
+				Position = UDim2.fromOffset(4, 98),
+				Size = UDim2.new(1, -8, 0, 40),
 				TextColor3 = Theme.muted,
 			})
-			local state = Theme.label(frame, "", 12, {
+			local state = Theme.label(frame, "", 11, {
 				Name = "State",
-				Position = UDim2.fromOffset(6, 134),
-				Size = UDim2.new(1, -12, 0, 18),
+				Position = UDim2.fromOffset(4, 139),
+				Size = UDim2.new(1, -8, 0, 26),
 				TextColor3 = Theme.brass,
 			})
 			local button = Theme.button(frame, "", {
 				Name = "Action",
-				Position = UDim2.new(0, 6, 1, -52),
-				Size = UDim2.new(1, -12, 0, 46),
+				Position = UDim2.new(0, 5, 1, -50),
+				Size = UDim2.new(1, -10, 0, 45),
 				TextSize = 14,
 			})
 			table.insert(cards, { frame = frame, state = state, button = button, item = item, slot = slot })
 		end
 	end
 
-	-- Spending earned wins always takes a second, separate yes.
+	-- Spending trophies on an item always takes a second, separate yes.
 	local confirm = Theme.make("TextButton", {
 		Name = "Confirm",
 		Text = "",

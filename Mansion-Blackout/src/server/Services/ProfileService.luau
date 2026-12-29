@@ -1,6 +1,6 @@
 --!strict
--- Wins, win credits, the Fire skin and the chosen loadout. Live servers use a DataStore; Studio uses memory, so testing can
--- never touch real players' saves.
+-- Wins, trophies, upgrades, owned items and the chosen loadout. Live servers use a DataStore; Studio uses
+-- memory, so testing can never touch real players' saves.
 local HttpService = game:GetService("HttpService")
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -9,13 +9,14 @@ local RunService = game:GetService("RunService")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
 local ProfileRules = require(ReplicatedStorage.Shared.ProfileRules)
+local StatsRules = require(ReplicatedStorage.Shared.StatsRules)
 local DevService = require(script.Parent.DevService)
 local NetworkService = require(script.Parent.NetworkService)
 local PassService = require(script.Parent.PassService)
 
 local ProfileService = {}
 
--- The name is from version 2 and stays: version 3 upgrades the same records in place.
+-- The name is from version 2 and stays: newer versions upgrade the same records in place.
 local STORE_NAME = "MansionBlackout_PlayerProfiles_v2"
 
 local store: DataStore? = nil
@@ -63,7 +64,7 @@ end
 
 -- What this player owns right now, and the loadout that follows from it.
 function ProfileService.owned(player: Player): Catalog.Owned
-	return ProfileRules.owned(profiles[player], PassService.owns(player), DevService.isPreviewing(player))
+	return ProfileRules.owned(profiles[player], PassService.owned(player), DevService.isPreviewing(player))
 end
 
 function ProfileService.loadout(player: Player): Catalog.Loadout
@@ -78,16 +79,26 @@ function ProfileService.loadout(player: Player): Catalog.Loadout
 	)
 end
 
+-- The upgrades that count for the next round: the last ones known to be saved, or 5/5 in a preview.
+function ProfileService.stats(player: Player): StatsRules.Stats
+	local profile = profiles[player]
+	if DevService.isPreviewing(player) then
+		return StatsRules.max()
+	end
+	return if profile then table.clone(profile.hunterStats) else StatsRules.fresh()
+end
+
 local function send(player: Player)
 	local profile = profiles[player]
 	NetworkService.send(NetNames.ProfileSnapshot, player, {
 		state = states[player] or "Loading",
 		lifetimeWins = if profile then profile.lifetimeWins else 0,
-		winCredits = if profile then profile.winCredits else 0,
+		trophies = if profile then profile.trophies else 0,
+		stats = if profile then profile.hunterStats else StatsRules.fresh(),
 		owned = ProfileService.owned(player),
 		loadout = ProfileService.loadout(player),
 		saving = (pending[player.UserId] or 0) > 0,
-		ice = PassService.status(player),
+		passes = PassService.status(player),
 	})
 end
 ProfileService.send = send
@@ -150,8 +161,11 @@ local function reconcile(userId: number, saved: any)
 	end
 end
 
--- Wins and credits together, keyed by the round, retried with the same receipt until it lands.
-function ProfileService.award(userId: number, roundId: string, amount: number, completedAt: number)
+-- Wins, trophies and any rare skin together, keyed by the round and retried with the same receipt until
+-- it lands. What was drawn is already fixed; the receipt records what it turned into.
+function ProfileService.award(userId: number, award: ProfileRules.Award)
+	local winner = Players:GetPlayerByUserId(userId)
+	local passes = if winner then PassService.owned(winner) else {}
 	queue(userId, function()
 		local started, delay = os.clock(), 1
 		while true do
@@ -160,27 +174,34 @@ function ProfileService.award(userId: number, roundId: string, amount: number, c
 				if not profile then
 					return nil
 				end
-				return ProfileRules.award(profile, roundId, amount, completedAt, os.time())
+				return ProfileRules.award(profile, award, passes, os.time())
 			end)
 			if ok then
 				if saved then
 					reconcile(userId, saved)
+					local receipt = saved.awardReceipts[award.roundId]
+					NetworkService.send(NetNames.RoundReward, Players:GetPlayerByUserId(userId), {
+						roundId = award.roundId,
+						wins = receipt.amount,
+						trophies = receipt.trophies,
+						candidate = receipt.candidate or "Trophies",
+						skin = receipt.skin,
+					})
 				else
-					warn(`[Profile] win for {userId} not saved: unreadable profile ({roundId})`)
+					warn(`[Profile] win for {userId} not saved: unreadable profile ({award.roundId})`)
 				end
 				return
 			end
 			if os.clock() - started > ProfileRules.RETRY_LIMIT_SECONDS then
-				warn(`[Profile] gave up saving win {roundId} for {userId}: {saved}`)
+				warn(`[Profile] gave up saving win {award.roundId} for {userId}: {saved}`)
 				return
 			end
 			task.wait(delay)
 			delay = math.min(60, delay * 2)
 		end
 	end)
-	local player = Players:GetPlayerByUserId(userId)
-	if player then
-		send(player)
+	if winner then
+		send(winner)
 	end
 end
 
@@ -197,11 +218,11 @@ function ProfileService.wins(player: Player): number
 	return if profile then profile.lifetimeWins else 0
 end
 
--- Studio tests only: sets a player's wins and credits without a round.
-function ProfileService.testSetWins(player: Player, wins: number, credits: number?)
+-- Studio tests only: sets a player's wins and trophies without a round. Everything owned stays.
+function ProfileService.testSetWins(player: Player, wins: number, trophies: number?)
 	assert(RunService:IsStudio(), "test hook")
-	local profile = ProfileRules.fresh()
-	profile.lifetimeWins, profile.winCredits = wins, credits or wins
+	local profile = table.clone(profiles[player] or ProfileRules.fresh())
+	profile.lifetimeWins, profile.trophies = wins, trophies or wins
 	memory[player.UserId] = profile
 	profiles[player], states[player] = table.clone(profile), "Ready"
 	send(player)
@@ -213,27 +234,31 @@ function ProfileService.testStored(player: Player): any
 	return memory[player.UserId]
 end
 
-local function shop(player: Player, result: string)
-	NetworkService.send(NetNames.ShopFeedback, player, { item = "Fire", result = result })
-end
-
--- The server knows the price and the balance; the client only says "I want it".
-local function buyFire(player: Player)
+-- Every purchase goes through here. `apply` is a pure rule that knows the price; the client only ever
+-- said "I want it". It is judged on what this server remembers first, then on the stored record.
+local function spend(
+	player: Player,
+	item: string,
+	apply: (ProfileRules.Profile, string, number) -> (ProfileRules.Profile?, string)
+)
+	local function answer(result: string)
+		NetworkService.send(NetNames.ShopFeedback, player, { item = item, result = result })
+	end
 	local profile = profiles[player]
 	if DevService.isPreviewing(player) then
-		return shop(player, "Preview")
+		return answer("Preview")
 	elseif not profile or buying[player] then
-		return shop(player, if profile then "Busy" else "Unavailable")
+		return answer(if profile then "Busy" else "Unavailable")
 	end
-	local _, early = ProfileRules.buyFire(profile, "", 0)
-	if early ~= "Bought" then
-		return shop(player, early)
+	local possible, early = apply(profile, "", 0)
+	if not possible then
+		return answer(early)
 	end
 	buying[player] = true
 	local userId, operationId = player.UserId, HttpService:GenerateGUID(false)
 	queue(userId, function()
 		local result = "Failed"
-		-- Safe to repeat: once the skin is owned the same purchase cannot charge again.
+		-- Safe to repeat: the receipt for this operation is saved with the change itself.
 		for attempt = 1, 4 do
 			local status = "Failed"
 			local ok, saved = write(userId, function(old)
@@ -241,12 +266,8 @@ local function buyFire(player: Player)
 				if not latest then
 					return nil
 				end
-				if latest.purchaseReceipts[operationId] then
-					status = "Bought" -- an earlier try did land
-					return latest
-				end
 				local changed
-				changed, status = ProfileRules.buyFire(latest, operationId, os.time())
+				changed, status = apply(latest, operationId, os.time())
 				return changed
 			end)
 			if ok then
@@ -259,7 +280,7 @@ local function buyFire(player: Player)
 			task.wait(attempt)
 		end
 		buying[player] = nil
-		shop(player, result)
+		answer(result)
 	end)
 	send(player)
 end
@@ -279,7 +300,7 @@ function ProfileService.start(canChange: (Player) -> boolean, changed: (Player) 
 			send(player)
 			return
 		end
-		local owned = ProfileService.owned(player)
+		local owned, passes = ProfileService.owned(player), PassService.owned(player)
 		local chosen = ProfileRules.prefer(profile, slot, id, owned)
 		if chosen then
 			profiles[player] = chosen
@@ -290,22 +311,36 @@ function ProfileService.start(canChange: (Player) -> boolean, changed: (Player) 
 						return nil
 					end
 					-- Judged by the stored record, not by what this server remembers.
-					return ProfileRules.prefer(latest, slot, id, ProfileRules.owned(latest, owned.ice, false))
+					return ProfileRules.prefer(latest, slot, id, ProfileRules.owned(latest, passes, false))
 				end)
 			end)
 		end
 		changed(player)
 	end)
-	NetworkService.on(NetNames.RequestBuyFire, function(player: Player)
-		if canChange(player) then
-			buyFire(player)
+	NetworkService.on(NetNames.RequestBuy, function(player: Player, id: any)
+		if canChange(player) and type(id) == "string" and #id < 40 then
+			spend(player, id, function(profile, operationId, at)
+				return ProfileRules.buy(profile, id, operationId, at)
+			end)
 		end
 	end)
-	NetworkService.on(NetNames.RequestIce, function(player: Player, action: any)
+	-- `from` is the level the player saw, so a repeated click can never buy a second point by accident.
+	NetworkService.on(NetNames.RequestUpgrade, function(player: Player, kind: any, from: any)
+		if canChange(player) and StatsRules.isKind(kind) then
+			spend(player, kind, function(profile, operationId, at)
+				return ProfileRules.upgrade(profile, kind, from, operationId, at)
+			end)
+		end
+	end)
+	NetworkService.on(NetNames.RequestPass, function(player: Player, skin: any, action: any)
 		if action == "Refresh" then
-			PassService.refresh(player)
-		elseif action == "Buy" and canChange(player) and not DevService.isPreviewing(player) then
-			PassService.prompt(player)
+			PassService.refresh(player, skin)
+		elseif
+			action == "Buy"
+			and canChange(player)
+			and not Catalog.isOwned("skin", skin, ProfileService.owned(player))
+		then
+			PassService.prompt(player, skin)
 		end
 	end)
 	PassService.start(changed)

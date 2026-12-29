@@ -26,7 +26,9 @@ Manifest.cues = {
 	NearStinger = { id = SONAR, volume = 0.35, speed = 0.5 }, -- a Hider enters the circle
 	HunterPing = { id = SONAR, volume = 0.4, speed = 1.6 }, -- the Hunter: someone is near
 	FinalSeconds = { id = SONAR, volume = 0.55, speed = 0.62 },
-	Slash = { id = 9119421596, volume = 0.6, speed = 2.4 },
+	Dash = { id = 9119421596, volume = 0.6, speed = 2.4 },
+	FlameCharge = { id = 9119421599, volume = 0.45, speed = 0.45 },
+	Flame = { id = 9119421596, volume = 0.4, speed = 1.1 }, -- again and again while it burns
 	SweepCharge = { id = 9119421599, volume = 0.7, speed = 0.8 },
 	Smash = { id = 9119421599, volume = 0.75, speed = 1.7 }, -- the Wallbreaker breaks something
 	Freeze = { id = SONAR, volume = 0.5, speed = 2.2 },

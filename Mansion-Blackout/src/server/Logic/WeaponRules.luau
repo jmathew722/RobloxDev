@@ -69,25 +69,4 @@ function WeaponRules.lateral(px: number, py: number, pz: number, dx: number, dy:
 	return math.sqrt(x * x + y * y + z * z)
 end
 
--- Is a target inside the Scythe's forward arc? (fx, fz) is the Hunter's facing, (tx, ty, tz) the offset.
-function WeaponRules.inArc(
-	fx: number,
-	fz: number,
-	tx: number,
-	ty: number,
-	tz: number,
-	range: number,
-	arcDegrees: number
-): boolean
-	local facing, flat = math.sqrt(fx * fx + fz * fz), math.sqrt(tx * tx + tz * tz)
-	if math.abs(ty) > 5 or flat > range or facing < 1e-6 then
-		return false
-	end
-	if flat < 0.5 then
-		return true
-	end
-	local cosine = (fx * tx + fz * tz) / (facing * flat)
-	return cosine >= math.cos(math.rad(arcDegrees / 2)) - 1e-9
-end
-
 return WeaponRules

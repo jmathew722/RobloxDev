@@ -20,6 +20,7 @@ local Settings = require(Services.Settings)
 local settings = Settings.values
 settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds, settings.ResultsSeconds =
 	4, 5, 150, 6
+Settings.forcedRare = 200 -- ordinary trophies unless a check asks for a rare skin
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local lines, failures = {}, 0
 local function check(name, ok, detail)
@@ -84,6 +85,22 @@ local function startRound(size, hunterName)
 		`{phase()} with {alive()} hiders`
 	)
 	task.wait(1.5)
+	local held = 0
+	for _, actor in Round.activeHiders() do
+		held += if actor.player.Character.HumanoidRootPart.Anchored then 1 else 0
+	end
+	print(`[HARNESS] {size}p: {held} still waiting for the house after 1.5 s`)
+	check(
+		`{size}p: everyone can move once the house has loaded`,
+		waitFor(5, function()
+			for _, actor in Round.activeHiders() do
+				if actor.player.Character.HumanoidRootPart.Anchored then
+					return false
+				end
+			end
+			return true
+		end)
+	)
 	local hunter = Round.hunter().player
 	local hiders = {}
 	for _, actor in Round.activeHiders() do
@@ -122,16 +139,17 @@ local function commonStart(size, variant, hunter, hiders)
 		h.mapId
 	)
 	local layout = MapLayout.build(variant)
-	local rooms, count = {}, 0
+	local rooms, count, places = {}, 0, {}
 	for _, hider in hiders do
 		local at = root(hider).Position
 		local room = MapLayout.roomAt(layout, at.X, at.Y - 1.5, at.Z)
+		table.insert(places, `{hider.Name} {if room then room.id else "no room"} {at}`)
 		if room and not rooms[room.id] then
 			rooms[room.id] = true
 			count += 1
 		end
 	end
-	check(`{size}p: Hiders start in different rooms`, count == size - 1, count)
+	check(`{size}p: Hiders start in different rooms`, count == size - 1, table.concat(places, "; "))
 	check(`{size}p: Hunter waits in the sealed room`, root(hunter).Position.Z > 125)
 	check(`{size}p: Hunter has the dark first-person view`, h.vision and h.firstPerson and h.overlays == 1)
 	local normal = true
@@ -237,6 +255,44 @@ local function plainFigure(character)
 		and character:FindFirstChild("Outfit") == nil
 end
 
+-- An inner wall with clear floor on both sides, and the side to stand on.
+local function findPanel()
+	local layout = MapLayout.build("Compact")
+	local params = OverlapParams.new()
+	local panel, side
+	for _, item in layout.panels do
+		if item.hi - item.lo > 4 then
+			local middle = (item.lo + item.hi) / 2
+			for _, sign in { -1, 1 } do
+				local clear = true
+				for _, distance in { 2.5, 4.5, 6.5 } do
+					local x, z = middle, item.line + sign * distance
+					if item.axis == "z" then
+						x, z = z, x
+					end
+					for _, part in
+						workspace:GetPartBoundsInBox(
+							CFrame.new(x, item.y + 3, z),
+							Vector3.new(3.4, 4.5, 3.4),
+							params
+						)
+					do
+						clear = clear and not part:GetAttribute("ProxyKind")
+					end
+				end
+				if clear and not panel then
+					panel, side = item, sign
+				end
+			end
+		end
+	end
+	return panel, side
+end
+local function putBot(bot, x, y, z)
+	bot.model.Humanoid:MoveTo(Vector3.new(x, y + 3, z))
+	bot.model:PivotTo(CFrame.new(x, y + 3.05, z))
+end
+
 -- One person with bots: practice mode, the shop, the new circle, the Fist, the Wallbreaker and /dev.
 local function solo()
 	local Bots = require(Services.BotService)
@@ -280,23 +336,23 @@ local function solo()
 	Profiles.testSetWins(me, 9, 9)
 	task.wait(0.3)
 	tell(me, "loadout", { "weapon", "Fist" })
-	tell(me, "buyFire")
+	tell(me, "buy", "Fire")
 	task.wait(1)
 	local s = state(me)
 	check(
-		"Fist locked at 9 wins, Fire refused at 9 credits",
-		s.preferred == "Gun" and s.credits == 9 and not s.fire
+		"Fist locked at 9 wins, Fire refused at 9 trophies",
+		s.preferred == "Gun" and s.trophies == 9 and not s.items.Fire
 	)
 	Profiles.testSetWins(me, 12, 12)
 	task.wait(1)
-	tell(me, "buyFire")
-	tell(me, "buyFire")
+	tell(me, "buy", "Fire")
+	tell(me, "buy", "Fire")
 	task.wait(2.5)
 	s = state(me)
 	check(
-		"Fire costs ten credits once and no lifetime wins",
-		s.credits == 2 and s.wins == 12 and s.fire and Profiles.testStored(me).winCredits == 2,
-		`{s.wins}/{s.credits}`
+		"Fire costs ten trophies once and no lifetime wins",
+		s.trophies == 2 and s.wins == 12 and s.items.Fire and Profiles.testStored(me).trophies == 2,
+		`{s.wins}/{s.trophies}`
 	)
 	for _, choice in
 		{
@@ -317,14 +373,23 @@ local function solo()
 		s.loadout.weapon == "Fist"
 			and s.loadout.circle == "Freeze"
 			and s.loadout.ability == "Wallbreaker"
-			and s.loadout.skin == (if s.ice == "Owned" then "Ice" else "Fire"),
-		`{s.ice}, wearing {s.loadout.skin}`
+			and s.loadout.skin == (if s.passes.Ice == "Owned" then "Ice" else "Fire"),
+		`{s.passes.Ice}, wearing {s.loadout.skin}`
+	)
+	check(
+		"the shop tells the truth about Electric",
+		if settings.ElectricPassId > 0
+			then s.passes.Electric == "NotOwned" or s.passes.Electric == "Owned"
+			else s.passes.Electric == "Unavailable",
+		s.passes.Electric
 	)
 	tell(me, "loadout", { "skin", "Fire" })
 	check(
 		"the shop tells the truth about Ice",
-		if settings.IcePassId > 0 then s.ice == "NotOwned" or s.ice == "Owned" else s.ice == "Unavailable",
-		s.ice
+		if settings.IcePassId > 0
+			then s.passes.Ice == "NotOwned" or s.passes.Ice == "Owned"
+			else s.passes.Ice == "Unavailable",
+		s.passes.Ice
 	)
 	tell(me, "role", "Beast")
 
@@ -356,9 +421,8 @@ local function solo()
 	check("the costume cannot block or be hit", not solid)
 	check("bot Hiders are plain figures", plainFigure(bots[1].model) and plainFigure(bots[2].model))
 	waitFor(20, function()
-		return phase() == "HuntPhase"
+		return Round.context().deadline - workspace:GetServerTimeNow() < 1.5
 	end)
-	task.wait(1)
 	local moved = 0
 	for index, bot in bots do
 		moved = math.max(moved, (bot.model.HumanoidRootPart.Position - from[index]).Magnitude)
@@ -366,13 +430,13 @@ local function solo()
 	check("bots walk to hiding places", moved > 4, string.format("%.1f studs", moved))
 	Bots.stop() -- from here the test places them by hand
 
-	local function putBot(bot, x, y, z)
-		bot.model.Humanoid:MoveTo(Vector3.new(x, y + 3, z))
-		bot.model:PivotTo(CFrame.new(x, y + 3.05, z))
-	end
 	local a, b = bots[1], bots[2]
 	putBot(a, 30, 0, -1)
 	putBot(b, -28, 0, -20)
+	waitFor(20, function()
+		return phase() == "HuntPhase"
+	end)
+	task.wait(1)
 	put(me, -20, 0, -1, 30, -1)
 	task.wait(1)
 	check("base speeds", me.Character.Humanoid.WalkSpeed == 17 and a.model.Humanoid.WalkSpeed == 16)
@@ -406,35 +470,7 @@ local function solo()
 	putBot(a, 30, 0, -1)
 
 	-- Wallbreaker: stand in front of an inner wall and walk through it
-	local layout = MapLayout.build("Compact")
-	local params = OverlapParams.new()
-	local panel, side
-	for _, item in layout.panels do
-		if item.hi - item.lo > 4 then
-			local middle = (item.lo + item.hi) / 2
-			for _, sign in { -1, 1 } do
-				local clear = true
-				for _, distance in { 2.5, 4.5, 6.5 } do
-					local x, z = middle, item.line + sign * distance
-					if item.axis == "z" then
-						x, z = z, x
-					end
-					for _, part in
-						workspace:GetPartBoundsInBox(
-							CFrame.new(x, item.y + 3, z),
-							Vector3.new(3.4, 4.5, 3.4),
-							params
-						)
-					do
-						clear = clear and not part:GetAttribute("ProxyKind")
-					end
-				end
-				if clear and not panel then
-					panel, side = item, sign
-				end
-			end
-		end
-	end
+	local panel, side = findPanel()
 	check("found an inner wall to break", panel ~= nil)
 	local middle = (panel.lo + panel.hi) / 2
 	local x0, z0, x1, z1 = middle, panel.line + side * 7, middle, panel.line - side * 5
@@ -503,6 +539,7 @@ local function solo()
 	put(me, 4, 0, -1, 30, -1)
 	tell(me, "raw", { "Fire", Vector3.xAxis })
 	task.wait(1)
+	check("the Beast keeps punching with the Fist", state(me).pose == "Punch", state(me).pose)
 	check("the Fist needs contact and cannot shoot", alive() == 2 and state(me).shots == 0)
 	root(me).Anchored = false
 	tell(me, "walk", Vector3.new(9, 3, -1))
@@ -524,7 +561,7 @@ local function solo()
 	s = state(me)
 	check(
 		"practice wins are shown but never saved",
-		s.outcome == "SeekerWins" and s.wins == 12 and s.credits == 2 and s.multiplier == 3,
+		s.outcome == "SeekerWins" and s.wins == 12 and s.trophies == 2 and s.multiplier == 3,
 		`{s.outcome} {s.wins}`
 	)
 	settings.IntermissionSeconds = 12
@@ -561,12 +598,12 @@ local function solo()
 		end)
 	end
 	tell(me, "loadout", { "skin", "Ice" })
-	tell(me, "buyFire")
+	tell(me, "buy", "Fire")
 	task.wait(0.8)
 	s = state(me)
 	check(
 		"preview equips anything and saves nothing",
-		s.loadout.skin == "Ice" and s.credits == 2 and Profiles.testStored(me).preferences.skin == "Fire",
+		s.loadout.skin == "Ice" and s.trophies == 2 and Profiles.testStored(me).preferences.skin == "Fire",
 		s.loadout.skin
 	)
 	Dev.toggle(me, function()
@@ -625,7 +662,339 @@ local function solo()
 		return phase() == "RoundEnd"
 	end)
 	s = state(me)
-	check("still nothing saved", s.wins == 12 and s.credits == 2)
+	check("still nothing saved", s.wins == 12 and s.trophies == 2)
+	check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+end
+
+-- V4 with one person and bots: upgrades, the Admin Room, the dash and the Flamethrower.
+local function v4()
+	local part = args.part -- shop, dash or flame
+	local Bots = require(Services.BotService)
+	local Map = require(Services.MapService)
+	local Dev = require(Services.DevService)
+	settings.HuntSeconds, settings.IntermissionSeconds = 200, 6
+	Settings.openPreview = true -- so this passes whoever is running it
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(2)
+	local me = Players:GetPlayers()[1]
+
+	if part == "shop" then
+		-- Upgrades and the Flamethrower's price
+		Profiles.testSetWins(me, 60, 34)
+		task.wait(0.4)
+		tell(me, "buy", "Flamethrower")
+		task.wait(1)
+		check(
+			"Flamethrower refused at 34 trophies",
+			state(me).trophies == 34 and not state(me).items.Flamethrower
+		)
+		Profiles.testSetWins(me, 60, 46)
+		task.wait(3)
+		tell(me, "buy", "Flamethrower")
+		task.wait(1.5)
+		local s = state(me)
+		check(
+			"Flamethrower costs 35",
+			s.trophies == 11 and s.items.Flamethrower == true and s.wins == 60,
+			s.trophies
+		)
+		tell(me, "upgrade", { "speed", 0 })
+		tell(me, "upgrade", { "speed", 0 })
+		task.wait(1.5)
+		s = state(me)
+		check(
+			"a double click buys one point",
+			s.trophies == 6 and s.stats.speed == 1,
+			`{s.trophies} {s.stats.speed}`
+		)
+		tell(me, "upgrade", { "hitbox", 4 })
+		tell(me, "upgrade", { "damage", 0 })
+		task.wait(1)
+		tell(me, "upgrade", { "speed", 1 })
+		task.wait(1.5)
+		tell(me, "upgrade", { "speed", 2 })
+		task.wait(1.5)
+		s = state(me)
+		check(
+			"forged levels do nothing and one trophy buys nothing",
+			s.trophies == 1 and s.stats.speed == 2 and s.stats.hitbox == 0,
+			`{s.trophies} {s.stats.speed}`
+		)
+		check(
+			"the save agrees",
+			Profiles.testStored(me).hunterStats.speed == 2 and Profiles.testStored(me).trophies == 1
+		)
+
+		-- The Admin Room
+		local lobby = MapLayout.LOBBY
+		local function stand(x)
+			put(me, lobby.x + x, lobby.y, lobby.z + 9)
+			root(me).Anchored = false
+		end
+		stand(26)
+		tell(me, "walk", Vector3.new(lobby.x + 45, 3, lobby.z + 9))
+		check(
+			"walking up asks for the code",
+			waitFor(4, function()
+				return state(me).admin
+			end)
+		)
+		task.wait(1.5)
+		check("the barrier is solid", root(me).Position.X < lobby.x + 32.5, root(me).Position.X - lobby.x)
+		tell(me, "code", "letmein")
+		task.wait(0.5)
+		check(
+			"a developer with the wrong code is refused",
+			state(me).adminText == "Incorrect code.",
+			state(me).adminText
+		)
+		tell(me, "code", "admin")
+		task.wait(0.6)
+		check("the right code opens it", not state(me).admin)
+		tell(me, "walk", Vector3.new(lobby.x + 42, 3, lobby.z + 9))
+		check(
+			"and only then can they walk in",
+			waitFor(6, function()
+				return root(me).Position.X > lobby.x + 38
+			end),
+			root(me).Position.X - lobby.x
+		)
+		task.wait(1)
+		tell(me, "press", "MaxPrompt")
+		check(
+			"the button turns on the preview",
+			waitFor(3, function()
+				return Dev.isPreviewing(me)
+			end)
+		)
+		task.wait(0.5)
+		s = state(me)
+		check(
+			"everything is unlocked and nothing is saved",
+			s.preview and s.trophies == 1 and s.stats.speed == 2
+		)
+		tell(me, "upgrade", { "speed", 2 })
+		task.wait(0.5)
+		check("a preview spends nothing", Profiles.testStored(me).trophies == 1)
+		check("client log is clean", #state(me).errors == 0, table.concat(state(me).errors, " | "))
+		return
+	end
+
+	Profiles.testSetWins(me, 60, 1)
+	Dev.announce(
+		me,
+		Dev.set(me, true, function()
+			return true
+		end)
+	)
+	task.wait(0.5)
+	local s
+	for _, choice in
+		{
+			{ "weapon", if part == "dash" then "Scythe" else "Flamethrower" },
+			{ "circle", "Boost" },
+			{ "ability", "Wallbreaker" },
+			{ "skin", "Electric" },
+		}
+	do
+		tell(me, "loadout", choice)
+		task.wait(0.4)
+	end
+
+	local function start()
+		tell(me, "role", "Beast")
+		check(
+			"round starts",
+			waitFor(60, function()
+				return phase() == "HuntPhase"
+			end)
+		)
+		task.wait(1)
+		Bots.stop()
+		return Round.activeHiders()
+	end
+	tell(me, "bots", 1)
+	task.wait(0.4)
+	tell(me, "bots", 1)
+	local bots = start()
+	local a, b = bots[1], bots[2]
+	check(
+		"preview stats are the highest: speed and sight",
+		math.abs(me.Character.Humanoid.WalkSpeed - 19.125) < 0.01 and state(me).range == 90,
+		`{me.Character.Humanoid.WalkSpeed} {state(me).range}`
+	)
+	check("the Electric costume", me.Character.Outfit:GetAttribute("Skin") == "Electric")
+
+	local function face(x, z, lookX, lookZ)
+		tell(me, "look", Vector3.new(lookX - x, 0, lookZ - z))
+		put(me, x, 0, z, lookX, lookZ)
+		task.wait(0.5)
+		root(me).Anchored = false
+		task.wait(0.1)
+	end
+	local panel, side = findPanel()
+	local middle = (panel.lo + panel.hi) / 2
+	local function off(distance)
+		local x, z = middle, panel.line + side * distance
+		if panel.axis == "z" then
+			x, z = z, x
+		end
+		return x, z
+	end
+
+	if part == "dash" then
+		-- The dash
+		putBot(a, 30, 0, -1)
+		putBot(b, -28, 0, -20)
+		face(-20, -1, 30, -1)
+		local from = root(me).Position
+		tell(me, "raw", { "Dash", false })
+		local first = os.clock()
+		task.wait(0.15)
+		check("the dash pose plays", state(me).pose == "Dash", state(me).pose)
+		tell(me, "ability")
+		task.wait(0.7)
+		local length = (root(me).Position - from).Magnitude
+		check("a dash goes 10 to 12 studs", length > 9.8 and length < 12.05, string.format("%.1f", length))
+		check("no Wallbreaker mid-dash", me.Character.Humanoid.WalkSpeed < 30)
+		from = root(me).Position
+		while os.clock() - first < 1.8 do
+			tell(me, "raw", { "Dash", false })
+			task.wait(0.2)
+		end
+		check("no second dash inside two seconds", (root(me).Position - from).Magnitude < 1)
+		waitFor(2, function()
+			return os.clock() - first > 2.15
+		end)
+		tell(me, "raw", { "Dash", false })
+		task.wait(0.8)
+		check("ready again after two", (root(me).Position - from).Magnitude > 9)
+
+		local nx, nz = off(5)
+		local fx, fz = off(-4)
+		putBot(b, fx, 0, fz)
+		task.wait(1.2)
+		face(nx, nz, fx, fz)
+		tell(me, "raw", { "Dash", false })
+		task.wait(1)
+		local at = root(me).Position
+		local depth = ((if panel.axis == "x" then at.Z else at.X) - panel.line) * side
+		check(
+			"a wall stops the dash, and nobody behind it is tagged",
+			depth > 0.4 and alive() == 2,
+			string.format("%.1f", depth)
+		)
+		putBot(b, -28, 0, -20)
+		putBot(a, -12, 0, -1)
+		task.wait(1.2)
+		face(-20, -1, 30, -1)
+		tell(me, "raw", { "Dash", false })
+		task.wait(1)
+		check("a dash tags on contact", alive() == 1 and state(me).lastResult == "Hit", state(me).lastResult)
+		putBot(b, -12, 0, -1)
+		task.wait(1.2)
+		face(-20, -1, 30, -1)
+		tell(me, "raw", { "Dash", false })
+		check(
+			"the last one ends the round",
+			waitFor(3, function()
+				return phase() == "RoundEnd"
+			end)
+		)
+		return
+	end
+
+	local function action()
+		return me.Character and me.Character:GetAttribute("BeastAction")
+	end
+	check("the tank shows ready", state(me).energy == "Ready — hold to charge", state(me).energy)
+	putBot(a, -12, 0, -1)
+	putBot(b, -28, 0, -20)
+	face(-20, -1, 30, -1)
+	root(me).Anchored = true
+	task.spawn(tell, me, "hold", 2)
+	task.wait(1)
+	check("holding charges", action() == "Charging" and state(me).pose == "FlameCharging", state(me).energy)
+	tell(me, "ability")
+	task.wait(0.4)
+	check("no Wallbreaker while charging", me.Character.Humanoid.WalkSpeed < 30)
+	task.wait(1.2)
+	check("letting go early costs nothing", action() == nil and alive() == 2, action())
+	-- One long hold: three seconds, three seconds, five seconds, then nothing until pressed again.
+	task.spawn(tell, me, "hold", 13)
+	local marks = {}
+	for _, step in { "Charging", "Firing", "Recharging", "Ready" } do
+		waitFor(7, function()
+			return (action() or "Ready") == step
+		end)
+		marks[step] = os.clock()
+		if step == "Firing" then
+			task.wait(0.15)
+			check("nobody burns at once", alive() == 2)
+			task.wait(0.9)
+			check("a Hider in the flame is tagged", alive() == 1, alive())
+		end
+	end
+	local function took(one, two)
+		return marks[two] - marks[one]
+	end
+	check(
+		"three seconds to charge",
+		math.abs(took("Charging", "Firing") - 3) < 0.25,
+		took("Charging", "Firing")
+	)
+	check(
+		"three seconds of flame",
+		math.abs(took("Firing", "Recharging") - 3) < 0.25,
+		took("Firing", "Recharging")
+	)
+	check(
+		"five seconds to recharge",
+		math.abs(took("Recharging", "Ready") - 5) < 0.25,
+		took("Recharging", "Ready")
+	)
+	task.wait(1)
+	check("still holding does not start again", action() == nil, action())
+	task.wait(1.5)
+	-- Burning through a wall
+	local nx, nz = off(5)
+	local fx, fz = off(-20)
+	face(nx, nz, fx, fz)
+	root(me).Anchored = true
+	tell(me, "hold", 6.6)
+	local gone = Map.brokenGroups()
+	check(
+		"the flame burns through inner walls, six at most",
+		#gone >= 1 and #gone <= 6,
+		table.concat(gone, " ")
+	)
+	check("the outlines lose them too", state(me).broken == #gone, `{state(me).broken}/{#gone}`)
+	putBot(b, -12, 0, -1)
+	task.wait(5.5)
+	face(-20, -1, 30, -1)
+	root(me).Anchored = true
+	task.spawn(tell, me, "hold", 5)
+	check(
+		"the flame can end the round",
+		waitFor(6, function()
+			return phase() == "RoundEnd"
+		end)
+	)
+	task.wait(1)
+	s = state(me)
+	check("a preview round saves nothing", s.wins == 60 and s.trophies == 1)
+	waitFor(20, function()
+		return phase() ~= "RoundEnd"
+	end)
+	Dev.set(me, false, function()
+		return true
+	end)
 	check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
 end
 
@@ -645,10 +1014,39 @@ local function run()
 		end)
 	)
 	local first = Players:GetPlayers()[1]
+	-- The Admin Room: test players are nobody's developer, so even the right code is refused.
+	local gate = MapLayout.LOBBY
+	put(first, gate.x + 30, gate.y, gate.z + 9)
+	check(
+		"walking up to the Admin Room asks for a code",
+		waitFor(3, function()
+			return state(first).admin
+		end)
+	)
+	tell(first, "code", "admin")
+	task.wait(0.6)
+	check(
+		"an ordinary player with the right code is refused",
+		state(first).adminText == "Access denied.",
+		state(first).adminText
+	)
+	put(first, gate.x + 45, gate.y, gate.z + 9)
+	check(
+		"getting inside another way puts them back",
+		waitFor(3, function()
+			return root(first).Position.X < gate.x + 20
+		end),
+		tostring(root(first).Position)
+	)
+	root(first).Anchored = false
+	tell(first, "press", "MaxPrompt")
+	task.wait(0.4)
+	check("and nothing is previewed", not require(Services.DevService).isPreviewing(first))
 	tell(first, "loadout", { "weapon", "Scythe" })
 	task.wait(1)
 	check("locked Scythe cannot be chosen", state(first).preferred == "Gun")
 
+	Settings.forcedRare = 3 -- Electric for this round's winner
 	local hunter, hiders = startRound(3, first.Name)
 	commonStart(3, "Compact", hunter, hiders)
 	local a, b = hiders[1], hiders[2]
@@ -729,8 +1127,9 @@ local function run()
 		tell(hunter, "raw", { "Fire", bad })
 		task.wait(0.15)
 	end
-	tell(hunter, "raw", { "Melee", false })
+	tell(hunter, "raw", { "Dash", false })
 	tell(hunter, "raw", { "RoomSweep", false })
+	tell(hunter, "rawFlame", Vector3.xAxis)
 	task.wait(0.6)
 	check("forged, malformed and wrong-weapon attacks ignored", alive() == 2 and state(hunter).shots == 0)
 	fireAt(hunter, root(b).Position)
@@ -803,7 +1202,7 @@ local function run()
 	task.wait(0.5)
 	local during = state(hunter).shots - before
 	task.wait(1)
-	check("holding fires repeatedly at the set rate", during >= 4 and during <= 7, during)
+	check("holding fires repeatedly at the set rate", during >= 4 and during <= 5, during)
 	check("releasing stops", state(hunter).shots - before == during)
 	put(hunter, -10, 0, -1, 30, -1)
 	task.wait(0.8)
@@ -820,6 +1219,16 @@ local function run()
 		"Beast wins and gets exactly one win",
 		h.outcome == "SeekerWins" and h.wins == 1 and state(b).wins == 0,
 		`{h.outcome} {h.wins}`
+	)
+	check(
+		"a rare Electric skin replaces the trophy, never the win",
+		h.trophies == 0 and h.items.Electric == true and h.card == "ELECTRIC BEAST UNLOCKED",
+		`{h.trophies} {h.card}`
+	)
+	check(
+		"the loser is not told about a draw",
+		state(b).card == "BEAST WINS" and state(b).trophies == 0,
+		state(b).card
 	)
 	check("results music state", h.music == "results", h.music)
 
@@ -853,21 +1262,26 @@ local function run()
 		alive() == 3 and state(hunter).lastResult == "NoRoom",
 		state(hunter).lastResult
 	)
+	local function dash(x, z, lookX, lookZ)
+		tell(hunter, "look", Vector3.new(lookX - x, 0, lookZ - z))
+		put(hunter, x, 0, z, lookX, lookZ)
+		task.wait(0.6)
+		root(hunter).Anchored = false
+		tell(hunter, "raw", { "Dash", false })
+		task.wait(1)
+	end
 	put(c, -5, 0, 7)
-	task.wait(0.8)
-	tell(hunter, "raw", { "Melee", false })
-	task.wait(1)
-	check("slash misses someone behind", alive() == 3)
-	put(c, 11, 0, 7)
-	task.wait(0.8)
-	tell(hunter, "raw", { "Melee", false })
-	task.wait(1)
-	check("slash misses past its reach", alive() == 3)
-	put(c, 5, 0, 7)
-	task.wait(0.8)
-	tell(hunter, "raw", { "Melee", false })
-	task.wait(1)
-	check("slash tags in front", alive() == 2 and state(hunter).lastResult == "Hit", state(hunter).lastResult)
+	task.wait(1.5)
+	dash(0, 7, 40, 7)
+	check("a dash misses someone behind", alive() == 3)
+	put(c, 8, 0, 7)
+	task.wait(1.5)
+	dash(0, 7, 40, 7)
+	check(
+		"a dash tags whoever it runs into",
+		alive() == 2 and state(hunter).lastResult == "Hit",
+		state(hunter).lastResult
+	)
 	-- Sweep the dining room: e next door in the gallery must survive.
 	put(d, 50, 0, -16)
 	put(e, 24, 0, -10)
@@ -886,10 +1300,10 @@ local function run()
 	task.wait(1)
 	check("sweep tags only the Hunter's room", alive() == 1 and Round.activeHiders()[1].player == e, alive())
 	tell(hunter, "raw", { "RoomSweep", false })
-	put(hunter, 20, 0, -10, 24, -10)
+	put(hunter, 18, 0, -10, 24, -10)
 	task.wait(1.2)
 	check("sweep cooldown holds", alive() == 1)
-	tell(hunter, "raw", { "Melee", false })
+	dash(18, -10, 24, -10)
 	check(
 		"last tag ends it",
 		waitFor(4, function()
@@ -898,6 +1312,8 @@ local function run()
 	)
 	task.wait(1.5)
 	check("second Hunter win counted once", state(hunter).wins == 4, state(hunter).wins)
+	check("the same rare skin again pays trophies", state(hunter).trophies == 4, state(hunter).trophies)
+	Settings.forcedRare = 1 -- Ice for every winner of the next round
 
 	-- ================= five players: two floors, timer, forfeits =================
 	StudioTestService:AddPlayers(1)
@@ -956,10 +1372,12 @@ local function run()
 	)
 	task.wait(1.5)
 	check(
-		"the third round spins the wheel; survivors each get five wins and credits",
+		"the third round spins the wheel; survivors each get five wins and an Ice skin",
 		state(e).outcome == "HidersSurvive"
 			and state(e).wins == 5
-			and state(e).credits == 5
+			and state(e).trophies == 0
+			and state(e).items.Ice == true
+			and state(late).items.Ice == true
 			and state(late).wins == 5
 			and state(e).wheel,
 		`{state(e).wins}/{state(late).wins}`
@@ -1056,6 +1474,7 @@ task.spawn(function()
 			elseif args.mode == "full" then full
 			elseif args.mode == "hud" then hud
 			elseif args.mode == "solo" then solo
+			elseif args.mode == "v4" then v4
 			else run,
 		debug.traceback
 	)

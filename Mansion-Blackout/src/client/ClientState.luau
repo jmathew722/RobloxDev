@@ -3,6 +3,8 @@
 -- Controllers read this; none of them decide anything.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
+local Config = require(ReplicatedStorage.Shared.Config)
+local StatsRules = require(ReplicatedStorage.Shared.StatsRules)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local ClientState = {}
@@ -26,6 +28,7 @@ ClientState.snapshot = {
 	role = "None",
 	status = "Lobby",
 	loadout = table.clone(Catalog.default),
+	visionRange = Config.VisionDistance,
 	rolePreference = "Auto",
 	broken = {},
 	summary = nil,
@@ -34,11 +37,12 @@ ClientState.snapshot = {
 ClientState.profile = {
 	state = "Loading",
 	lifetimeWins = 0,
-	winCredits = 0,
-	owned = { wins = 0, fire = false, ice = false, preview = false },
+	trophies = 0,
+	stats = StatsRules.fresh(),
+	owned = { wins = 0, items = {}, preview = false },
 	loadout = table.clone(Catalog.default),
 	saving = false,
-	ice = { status = "Unknown" },
+	passes = {},
 } :: Types.Profile
 
 ClientState.spectating = nil :: Types.Spectating?

@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local settings: { [string]: any } = table.clone(Config) :: any
 local forcedSeeker: string? = nil -- a player name, or a bot key such as "B:1"
 local forcedDraw: number? = nil -- what the wheel draws, 1 to 100
+local forcedRare: number? = nil -- what every winner draws for the rare drop, 1 to 200
 local openPreview = false -- lets any tester use /dev
 
 if RunService:IsStudio() and Config.AllowStudioOverrides then
@@ -16,6 +17,8 @@ if RunService:IsStudio() and Config.AllowStudioOverrides then
 			forcedSeeker = value
 		elseif key == "WheelDraw" and type(value) == "number" then
 			forcedDraw = value
+		elseif key == "RareDraw" and type(value) == "number" then
+			forcedRare = value
 		elseif key == "OpenPreview" then
 			openPreview = value == true
 		elseif key and type(value) == "number" and type(settings[key]) == "number" then
@@ -29,5 +32,6 @@ return {
 	values = settings,
 	forcedSeeker = forcedSeeker,
 	forcedDraw = forcedDraw,
+	forcedRare = forcedRare,
 	openPreview = openPreview,
 }
