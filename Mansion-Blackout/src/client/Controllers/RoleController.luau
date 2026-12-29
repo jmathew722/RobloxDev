@@ -1,0 +1,253 @@
+--!strict
+-- A Hider's Taunt Role, the Mini Beast's alert, the Angel's protection and the King's Challenge punch.
+-- Remembers what the server said, sends what the player asks for, and tells the HUD which buttons exist.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Shared.Config)
+local NetNames = require(ReplicatedStorage.Shared.NetNames)
+local TauntRules = require(ReplicatedStorage.Shared.TauntRules)
+local Types = require(ReplicatedStorage.Shared.Types)
+local ClientState = require(script.Parent.Parent.ClientState)
+local remote = require(script.Parent.Parent.Net)
+
+local RoleController = {}
+
+export type Button = {
+	id: string,
+	text: string,
+	readyAt: number, -- server time
+	length: number, -- of the wait
+	activeUntil: number,
+	activeLength: number,
+	innerUntil: number?, -- a second, shorter window inside the active one
+	innerLength: number?,
+	pips: number?, -- filled
+	pipsOf: number?,
+	enabled: boolean,
+}
+
+RoleController.reach = 0 -- how far away the aimed point is, sideways; for the aim bar
+RoleController.state = nil :: Types.RoleState?
+RoleController.candidate = nil :: (() -> string?)? -- who an Angel would protect
+RoleController.onNote = nil :: ((string) -> ())?
+
+local sequence = 0
+local readyForLaunch = false -- the first press has been let go
+
+-- The state, when it belongs to the round and role on screen.
+local function current(): Types.RoleState?
+	local state, s = RoleController.state, ClientState.snapshot
+	if
+		state
+		and state.roundId == s.roundId
+		and s.phase == "HuntPhase"
+		and s.status == "Active"
+		and state.status == "Active"
+		and ClientState.now() < s.deadline
+	then
+		return state
+	end
+	return nil
+end
+RoleController.current = current
+
+local function send(action: string, payload: any?)
+	local state = current()
+	if state then
+		sequence += 1
+		remote(NetNames.RequestRoleAction):FireServer(
+			state.roundId,
+			state.revision,
+			sequence,
+			action,
+			payload or false
+		)
+	end
+end
+
+function RoleController.isAiming(): boolean
+	local state = current()
+	return state ~= nil and state.role == "Hider" and state.injector.state == "Aiming"
+end
+
+-- Where a throw starts and which way it goes: an arc that lands on whatever the middle of the screen is on.
+function RoleController.aim(): (Vector3?, Vector3?)
+	local camera = workspace.CurrentCamera
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not camera or not root or not root:IsA("BasePart") then
+		return nil, nil
+	end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { character :: Instance }
+	local look = camera.CFrame.LookVector
+	-- Start the look past the player's own back, so nothing behind them is ever the target.
+	local begin = camera.CFrame.Position + look * (camera.CFrame.Position - root.Position).Magnitude
+	local hit = workspace:Raycast(begin, look * Config.InjectorRange, params)
+	local target = if hit then hit.Position else begin + look * Config.InjectorRange
+	local origin = root.Position + Vector3.new(0, 1.2, 0)
+	local offset = target - origin
+	local flat = Vector3.new(offset.X, 0, offset.Z)
+	local ahead = if flat.Magnitude > 0.5 then flat.Unit else (look * Vector3.new(1, 0, 1)).Unit
+	local pitch = TauntRules.solve(Config, flat.Magnitude, offset.Y)
+	local limit = math.rad(Config.InjectorMaxPitch)
+	pitch = math.clamp(pitch, -limit, limit)
+	local direction = ahead * math.cos(pitch) + Vector3.new(0, math.sin(pitch), 0)
+	return origin + direction * 0.8, direction.Unit
+end
+
+-- Changes whenever the set of controls does, so that a held key never carries over. "" for none.
+function RoleController.key(): string
+	local duel = ClientState.duel
+	if duel then
+		return if duel.state == "Fight" then duel.id else ""
+	end
+	local state = current()
+	if not state or #RoleController.buttons() == 0 then
+		return ""
+	end
+	return `{state.roundId}{state.revision}{state.role}`
+end
+
+-- Which buttons this player has right now, in order. Empty for a plain Hider.
+function RoleController.buttons(): { Button }
+	local duel = ClientState.duel
+	if duel then
+		if duel.state ~= "Fight" then
+			return {}
+		end
+		return {
+			{
+				id = "Punch",
+				text = "PUNCH",
+				readyAt = duel.punchReadyAt,
+				length = Config.PunchRecoverySeconds,
+				activeUntil = 0,
+				activeLength = 1,
+				enabled = true,
+			},
+		}
+	end
+	local state = current()
+	if not state then
+		return {}
+	end
+	local function button(id: string, text: string, readyAt: number, length: number): Button
+		return {
+			id = id,
+			text = text,
+			readyAt = readyAt,
+			length = length,
+			activeUntil = 0,
+			activeLength = 1,
+			enabled = true,
+		}
+	end
+	if state.role == "Mini" then
+		local alert = button("Alert", "ALERT", state.alertReadyAt, Config.AlertCooldownSeconds)
+		alert.activeUntil, alert.activeLength = state.alertUntil, Config.AlertRevealSeconds
+		return { alert }
+	elseif state.role == "Angel" then
+		return { button("Protect", "PROTECT", state.protectReadyAt, Config.ProtectCooldownSeconds) }
+	elseif state.role ~= "Hider" then
+		return {}
+	elseif state.taunt == "ShoutSlap" then
+		local scream = button("Scream", "SCREAM", state.screamReadyAt, Config.ScreamCooldownSeconds)
+		scream.activeUntil, scream.activeLength = state.screamUntil, Config.ScreamSeconds
+		scream.innerUntil, scream.innerLength = state.exposedUntil, Config.ScreamRevealSeconds
+		local punch = button("Punch", "PUNCH", state.punchReadyAt, Config.PunchRecoverySeconds)
+		punch.pips, punch.pipsOf = Config.PunchesEach - state.punches, Config.PunchesEach
+		punch.enabled = state.punches < Config.PunchesEach
+		return { scream, punch }
+	elseif state.taunt == "Extractor" and not state.seatTaken then
+		local aiming = state.injector.state == "Aiming"
+		local throw = button(
+			"Inject",
+			if aiming then "THROW" else "AIM",
+			if state.injector.state == "Recovering" then state.injector.readyAt else 0,
+			Config.InjectorRecoverySeconds
+		)
+		throw.pips, throw.pipsOf = state.injector.hits, Config.InjectorHits
+		return { throw }
+	elseif state.taunt == "Angel" then
+		if not state.armed then
+			return { button("Arm", "ARM", 0, 1) }
+		elseif ClientState.now() < state.armedUntil then
+			local arm = button("Arm", "ARMED", 0, 1)
+			arm.activeUntil, arm.activeLength = state.armedUntil, Config.ArmSeconds
+			arm.enabled = false
+			return { arm }
+		end
+	end
+	return {}
+end
+
+function RoleController.press(id: string)
+	local duel = ClientState.duel
+	if duel then
+		if id == "Punch" then
+			remote(NetNames.RequestDuel):FireServer("Punch", duel.id, false)
+		end
+		return
+	end
+	if id == "Protect" then
+		local key = if RoleController.candidate then RoleController.candidate() else nil
+		send(id, if key then { target = key } else nil)
+		return
+	elseif id ~= "Inject" then
+		send(id)
+		return
+	end
+	local state = current()
+	if not state then
+		return
+	elseif state.injector.state == "Aiming" then
+		if readyForLaunch then
+			local _, direction = RoleController.aim()
+			if direction then
+				readyForLaunch = false
+				send("Launch", { aim = direction, session = state.injector.session })
+			end
+		end
+	else
+		readyForLaunch = false
+		send("Aim")
+	end
+end
+
+-- Letting go never throws; it only makes the next press count.
+function RoleController.release()
+	readyForLaunch = true
+end
+
+function RoleController.cancel()
+	if RoleController.isAiming() then
+		send("Cancel")
+	end
+end
+
+function RoleController.init()
+	remote(NetNames.RoleState).OnClientEvent:Connect(function(state: Types.RoleState)
+		local old = RoleController.state
+		if old and old.roundId == state.roundId and state.revision < old.revision then
+			return
+		elseif not old or old.revision ~= state.revision or old.roundId ~= state.roundId then
+			readyForLaunch = false -- a button held through a change of role does nothing new
+		end
+		RoleController.state = state
+		if state.note and RoleController.onNote then
+			RoleController.onNote(state.note)
+		end
+	end)
+	remote(NetNames.DuelState).OnClientEvent:Connect(function(state: Types.DuelState)
+		ClientState.setDuel(if state.state == "Closed" then nil else state)
+	end)
+	ClientState.onChange(function(new, old)
+		if new.roundId ~= old.roundId then
+			RoleController.state = nil
+			readyForLaunch = false
+		end
+	end)
+end
+
+return RoleController

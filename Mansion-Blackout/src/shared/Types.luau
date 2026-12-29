@@ -1,5 +1,6 @@
 --!strict
 local Catalog = require(script.Parent.Catalog)
+local ChallengeRules = require(script.Parent.ChallengeRules)
 local StatsRules = require(script.Parent.StatsRules)
 
 export type Phase =
@@ -11,7 +12,7 @@ export type Phase =
 	| "RoundEnd"
 	| "Cleanup"
 
-export type PlayerRole = "None" | "Seeker" | "Hider"
+export type PlayerRole = "None" | "Seeker" | "Hider" | "Mini" | "Angel"
 export type PlayerStatus = "Lobby" | "Active" | "Eliminated" | "Forfeited"
 -- "SeekerWins" is shown to players as the Hunter winning.
 export type Outcome = "SeekerWins" | "HidersSurvive" | "NoContest" | "Aborted"
@@ -20,7 +21,9 @@ export type Mode = "Qualifying" | "Practice"
 export type Summary = {
 	outcome: Outcome,
 	reason: string,
+	knockout: boolean, -- ten punches landed
 	tags: number,
+	conversions: number,
 	forfeits: number,
 	survivors: number,
 	elapsed: number,
@@ -53,6 +56,9 @@ export type Snapshot = {
 	loadout: Catalog.Loadout,
 	visionRange: number, -- how far the Beast's outlines reach this round
 	rolePreference: string,
+	seatHolder: string, -- who has asked to be the Beast against the bots, or ""
+	dueling: boolean,
+	marks: { { key: string, role: string } }?, -- an Angel only: everyone in the round
 	broken: { string },
 	summary: Summary?,
 }
@@ -64,13 +70,21 @@ export type Profile = {
 	stats: StatsRules.Stats, -- what is saved, even while a preview shows everything at 5
 	owned: Catalog.Owned,
 	loadout: Catalog.Loadout,
+	challenges: ChallengeRules.Challenges,
 	saving: boolean,
 	passes: { [string]: { status: "Unavailable" | "Unknown" | "NotOwned" | "Owned", price: number? } },
 }
 
 -- What a finished round really gave this player, sent once it is safely saved.
-export type RoundReward =
-	{ roundId: string, wins: number, trophies: number, candidate: string, skin: string? }
+export type RoundReward = {
+	roundId: string,
+	wins: number,
+	trophies: number, -- with the bonus
+	bonus: number,
+	candidate: string,
+	skin: string?,
+	wild: ChallengeRules.Wild?, -- where Call of the Wild stands after it
+}
 
 export type FlameState = {
 	roundId: string,
@@ -82,6 +96,7 @@ export type FlameState = {
 
 export type ScanTarget = { key: string, floorId: string? }
 export type ScanStart = {
+	source: string,
 	roundId: string,
 	sequence: number,
 	expiresAt: number,
@@ -109,6 +124,40 @@ export type AbilityState = {
 	nextAt: number,
 	broken: number, -- this activation
 	limit: number,
+}
+
+-- A Hider's, Mini's or Angel's own powers. Times are server times.
+export type RoleState = {
+	roundId: string,
+	revision: number,
+	role: PlayerRole,
+	status: PlayerStatus,
+	taunt: string,
+	screamUntil: number,
+	exposedUntil: number,
+	screamReadyAt: number,
+	punchReadyAt: number,
+	punches: number,
+	injector: { state: "Stowed" | "Aiming" | "Recovering", session: number, hits: number, readyAt: number },
+	seatTaken: boolean,
+	armedUntil: number,
+	armed: boolean, -- used, whether or not it is still running
+	shieldUntil: number,
+	protectReadyAt: number,
+	alertUntil: number,
+	alertReadyAt: number,
+	note: string?,
+}
+
+export type DuelState = {
+	id: string,
+	state: "Countdown" | "Fight" | "Won" | "Lost" | "Ended" | "Closed",
+	startsAt: number,
+	endsAt: number,
+	health: number,
+	punchReadyAt: number,
+	reason: string,
+	robotKey: string,
 }
 
 return nil

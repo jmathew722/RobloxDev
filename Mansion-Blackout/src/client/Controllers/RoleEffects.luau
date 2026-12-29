@@ -1,0 +1,907 @@
+--!strict
+-- What the Taunt Roles, the Mini Beast, the Angel and the duel look like, for everyone who sees the
+-- normal world. The Beast's own view is told only what it may know: a scream, a sting, a punch.
+-- Looks only: nothing here decides anything.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Shared = ReplicatedStorage.Shared
+local ActorRules = require(Shared.ActorRules)
+local Config = require(Shared.Config)
+local NetNames = require(Shared.NetNames)
+local TauntRules = require(Shared.TauntRules)
+local Types = require(Shared.Types)
+local Actors = require(script.Parent.Parent.Actors)
+local ClientState = require(script.Parent.Parent.ClientState)
+local remote = require(script.Parent.Parent.Net)
+local Rig = require(script.Parent.Parent.Rig)
+local Theme = require(script.Parent.Parent.UI.Theme)
+local HUDController = require(script.Parent.HUDController)
+local RoleController = require(script.Parent.RoleController)
+local SoundController = require(script.Parent.SoundController)
+
+local RoleEffects = {}
+
+local GOLD, GREEN, RED =
+	Color3.fromRGB(255, 226, 150), Color3.fromRGB(120, 255, 170), Color3.fromRGB(255, 110, 100)
+local PEARL = Color3.fromRGB(240, 244, 255)
+local folder: Folder
+
+local function part(size: Vector3, color: Color3, transparency: number?): Part
+	local item = Instance.new("Part")
+	item.Anchored = true
+	item.CanCollide, item.CanQuery, item.CanTouch, item.CastShadow = false, false, false, false
+	item.Material = Enum.Material.Neon
+	item.Color = color
+	item.Size = size
+	item.Transparency = transparency or 0
+	return item
+end
+
+local function floorOf(root: BasePart): Vector3
+	local humanoid = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
+	local legs = if humanoid and humanoid.HipHeight > 0 then humanoid.HipHeight else root.Size.Y
+	return root.Position - Vector3.new(0, root.Size.Y / 2 + legs - 0.15, 0)
+end
+
+-- Runs `step` with 0 to 1 over `seconds`, then `done`.
+local function animate(seconds: number, step: (number) -> (), done: () -> ())
+	local began = os.clock()
+	local connection: RBXScriptConnection
+	connection = RunService.RenderStepped:Connect(function()
+		local t = (os.clock() - began) / seconds
+		if t >= 1 then
+			connection:Disconnect()
+			done()
+		else
+			step(t)
+		end
+	end)
+end
+
+local function burst(at: Vector3, color: Color3, count: number, toward: BasePart?)
+	for _ = 1, if Theme.reducedFlashes then math.ceil(count / 3) else count do
+		local size = math.random(2, 5) / 10
+		local item = part(Vector3.one * size, color)
+		local out = Vector3.new(math.random(-10, 10), math.random(-4, 12), math.random(-10, 10)) / 4
+		item.Position = at
+		item.Parent = folder
+		animate(0.6, function(t)
+			local spread = at + out * math.sin(t * math.pi / 2)
+			item.Position = if toward and toward.Parent then spread:Lerp(toward.Position, t * t) else spread
+			item.Transparency = t
+		end, function()
+			item:Destroy()
+		end)
+	end
+end
+
+-- ---------------------------------------------------------------- rings on the floor
+
+type Ring = { parts: { Part }, radius: number }
+
+local function newRing(radius: number, count: number, cover: number, color: Color3, thickness: number): Ring
+	local parts = {}
+	for index = 1, count do
+		parts[index] = part(Vector3.new(2 * math.pi * radius / count * cover, 0.08, thickness), color, 0.15)
+	end
+	return { parts = parts, radius = radius }
+end
+
+local function placeRing(ring: Ring, centre: Vector3?, turn: number)
+	local count = #ring.parts
+	for index, item in ring.parts do
+		if centre then
+			local angle = index / count * 2 * math.pi + turn
+			local at = centre + Vector3.new(math.cos(angle), 0, math.sin(angle)) * ring.radius
+			item.CFrame = CFrame.lookAt(at, centre)
+		end
+		item.Parent = if centre then folder else nil
+	end
+end
+
+-- ---------------------------------------------------------------- wings
+
+local FEATHERS = 5
+type Wings = {
+	model: Model,
+	feathers: { { part: Part, side: number, index: number } },
+	halo: { Part },
+	phase: number,
+}
+
+local function newWings(): Wings
+	local model = Instance.new("Model")
+	model.Name = "Wings"
+	local feathers = {}
+	for _, side in { -1, 1 } do
+		for index = 1, FEATHERS do
+			-- Longest in the middle, so the wing has a shape and not a fan.
+			local length = 1.9 + math.sin(index / FEATHERS * math.pi) * 1.5
+			local item = part(Vector3.new(0.5, length, 0.09), PEARL, 0.25)
+			item.Parent = model
+			table.insert(feathers, { part = item, side = side, index = index })
+		end
+	end
+	local halo = {}
+	for index = 1, 10 do
+		halo[index] = part(Vector3.new(0.36, 0.07, 0.07), GOLD, 0.1)
+		halo[index].Parent = model
+	end
+	return { model = model, feathers = feathers, halo = halo, phase = 0 }
+end
+
+local function drawWings(wings: Wings, body: Model, root: BasePart, dt: number)
+	local speed = root.AssemblyLinearVelocity.Magnitude
+	-- Quick beats to get going, long slow ones to hang in the air. Never a flicker.
+	wings.phase += dt * (if Theme.reducedFlashes then 2.5 else math.clamp(3 + speed * 0.05, 3, 11))
+	local beat = math.sin(wings.phase)
+	local fold = math.clamp(speed / 250, 0, 0.5)
+	for _, feather in wings.feathers do
+		local spread = 0.55 + (feather.index - 1) * 0.36 + beat * 0.3 * (1 - feather.index * 0.08)
+		feather.part.CFrame = root.CFrame
+			* CFrame.new(feather.side * 0.3, 0.7, 0.62)
+			* CFrame.Angles(0, feather.side * (0.35 + fold + beat * 0.25), 0)
+			* CFrame.Angles(0, 0, -feather.side * spread)
+			* CFrame.new(0, feather.part.Size.Y / 2 + 0.2, 0)
+	end
+	local head = body:FindFirstChild("Head")
+	local over = if head and head:IsA("BasePart")
+		then head.Position + Vector3.new(0, 1.15, 0)
+		else root.Position
+	for index, item in wings.halo do
+		local angle = index / #wings.halo * 2 * math.pi
+		local at = over + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 0.62
+		item.CFrame = CFrame.lookAt(at, over)
+	end
+	wings.model.Parent = folder
+end
+
+-- ---------------------------------------------------------------- what each body is wearing
+
+type Dressing = {
+	body: Model,
+	wings: Wings?,
+	ring: Ring?,
+	glow: Highlight?,
+	trails: { Instance },
+	clear: { BasePart | Decal },
+}
+local dressed: { [string]: Dressing } = {}
+
+local function undress(key: string)
+	local item = dressed[key]
+	if not item then
+		return
+	end
+	dressed[key] = nil
+	if item.wings then
+		item.wings.model:Destroy()
+	end
+	if item.ring then
+		for _, piece in item.ring.parts do
+			piece:Destroy()
+		end
+	end
+	if item.glow then
+		item.glow:Destroy()
+	end
+	for _, trail in item.trails do
+		trail:Destroy()
+	end
+end
+
+local function trail(
+	root: BasePart,
+	x: number,
+	y: number,
+	color: Color3,
+	seconds: number,
+	width: number
+): { Instance }
+	local top, low = Instance.new("Attachment"), Instance.new("Attachment")
+	top.Position, low.Position = Vector3.new(x, y, 0.4), Vector3.new(x, y - width, 0.4)
+	local streak = Instance.new("Trail")
+	streak.Attachment0, streak.Attachment1 = top, low
+	streak.Color = ColorSequence.new(color)
+	streak.Transparency = NumberSequence.new(0.2, 1)
+	streak.Lifetime = seconds
+	streak.LightEmission = 0.7
+	streak.FaceCamera = true
+	top.Parent, low.Parent, streak.Parent = root, root, root
+	return { top, low, streak }
+end
+
+local function dress(key: string, body: Model, root: BasePart)
+	local item: Dressing = { body = body, wings = nil, ring = nil, glow = nil, trails = {}, clear = {} }
+	if body:GetAttribute("Angel") then
+		item.wings = newWings()
+		local glow = Instance.new("Highlight")
+		glow.Adornee = body
+		glow.FillColor, glow.OutlineColor = PEARL, GOLD
+		glow.FillTransparency, glow.OutlineTransparency = 0.75, 0.35
+		glow.DepthMode = Enum.HighlightDepthMode.Occluded
+		glow.Parent = folder
+		item.glow = glow
+		for _, piece in body:GetDescendants() do
+			if piece:IsA("BasePart") or piece:IsA("Decal") then
+				table.insert(item.clear, piece)
+			end
+		end
+	else
+		item.ring = newRing(Config.AlertRadius, 24, 0.5, Color3.fromRGB(255, 120, 60), 0.35)
+		for _, side in { -1, 1 } do
+			for _, piece in trail(root, side * 0.55, 0.6, Color3.fromRGB(255, 120, 60), 0.35, 0.35) do
+				table.insert(item.trails, piece)
+			end
+		end
+	end
+	dressed[key] = item
+end
+
+local function drawBodies(dt: number)
+	local hidden = ClientState.viewingHunter() -- the Beast sees black; do not waste the work
+	local live = {}
+	if not hidden and ClientState.snapshot.phase == "HuntPhase" then
+		for _, player in Players:GetPlayers() do
+			local body = player.Character
+			if body and (body:GetAttribute("Angel") or body:GetAttribute("Mini")) then
+				live[ActorRules.humanKey(player.UserId)] = body
+			end
+		end
+		local bots = workspace:FindFirstChild("Bots")
+		for _, body in if bots then bots:GetChildren() else {} do
+			if body:IsA("Model") and (body:GetAttribute("Angel") or body:GetAttribute("Mini")) then
+				live[body.Name] = body
+			end
+		end
+	end
+	for key, item in dressed do
+		if live[key] ~= item.body then
+			undress(key)
+		end
+	end
+	for key, body in live do
+		local root = body:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then
+			continue
+		end
+		if not dressed[key] then
+			dress(key, body, root)
+		end
+		local item = dressed[key]
+		if item.wings then
+			drawWings(item.wings, body, root, dt)
+			for _, piece in item.clear do
+				piece.LocalTransparencyModifier = math.max(piece.LocalTransparencyModifier, 0.45)
+			end
+		elseif item.ring then
+			placeRing(item.ring, floorOf(root), if Theme.reducedFlashes then 0 else os.clock() * 0.35)
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- shields
+
+type Shield = { bubble: Part, wings: { Part }, untilTime: number, key: string }
+local shields: { [string]: Shield } = {}
+
+local function dropShield(key: string)
+	local shield = shields[key]
+	if shield then
+		shields[key] = nil
+		shield.bubble:Destroy()
+		for _, item in shield.wings do
+			item:Destroy()
+		end
+	end
+end
+
+local function raiseShield(key: string, untilTime: number)
+	dropShield(key)
+	local bubble = part(Vector3.new(6.4, 7.4, 6.4), GOLD, 0.35)
+	bubble.Shape = Enum.PartType.Ball
+	bubble.Size = Vector3.one * 7.4
+	bubble.Material = Enum.Material.ForceField
+	local wings = {}
+	for _ = 1, 6 do
+		table.insert(wings, part(Vector3.new(0.45, 3, 0.08), GOLD, 0.3))
+	end
+	shields[key] = { bubble = bubble, wings = wings, untilTime = untilTime, key = key }
+end
+
+local function drawShields()
+	local now = ClientState.now()
+	for key, shield in shields do
+		local root = Actors.root(key)
+		if now >= shield.untilTime or not root or ClientState.snapshot.phase ~= "HuntPhase" then
+			dropShield(key)
+			continue
+		end
+		shield.bubble.CFrame = root.CFrame
+		shield.bubble.Parent = folder
+		-- Two wings folded round whoever is inside.
+		for index, item in shield.wings do
+			local side = if index <= 3 then -1 else 1
+			local step = (index - 1) % 3
+			item.CFrame = root.CFrame
+				* CFrame.Angles(0, side * (0.7 + step * 0.45), 0)
+				* CFrame.new(0, 0.3, 2.3)
+				* CFrame.Angles(0, 0, side * (0.2 + step * 0.12))
+			item.Parent = folder
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- poses
+
+type Act = { name: string, began: number, seconds: number }
+local acts: { [string]: Act } = {}
+local bodies: { [string]: Rig.Body } = {}
+
+local function act(key: string, name: string, seconds: number)
+	acts[key] = { name = name, began = os.clock(), seconds = seconds }
+end
+RoleEffects.acts = acts -- the Studio tests read this
+
+local POSES: { [string]: (number) -> Rig.Pose } = {
+	Scream = function(t)
+		local open = math.sin(math.min(1, t * 3) * math.pi / 2)
+		return {
+			right = { raise = -0.5, out = 0.9 * open },
+			left = { raise = -0.5, out = 0.9 * open },
+			lean = -0.3 * open,
+		}
+	end,
+	Punch = function(t)
+		-- Back, then through, then home: the palm lands about a third of the way in.
+		local out = if t < 0.15
+			then -t / 0.15 * 0.6
+			elseif t < 0.4 then (t - 0.15) / 0.25 * 1.6 - 0.6
+			else 1 - (t - 0.4) / 0.6
+		return {
+			right = { raise = 1.45 + out * 0.15, reach = math.max(0, out) * 0.6 - 0.1 },
+			left = { raise = -0.35 },
+			twist = 0.45 * out,
+			lean = 0.15 * out,
+		}
+	end,
+	Aim = function(_t)
+		return { right = { raise = 1.6 }, left = { raise = 1.1, out = -0.2 }, twist = 0.1 }
+	end,
+	Throw = function(t)
+		return {
+			right = { raise = 2.7 - math.min(1, t * 2.2) * 1.9, reach = 0.2 },
+			lean = 0.25 * (1 - t),
+			twist = -0.3 * t,
+		}
+	end,
+	Alert = function(t)
+		return {
+			right = { raise = 2.8 },
+			left = { raise = 0.3, out = 0.4 },
+			lean = -0.1 * math.sin(t * math.pi),
+		}
+	end,
+	Born = function(t)
+		return {
+			right = { raise = 0.4, out = 1.2 * math.sin(t * math.pi) },
+			left = { raise = 0.4, out = 1.2 * math.sin(t * math.pi) },
+			lean = -0.2,
+		}
+	end,
+	Hover = function(_t)
+		local sway = math.sin(os.clock() * 1.8) * 0.08
+		return {
+			right = { raise = 0.15, out = 0.45 + sway },
+			left = { raise = 0.15, out = 0.45 + sway },
+			lean = 0.08,
+		}
+	end,
+}
+
+local function drawPoses()
+	local keys: { [string]: boolean } = {}
+	for key in acts do
+		keys[key] = true
+	end
+	for key, item in dressed do
+		if item.wings then
+			keys[key] = true
+		end
+	end
+	for key in bodies do
+		keys[key] = true
+	end
+	for key in keys do
+		local model = Actors.character(key)
+		local body = bodies[key]
+		if not model or not model.Parent then
+			bodies[key], acts[key] = nil, nil
+			continue
+		end
+		if not body or body.model ~= model then
+			body = Rig.of(model)
+			bodies[key] = body
+		end
+		local current = acts[key]
+		local t = if current then (os.clock() - current.began) / current.seconds else 1
+		if current and t >= 1 then
+			acts[key], current = nil, nil
+		end
+		local item = dressed[key]
+		if current then
+			local ease = math.min(1, (os.clock() - current.began) * 14, (1 - t) * current.seconds * 8)
+			Rig.apply(body, POSES[current.name](t), ease)
+		elseif item and item.wings then
+			Rig.apply(body, POSES.Hover(0), 1)
+		else
+			Rig.apply(body, nil, 0)
+			bodies[key] = nil
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- the syringe
+
+local function newSyringe(): Model
+	local model = Instance.new("Model")
+	model.Name = "Syringe"
+	local barrel = part(Vector3.new(0.28, 0.28, 1), Color3.fromRGB(225, 235, 240), 0.35)
+	barrel.Material = Enum.Material.Glass
+	local cells = part(Vector3.new(0.2, 0.2, 0.7), GREEN)
+	local needle = part(Vector3.new(0.05, 0.05, 0.6), Color3.fromRGB(220, 225, 230))
+	needle.Material = Enum.Material.Metal
+	local plunger = part(Vector3.new(0.36, 0.36, 0.08), Color3.fromRGB(50, 52, 60))
+	plunger.Material = Enum.Material.SmoothPlastic
+	needle.CFrame = CFrame.new(0, 0, -0.8)
+	plunger.CFrame = CFrame.new(0, 0, 0.62)
+	for _, item in { barrel, cells, needle, plunger } do
+		item.Parent = model
+	end
+	model.PrimaryPart = barrel
+	return model
+end
+
+local held: { [string]: Model } = {}
+
+local function stow(key: string)
+	if held[key] then
+		held[key]:Destroy()
+		held[key] = nil
+	end
+	if acts[key] and acts[key].name == "Aim" then
+		acts[key] = nil
+	end
+end
+
+local function drawHeld()
+	for key, model in held do
+		local body = Actors.character(key)
+		local hand = body and (body:FindFirstChild("RightHand") or body:FindFirstChild("Right Arm"))
+		if not body or not hand or not hand:IsA("BasePart") or not acts[key] or acts[key].name ~= "Aim" then
+			stow(key)
+			continue
+		end
+		local root = Actors.root(key)
+		local grip = hand.Position - hand.CFrame.UpVector * hand.Size.Y * 0.5
+		model:PivotTo(CFrame.lookAt(grip, grip + (if root then root.CFrame.LookVector else Vector3.zAxis)))
+		model.Parent = folder
+	end
+end
+
+local function pointOn(from: Vector3, direction: Vector3, t: number): Vector3
+	return Vector3.new(
+		TauntRules.flight(Config, from.X, from.Y, from.Z, direction.X, direction.Y, direction.Z, t)
+	)
+end
+
+local function solid(): RaycastParams
+	local params = RaycastParams.new()
+	local list: { Instance } = { folder }
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(list, player.Character)
+		end
+	end
+	local bots = workspace:FindFirstChild("Bots")
+	if bots then
+		table.insert(list, bots)
+	end
+	params.FilterDescendantsInstances = list
+	return params
+end
+
+local function fly(key: string, from: Vector3, direction: Vector3)
+	stow(key)
+	act(key, "Throw", 0.45)
+	local model, params = newSyringe(), solid()
+	model.Parent = folder
+	local life, stopped = TauntRules.flightTime(Config, direction.X, direction.Z), false
+	local at: Vector3 = from
+	animate(life, function(t)
+		if stopped then
+			return
+		end
+		local next_ = pointOn(from, direction, t * life)
+		local hit = workspace:Raycast(at, next_ - at, params)
+		if hit then
+			stopped = true
+			model:PivotTo(CFrame.lookAt(hit.Position, hit.Position + (next_ - at)))
+		elseif (next_ - at).Magnitude > 0.01 then
+			model:PivotTo(CFrame.lookAt(next_, next_ + (next_ - at)))
+			at = next_
+		end
+	end, function()
+		model:Destroy()
+	end)
+end
+
+local dots: { Part } = {}
+local landing: Part
+
+-- The path of the throw, on the thrower's own screen only.
+local function drawArc()
+	local from, direction = RoleController.aim()
+	if not RoleController.isAiming() or not from or not direction then
+		for _, dot in dots do
+			dot.Parent = nil
+		end
+		landing.Parent = nil
+		return
+	end
+	local params = solid()
+	local life = TauntRules.flightTime(Config, direction.X, direction.Z)
+	local at: Vector3 = from
+	local over = false
+	for index, dot in dots do
+		local following = pointOn(from, direction, index / #dots * life)
+		local hit = if over then nil else workspace:Raycast(at, following - at, params)
+		if hit then
+			over = true
+			landing.CFrame = CFrame.lookAt(hit.Position, hit.Position + hit.Normal)
+			following = hit.Position
+		elseif over then
+			dot.Parent = nil
+			continue
+		end
+		dot.Position = following
+		dot.Transparency = 0.15 + index / #dots * 0.5
+		dot.Parent = folder
+		at = following
+	end
+	landing.Parent = if over then folder else nil
+	RoleController.reach = ((at - from) * Vector3.new(1, 0, 1)).Magnitude
+end
+
+-- ---------------------------------------------------------------- markers only some may see
+
+local PEOPLE: { [string]: { text: string, color: Color3 } } = {
+	Seeker = { text = "BEAST", color = RED },
+	Mini = { text = "MINI", color = Color3.fromRGB(255, 150, 80) },
+	Hider = { text = "HIDER", color = GREEN },
+	Angel = { text = "ANGEL", color = PEARL },
+}
+type Marker = { glow: Highlight, sign: BillboardGui, label: TextLabel }
+local markers: { [string]: Marker } = {}
+local target: { key: string, untilTime: number }? = nil -- the Mini's
+local protectRing: Ring
+RoleEffects.candidate = nil :: string? -- who an Angel's next Protect goes to
+
+local function unmark(key: string)
+	local marker = markers[key]
+	if marker then
+		markers[key] = nil
+		marker.glow:Destroy()
+		marker.sign:Destroy()
+	end
+end
+
+function RoleEffects.markers(): number
+	local count = 0
+	for _ in markers do
+		count += 1
+	end
+	return count
+end
+
+local function mark(key: string, text: string, color: Color3)
+	local body, root = Actors.character(key), Actors.root(key)
+	if not body or not root then
+		unmark(key)
+		return
+	end
+	local marker = markers[key]
+	if not marker or not marker.glow.Parent then
+		unmark(key)
+		local glow = Instance.new("Highlight")
+		glow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		glow.FillTransparency = 0.7
+		glow.Parent = folder
+		local sign = Instance.new("BillboardGui")
+		sign.Name = "Marker"
+		sign.AlwaysOnTop = true
+		sign.Size = UDim2.fromOffset(90, 18)
+		sign.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+		local label = Theme.label(sign, "", 13, {
+			Size = UDim2.fromScale(1, 1),
+			Font = Enum.Font.GothamBold,
+			TextStrokeTransparency = 0.3,
+		})
+		sign.Parent = folder
+		marker = { glow = glow, sign = sign, label = label }
+		markers[key] = marker
+	end
+	marker.glow.Adornee, marker.sign.Adornee = body, root
+	marker.glow.FillColor, marker.glow.OutlineColor = color, color
+	marker.label.Text, marker.label.TextColor3 = text, color
+end
+
+local function drawMarkers()
+	local s, now = ClientState.snapshot, ClientState.now()
+	local wanted: { [string]: boolean } = {}
+	local angel = s.role == "Angel" and s.status == "Active" and s.phase == "HuntPhase"
+	local mine = Actors.root(ActorRules.humanKey(Players.LocalPlayer.UserId))
+	RoleEffects.candidate = nil
+	if angel then
+		local best = Config.ProtectRadius
+		for _, person in s.marks or {} do
+			local root = Actors.root(person.key)
+			if person.role == "Hider" and root and mine and not shields[person.key] then
+				local distance = (root.Position - mine.Position).Magnitude
+				if distance <= best then
+					best, RoleEffects.candidate = distance, person.key
+				end
+			end
+		end
+		for _, person in s.marks or {} do
+			local look = PEOPLE[person.role]
+			if look then
+				local chosen = person.key == RoleEffects.candidate
+				wanted[person.key] = true
+				mark(person.key, if chosen then "PROTECT" else look.text, if chosen then GOLD else look.color)
+			end
+		end
+	end
+	placeRing(protectRing, if angel and mine then floorOf(mine) else nil, 0)
+	if target and (now >= target.untilTime or s.role ~= "Mini" or s.phase ~= "HuntPhase") then
+		target = nil
+	end
+	if target then
+		wanted[target.key] = true
+		mark(target.key, "FOUND", RED)
+	end
+	for key in markers do
+		if not wanted[key] then
+			unmark(key)
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- what the server says happened
+
+local function hitPoints(health: number): string
+	return string.rep("●", math.max(0, health))
+		.. string.rep("○", math.max(0, Config.BeastHealth - health))
+end
+
+local function waves(root: BasePart)
+	for index = 0, if Theme.reducedFlashes then 0 else 2 do
+		task.delay(index * 0.14, function()
+			local ring = newRing(1, 20, 0.9, GOLD, 0.16)
+			animate(0.5, function(t)
+				ring.radius = 1 + t * 7
+				placeRing(ring, root.Position + Vector3.new(0, 1.2, 0), 0)
+				for _, item in ring.parts do
+					item.Transparency = 0.2 + t * 0.8
+				end
+			end, function()
+				for _, item in ring.parts do
+					item:Destroy()
+				end
+			end)
+		end)
+	end
+end
+
+local function near(key: string?): boolean
+	local root, camera = Actors.root(key), workspace.CurrentCamera
+	return root ~= nil and camera ~= nil and (root.Position - camera.CFrame.Position).Magnitude < 60
+end
+
+local function robotAims(seconds: number)
+	local duel = ClientState.duel
+	local robot = if duel then Actors.root(duel.robotKey) else nil
+	local mine = Actors.root(ActorRules.humanKey(Players.LocalPlayer.UserId))
+	if not robot or not mine then
+		return
+	end
+	-- A thin line to where it is aiming: it does not follow, so stepping aside works.
+	local from, to = robot.Position + Vector3.new(0, 1.5, 0), mine.Position
+	local line = part(Vector3.new(0.07, 0.07, (to - from).Magnitude), RED, 0.5)
+	line.CFrame = CFrame.lookAt((from + to) / 2, to)
+	line.Parent = folder
+	animate(seconds, function(t)
+		line.Transparency = 0.6 - t * 0.5
+	end, function()
+		line:Destroy()
+	end)
+end
+
+local function hears(data: any)
+	local s = ClientState.snapshot
+	local kind = data.kind
+	if data.duel then
+		if not ClientState.duel or data.duel ~= ClientState.duel.id then
+			return
+		end
+	elseif data.roundId ~= s.roundId then
+		return
+	end
+	local me = ActorRules.humanKey(Players.LocalPlayer.UserId)
+	local root = Actors.root(data.key)
+	local blind = ClientState.viewingHunter() and not data.duel
+	if kind == "Scream" then
+		if blind or near(data.key) then
+			SoundController.play("Scream")
+		end
+		if root and not blind then
+			act(data.key, "Scream", 0.9)
+			waves(root)
+			local streaks = trail(root, 0, 0.5, GOLD, 0.4, 1.6)
+			task.delay(Config.ScreamSeconds, function()
+				for _, item in streaks do
+					item:Destroy()
+				end
+			end)
+		end
+	elseif kind == "Hurt" then
+		SoundController.play("Hurt")
+		HUDController.feedback(`HIT  {hitPoints(data.health)}`, RED, 1.6)
+	elseif kind == "Jab" then
+		SoundController.play("Jab")
+		HUDController.feedback("SOMETHING STUNG YOU", GREEN, 1.4)
+	elseif kind == "MiniJoined" then
+		SoundController.play("MiniBorn")
+		HUDController.feedback("A MINI BEAST IS ON YOUR SIDE", RED, 3)
+	elseif blind then
+		return
+	elseif kind == "Punch" then
+		act(data.key, "Punch", 0.42)
+		if near(data.key) then
+			SoundController.play("Punch")
+		end
+	elseif kind == "Struck" then
+		local beast = Actors.root(if ClientState.duel then ClientState.duel.robotKey else s.hunterKey)
+		if beast then
+			burst(beast.Position + Vector3.new(0, 1, 0), GOLD, 10)
+		end
+		if data.by == me or near(data.by) then
+			SoundController.play("PunchHit")
+		end
+		HUDController.feedback(
+			`{if data.by == me then "HIT" else "BEAST"}  {hitPoints(data.health)}`,
+			if data.by == me then GOLD else Theme.muted,
+			1.5
+		)
+	elseif kind == "Aim" then
+		stow(data.key)
+		held[data.key] = newSyringe()
+		act(data.key, "Aim", Config.InjectorAimSeconds + 1)
+	elseif kind == "Stow" then
+		stow(data.key)
+	elseif kind == "Throw" then
+		if near(data.key) then
+			SoundController.play("Throw")
+		end
+		fly(data.key, data.from, data.direction)
+	elseif kind == "Extract" then
+		burst(data.at, GREEN, 12, root)
+		if data.key == me then
+			SoundController.play("Jab")
+			HUDController.feedback(`CELLS {data.hits}/{Config.InjectorHits}`, GREEN, 1.5)
+		end
+	elseif kind == "MiniBorn" then
+		if root then
+			burst(root.Position, Color3.fromRGB(255, 120, 60), 18)
+			act(data.key, "Born", 1)
+		end
+		if data.key == me or near(data.key) then
+			SoundController.play("MiniBorn")
+		end
+		if data.key ~= me then
+			HUDController.feedback("A HIDER HAS TURNED INTO THE MINI BEAST", RED, 3)
+		end
+	elseif kind == "Alert" then
+		act(data.key, "Alert", 0.7)
+		if near(data.key) then
+			SoundController.play("Alert")
+		end
+		if root then
+			burst(root.Position, RED, 8)
+		end
+	elseif kind == "Armed" then
+		if root then
+			burst(root.Position + Vector3.new(0, 1, 0), PEARL, 8)
+		end
+		if data.key == me then
+			SoundController.play("Shield")
+		end
+	elseif kind == "AngelBorn" then
+		if root then
+			burst(root.Position, PEARL, 22)
+			act(data.key, "Born", 1.1)
+		end
+		if data.key == me or near(data.key) then
+			SoundController.play("AngelBorn")
+		end
+	elseif kind == "Shield" then
+		raiseShield(data.key, data.untilTime)
+		if data.key == me or data.by == me or near(data.key) then
+			SoundController.play("Shield")
+		end
+		act(data.by, "Alert", 0.6)
+	elseif kind == "RobotAim" then
+		robotAims(data.seconds)
+		SoundController.play("RobotAim")
+	elseif kind == "RobotShot" then
+		local line =
+			part(Vector3.new(0.16, 0.16, (data.to - data.from).Magnitude), Color3.fromRGB(176, 140, 255))
+		line.CFrame = CFrame.lookAt((data.from + data.to) / 2, data.to)
+		line.Parent = folder
+		task.delay(0.1, line.Destroy, line)
+		SoundController.play("Shot")
+	end
+end
+
+function RoleEffects.init()
+	folder = Instance.new("Folder")
+	folder.Name = "RoleEffects"
+	folder.Parent = workspace
+	for index = 1, 16 do
+		dots[index] = part(Vector3.one * 0.18, GREEN)
+		dots[index].Shape = Enum.PartType.Ball
+	end
+	landing = part(Vector3.new(1.2, 1.2, 0.06), GREEN, 0.4)
+	protectRing = newRing(Config.ProtectRadius, 40, 0.7, GOLD, 0.16)
+	RoleController.candidate = function()
+		return RoleEffects.candidate
+	end
+	remote(NetNames.RoleCue).OnClientEvent:Connect(hears)
+	-- The Mini is sent the one Hider its alert found. The Beast's copy is drawn by ScanController.
+	remote(NetNames.ScanStart).OnClientEvent:Connect(function(grant: Types.ScanStart)
+		local s = ClientState.snapshot
+		if grant.roundId == s.roundId and s.role == "Mini" and grant.targets[1] then
+			target = { key = grant.targets[1].key, untilTime = grant.expiresAt }
+		end
+	end)
+	remote(NetNames.ScanRemove).OnClientEvent:Connect(function(data)
+		if target and target.key == data.key then
+			target = nil
+		end
+	end)
+	ClientState.onChange(function(new, old)
+		if new.roundId ~= old.roundId or new.phase ~= "HuntPhase" then
+			target = nil
+			for key in shields do
+				dropShield(key)
+			end
+		end
+		-- Somebody who is no longer hiding cannot still be holding a syringe.
+		for key in held do
+			if new.phase ~= "HuntPhase" then
+				stow(key)
+			end
+		end
+	end)
+	RunService.PreSimulation:Connect(drawPoses)
+	RunService.RenderStepped:Connect(function(dt)
+		drawBodies(dt)
+		drawShields()
+		drawHeld()
+		drawArc()
+		drawMarkers()
+	end)
+end
+
+return RoleEffects

@@ -60,7 +60,7 @@
       "$properties": {
         "CameraMaxZoomDistance": 12,
         "CharacterWalkSpeed": 16,
-        "LoadCharacterAppearance": false,
+        "LoadCharacterAppearance": true,
         "CharacterUseJumpPower": true,
         "CharacterJumpPower": 50
       },

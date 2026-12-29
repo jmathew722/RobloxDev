@@ -83,8 +83,11 @@ local function wanted(): (string, { [string]: number })
 	local s = ClientState.snapshot
 	local calm = if round % 2 == 0 then "Calm1" else "Calm2"
 	local tense = if round % 2 == 0 then "Tense1" else "Tense2"
-	local playing = s.status == "Active" and (s.phase == "HidePhase" or s.phase == "HuntPhase")
-	if s.phase == "RoundEnd" then
+	local playing = ClientState.isPlaying()
+	local duel = ClientState.duel
+	if duel then
+		return "duel", { [tense] = if duel.state == "Fight" then 0.9 else 0.4 }
+	elseif s.phase == "RoundEnd" then
 		return "results", {}
 	elseif not playing and not ClientState.spectating then
 		return "lobby", { [calm] = 0.6 }
@@ -148,7 +151,8 @@ local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 		local outcome = new.summary.outcome
 		if outcome == "SeekerWins" or outcome == "HidersSurvive" then
 			cues.Tagged:Stop()
-			local won = (outcome == "SeekerWins") == (new.role == "Seeker")
+			local beasts = new.role == "Seeker" or new.role == "Mini"
+			local won = (outcome == "SeekerWins") == beasts
 			SoundController.play(if won then "Win" else "Lose")
 		end
 	end
@@ -221,8 +225,12 @@ function SoundController.init()
 			SoundController.play("TagConfirm")
 		end
 	end)
-	onRound(NetNames.ScanStart, function()
-		SoundController.play("Scan")
+	onRound(NetNames.ScanStart, function(grant)
+		if grant.source == "Scan" then
+			SoundController.play("Scan")
+		elseif string.find(grant.source, "Alert") and ClientState.viewingHunter() then
+			SoundController.play("Alert")
+		end
 	end)
 	onRound(NetNames.ScanWarning, function()
 		SoundController.play("ScanWarning")

@@ -48,6 +48,70 @@ local function figure(parent: Instance, skin: string, weapon: string?)
 	rig.Parent = parent
 end
 
+-- A Hider with something that says what the role does.
+local function plain(parent: Instance, id: string)
+	local source = ReplicatedStorage:WaitForChild("Rig", 30)
+	if not source then
+		return
+	end
+	local rig = source:Clone() :: Model
+	rig:PivotTo(CFrame.new(0, 3, 0) * CFrame.Angles(0, math.pi, 0))
+	rig.Parent = parent
+	local neon = Enum.Material.Neon
+	local gold, green = Color3.fromRGB(255, 226, 150), Color3.fromRGB(120, 255, 170)
+	if id == "ShoutSlap" then
+		for index = 1, 3 do
+			for step = -2, 2 do
+				local angle = step * 0.22
+				local out = 1.2 + index * 0.7
+				block(
+					parent,
+					Vector3.new(0.1, out * 0.24, 0.1),
+					CFrame.new(math.cos(angle) * out + 0.6, 4.4 + math.sin(angle) * out, 0.6)
+						* CFrame.Angles(0, 0, angle),
+					gold,
+					neon
+				)
+			end
+		end
+	elseif id == "Angel" then
+		for _, side in { -1, 1 } do
+			for index = 1, 5 do
+				local length = 1.9 + math.sin(index / 5 * math.pi) * 1.5
+				block(
+					parent,
+					Vector3.new(0.45, length, 0.08),
+					CFrame.new(side * 0.4, 3.7, -0.7)
+						* CFrame.Angles(0, 0, -side * (0.4 + index * 0.33))
+						* CFrame.new(0, length / 2 + 0.2, 0),
+					Color3.fromRGB(240, 244, 255),
+					neon
+				)
+			end
+		end
+	elseif id == "Extractor" then
+		block(
+			parent,
+			Vector3.new(2, 0.5, 0.5),
+			CFrame.new(1.9, 3.2, 1.3) * CFrame.Angles(0, 0, 0.5),
+			green,
+			neon
+		)
+		block(
+			parent,
+			Vector3.new(1, 0.1, 0.1),
+			CFrame.new(3, 3.8, 1.3) * CFrame.Angles(0, 0, 0.5),
+			Theme.ivory
+		)
+		block(
+			parent,
+			Vector3.new(0.12, 0.8, 0.8),
+			CFrame.new(1, 2.7, 1.3) * CFrame.Angles(0, 0, 0.5),
+			Theme.muted
+		)
+	end
+end
+
 return function(parent: GuiObject, slot: string, id: string)
 	local view = Theme.make("ViewportFrame", {
 		Name = "Preview",
@@ -74,6 +138,9 @@ return function(parent: GuiObject, slot: string, id: string)
 		-- From the side the weapon is on, so its length shows.
 		camera.CFrame = CFrame.lookAt(Vector3.new(-9.5, 4.6, 4.5), Vector3.new(0, 2.7, 1.2))
 		figure(world, "Default", id)
+	elseif slot == "taunt" then
+		camera.CFrame = CFrame.lookAt(Vector3.new(-3, 4.2, 9), Vector3.new(0, 2.9, 0))
+		plain(world, id)
 	elseif slot == "circle" then
 		local color = if id == "Freeze" then Theme.ice else Color3.fromRGB(176, 90, 220)
 		camera.CFrame = CFrame.lookAt(Vector3.new(0, 9, 11), Vector3.new(0, 1, 0))

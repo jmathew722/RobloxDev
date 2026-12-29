@@ -1,5 +1,5 @@
 --!strict
--- What drops down under Loadout and Shop: four tabs of item cards. HUDController fills in what each card says.
+-- What drops down under Loadout, Shop and Taunt Roles: shelves of item cards. HUDController fills in what each card says.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
 local Preview = require(script.Parent.Preview)
@@ -21,7 +21,7 @@ function Store.build(gui: Instance, size: Vector2)
 		ZIndex = 4,
 	})
 	local tabs: { [string]: TextButton } = {}
-	for index, slot: string in Catalog.slots do
+	for index, slot: string in Catalog.beastSlots do
 		tabs[slot] = Theme.button(panel, (Catalog.titles :: { [string]: string })[slot], {
 			Name = `Tab_{slot}`,
 			Position = UDim2.fromOffset(8 + (index - 1) * 98, 5),
@@ -36,19 +36,14 @@ function Store.build(gui: Instance, size: Vector2)
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = Theme.brass,
 	})
-	-- The shop has one shelf, so it shows a heading where the loadout shows tabs.
-	local heading = Theme.label(
-		panel,
-		"Beast skins: looks only, no advantage.\nA rare drop you already own pays trophies instead.",
-		13,
-		{
-			Name = "Heading",
-			Position = UDim2.fromOffset(12, 5),
-			Size = UDim2.fromOffset(380, 44),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Font = Enum.Font.GothamBold,
-		}
-	)
+	-- A single shelf shows a heading where the loadout shows tabs.
+	local heading = Theme.label(panel, "", 13, {
+		Name = "Heading",
+		Position = UDim2.fromOffset(12, 5),
+		Size = UDim2.fromOffset(384, 46),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Enum.Font.GothamBold,
+	})
 
 	local cards: { Card } = {}
 	for _, slot in Catalog.slots do
@@ -68,13 +63,13 @@ function Store.build(gui: Instance, size: Vector2)
 			})
 			Theme.label(frame, item.blurb, 11, {
 				Position = UDim2.fromOffset(4, 98),
-				Size = UDim2.new(1, -8, 0, 40),
+				Size = UDim2.new(1, -8, 0, if slot == "taunt" then 58 else 40),
 				TextColor3 = Theme.muted,
 			})
 			local state = Theme.label(frame, "", 11, {
 				Name = "State",
-				Position = UDim2.fromOffset(4, 139),
-				Size = UDim2.new(1, -8, 0, 26),
+				Position = UDim2.fromOffset(4, if slot == "taunt" then 152 else 139),
+				Size = UDim2.new(1, -8, 0, if slot == "taunt" then 14 else 26),
 				TextColor3 = Theme.brass,
 			})
 			local button = Theme.button(frame, "", {
@@ -99,19 +94,19 @@ function Store.build(gui: Instance, size: Vector2)
 		ZIndex = 5,
 		Parent = panel,
 	}) :: TextButton
-	local question = Theme.label(confirm, "", 17, {
-		Position = UDim2.fromOffset(30, 60),
-		Size = UDim2.new(1, -60, 0, 80),
+	local question = Theme.label(confirm, "", 16, {
+		Position = UDim2.fromOffset(30, 20),
+		Size = UDim2.new(1, -60, 0, 150),
 	})
 	local yes = Theme.button(confirm, "Unlock", {
 		Name = "Yes",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(0.5, -8, 0, 160),
+		Position = UDim2.new(0.5, -8, 0, 188),
 		Size = UDim2.fromOffset(150, 50),
 	})
 	local no = Theme.button(confirm, "Cancel", {
 		Name = "No",
-		Position = UDim2.new(0.5, 8, 0, 160),
+		Position = UDim2.new(0.5, 8, 0, 188),
 		Size = UDim2.fromOffset(150, 50),
 	})
 

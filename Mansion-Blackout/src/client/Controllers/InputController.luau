@@ -1,9 +1,13 @@
 --!strict
--- Beast and spectator controls through the Input Action System.
+-- Every control in a round, through the Input Action System: the Beast's, a role's, an Angel's wings and
+-- the spectator's. Keys, sticks and on-screen buttons all press the same action, so nothing fires twice.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ClientState = require(script.Parent.Parent.ClientState)
+local AngelController = require(script.Parent.AngelController)
+local RoleController = require(script.Parent.RoleController)
 
 local InputController = {}
 
@@ -13,9 +17,10 @@ export type Handlers = {
 	sweep: () -> (),
 	scan: () -> (),
 	ability: () -> (),
-	toggleHud: () -> (),
 	spectate: (step: number) -> (),
 }
+
+local FRESH = 0.2 -- a new set of controls ignores whatever was already held down
 
 local function context(name: string): InputContext
 	local item = Instance.new("InputContext")
@@ -51,22 +56,111 @@ local function action(
 	return item
 end
 
-function InputController.init(
-	buttons: { fire: GuiButton, scan: GuiButton, sweep: GuiButton, ability: GuiButton },
-	handlers: Handlers
-)
+local function typing(): boolean
+	return UserInputService:GetFocusedTextBox() ~= nil or GuiService.MenuIsOpen
+end
+
+-- The controls of a Taunt Role, the Mini Beast, the Angel and the duel. They are put away and taken out
+-- again whenever the role changes.
+local function roles(buttons: { [string]: GuiButton })
+	local role, wings = context("RoleContext"), context("AngelContext")
+	local since = 0
+	local key = ""
+	local function press(id: string?)
+		if id and not typing() and os.clock() - since > FRESH then
+			RoleController.press(id)
+		end
+	end
+	-- "A" is the scream; "B" is whatever else this role does.
+	local function other(): string?
+		for _, button in RoleController.buttons() do
+			if button.id ~= "Scream" then
+				return button.id
+			end
+		end
+		return nil
+	end
+	action(role, "RoleA", { Enum.KeyCode.Q, Enum.KeyCode.ButtonL1 }, buttons.RoleA).Pressed:Connect(function()
+		for _, button in RoleController.buttons() do
+			if button.id == "Scream" then
+				press("Scream")
+			end
+		end
+	end)
+	local main = action(role, "RoleB", { Enum.KeyCode.E, Enum.KeyCode.ButtonR1 }, buttons.RoleB)
+	main.Pressed:Connect(function()
+		press(other())
+	end)
+	main.Released:Connect(RoleController.release)
+	-- The mouse does only what a mouse is for: hitting and throwing.
+	local click = action(role, "RoleClick", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 })
+	click.Pressed:Connect(function()
+		local id = other()
+		if id == "Punch" or id == "Inject" then
+			press(id)
+		end
+	end)
+	click.Released:Connect(RoleController.release)
+	action(role, "Cancel", { Enum.KeyCode.X, Enum.KeyCode.ButtonB }, buttons.Cancel).Pressed:Connect(
+		function()
+			if not typing() then
+				RoleController.cancel()
+			end
+		end
+	)
+
+	for name, spec in
+		{
+			Rise = { "up", { Enum.KeyCode.Space, Enum.KeyCode.ButtonA } },
+			Sink = { "down", { Enum.KeyCode.C, Enum.KeyCode.ButtonB } },
+			Slow = { "slow", { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL2 } },
+		} :: { [string]: { any } }
+	do
+		local held = action(wings, name, spec[2], buttons[name])
+		held.Pressed:Connect(function()
+			(AngelController :: any)[spec[1]] = not typing()
+		end)
+		held.Released:Connect(function()
+			(AngelController :: any)[spec[1]] = false
+		end)
+	end
+
+	local function drop()
+		RoleController.cancel()
+		AngelController.up, AngelController.down, AngelController.slow = false, false, false
+	end
+	UserInputService.WindowFocusReleased:Connect(drop)
+	UserInputService.TextBoxFocused:Connect(drop)
+	GuiService.MenuOpened:Connect(drop)
+	RunService.Heartbeat:Connect(function()
+		local now = RoleController.key()
+		if now ~= key then
+			key, since = now, os.clock()
+			role.Enabled = false
+			task.defer(function()
+				role.Enabled = key ~= ""
+			end)
+		end
+		wings.Enabled = AngelController.isFlying()
+	end)
+end
+
+function InputController.init(buttons: { [string]: GuiButton }, handlers: Handlers)
 	local hunter = context("HunterContext")
 	local attack =
-		action(hunter, "Attack", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, buttons.fire)
-	local sweep = action(hunter, "Sweep", { Enum.KeyCode.E, Enum.KeyCode.ButtonR1 }, buttons.sweep)
-	local scan = action(hunter, "Scan", { Enum.KeyCode.Q, Enum.KeyCode.ButtonL1 }, buttons.scan)
-
-	local ability = action(hunter, "Ability", { Enum.KeyCode.R, Enum.KeyCode.ButtonY }, buttons.ability)
-	ability.Pressed:Connect(handlers.ability)
-
-	local always = context("HudContext")
-	always.Enabled = true
-	action(always, "ToggleHud", { Enum.KeyCode.H, Enum.KeyCode.DPadUp }).Pressed:Connect(handlers.toggleHud)
+		action(hunter, "Attack", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, buttons.Fire)
+	local sweep = action(hunter, "Sweep", { Enum.KeyCode.E, Enum.KeyCode.ButtonR1 }, buttons.Sweep)
+	local scan = action(hunter, "Scan", { Enum.KeyCode.Q, Enum.KeyCode.ButtonL1 }, buttons.Scan)
+	local ability = action(hunter, "Ability", { Enum.KeyCode.R, Enum.KeyCode.ButtonY }, buttons.Ability)
+	local function unlessTyping(handler: () -> ()): () -> ()
+		return function()
+			if not typing() then
+				handler()
+			end
+		end
+	end
+	ability.Pressed:Connect(unlessTyping(handlers.ability))
+	roles(buttons)
 
 	-- Holding the attack repeats it; it stops on release, lost focus, or the end of the hunt.
 	local holding = false
@@ -81,8 +175,8 @@ function InputController.init(
 		end
 	end
 	attack.Released:Connect(letGo)
-	sweep.Pressed:Connect(handlers.sweep)
-	scan.Pressed:Connect(handlers.scan)
+	sweep.Pressed:Connect(unlessTyping(handlers.sweep))
+	scan.Pressed:Connect(unlessTyping(handlers.scan))
 	UserInputService.WindowFocusReleased:Connect(letGo)
 	RunService.Heartbeat:Connect(function()
 		if holding then

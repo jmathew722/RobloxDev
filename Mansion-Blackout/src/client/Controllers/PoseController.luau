@@ -9,6 +9,8 @@ local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
 local VisionController = require(script.Parent.VisionController)
+local Rig = require(script.Parent.Parent.Rig)
+local EffectsController = require(script.Parent.EffectsController)
 local Registry = require(script.Parent.VisionProxyRegistry)
 
 local PoseController = {}
@@ -101,6 +103,32 @@ end
 
 -- ---------------------------------------------------------------- the Beast's own fists
 
+-- Standing or walking with nothing else to do: slow breath through the shoulders, and one roll of them
+-- when a Hider comes near. Worked out from what the walk animation left, so it never adds up.
+local BREATH, ROLL_SECONDS = 1.7, 0.7
+local rollAt = -10
+local breathing: Rig.Body? = nil
+
+local function breathe(character: Model?, idle: boolean, clock: number)
+	if not character or not idle then
+		if breathing then
+			Rig.apply(breathing, nil, 0)
+			breathing = nil
+		end
+		return
+	end
+	local rig = breathing
+	if not rig or rig.model ~= character then
+		rig = Rig.of(character)
+		breathing = rig
+	end
+	local t = math.clamp((clock - rollAt) / ROLL_SECONDS, 0, 1)
+	Rig.apply(rig :: Rig.Body, {
+		lean = 0.07 + math.sin(clock * BREATH) * 0.045,
+		twist = math.sin(t * 2 * math.pi) * 0.28,
+	}, 1)
+end
+
 local fists: { { part: BasePart, offset: Vector3, side: number } } = {}
 local fistModel: Model
 
@@ -154,10 +182,16 @@ function PoseController.init()
 			dashAt = os.clock()
 		end
 	end)
+	EffectsController.onTier(function(tier)
+		if tier > 0 then
+			rollAt = os.clock()
+		end
+	end)
 	-- After the ordinary animations have posed the joints and before physics uses them.
 	RunService.PreSimulation:Connect(function(dt)
 		local s = ClientState.snapshot
 		local character = if s.phase == "HuntPhase" then Actors.character(s.hunterKey) else nil
+		breathe(character, PoseController.playing == "" and weight == 0, os.clock())
 		if character ~= body then
 			release()
 			if character then
@@ -188,6 +222,7 @@ function PoseController.init()
 			for _, motor in joints do
 				motor.Transform = CFrame.identity
 			end
+			breathing = nil
 		end
 	end)
 	RunService:BindToRenderStep("Mansion_Fists", Enum.RenderPriority.Camera.Value + 2, function()

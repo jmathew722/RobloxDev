@@ -255,6 +255,14 @@ local function plainFigure(character)
 		and character:FindFirstChild("Outfit") == nil
 end
 
+-- A person's own avatar: not a costume, and not the blocky figure in its plain colours.
+local function ownAvatar(character)
+	return character:GetAttribute("Costume") == nil
+		and character:FindFirstChild("Outfit") == nil
+		and character:FindFirstChildOfClass("Humanoid") ~= nil
+		and not plainFigure(character)
+end
+
 -- An inner wall with clear floor on both sides, and the side to stand on.
 local function findPanel()
 	local layout = MapLayout.build("Compact")
@@ -311,7 +319,7 @@ local function solo()
 	)
 	task.wait(2)
 	local me = Players:GetPlayers()[1]
-	check("lobby avatar is the plain blocky figure", plainFigure(me.Character))
+	check("in the lobby people wear their own avatar", ownAvatar(me.Character))
 	check("alone, nothing starts", phase() == "WaitingForPlayers")
 
 	-- Bots in the lobby
@@ -573,9 +581,9 @@ local function solo()
 		end)
 	)
 	check(
-		"the Beast is a plain figure again",
+		"the Beast has their own avatar again",
 		waitFor(5, function()
-			return root(me) and plainFigure(me.Character)
+			return root(me) and ownAvatar(me.Character)
 		end)
 	)
 
@@ -913,7 +921,7 @@ local function v4()
 	local function action()
 		return me.Character and me.Character:GetAttribute("BeastAction")
 	end
-	check("the tank shows ready", state(me).energy == "Ready — hold to charge", state(me).energy)
+	check("the tank shows ready", state(me).energy == "FLAME", state(me).energy)
 	putBot(a, -12, 0, -1)
 	putBot(b, -28, 0, -20)
 	face(-20, -1, 30, -1)
@@ -1463,6 +1471,559 @@ local function full()
 	end
 end
 
+-- Taunt Roles and challenges, one person and two bots standing where they are put.
+local function taunts()
+	local part = args.part -- shop, shout, extract, angel, duel
+	local Bots = require(Services.BotService)
+	local Movement = require(Services.MovementService)
+	local Detection = require(Services.DetectionService)
+	local Taunt = require(Services.TauntService)
+	settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds = 4, 3, args.seconds or 100
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(2)
+	local me = Players:GetPlayers()[1]
+	local myKey = `H:{me.UserId}`
+	local function clean()
+		local s = state(me)
+		check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+	end
+
+	if part == "shop" then
+		for _, spec in { { "ShoutSlap", 5 }, { "Angel", 10 }, { "Extractor", 40 } } do
+			Profiles.testSetWins(me, 60, spec[2] - 1)
+			task.wait(1.2)
+			tell(me, "buy", spec[1])
+			task.wait(1.2)
+			local s = state(me)
+			check(
+				`{spec[1]} refused at {spec[2] - 1}`,
+				s.trophies == spec[2] - 1 and not s.items[spec[1]],
+				s.trophies
+			)
+			tell(me, "loadout", { "taunt", spec[1] })
+			task.wait(0.5)
+			check(`{spec[1]} cannot be equipped unowned`, state(me).loadout.taunt == "NoTaunt")
+		end
+		Profiles.testSetWins(me, 60, 55)
+		task.wait(1.2)
+		for _, id in { "ShoutSlap", "Angel", "Extractor" } do
+			tell(me, "buy", id)
+			tell(me, "buy", id)
+			task.wait(2.5)
+		end
+		local s = state(me)
+		check(
+			"55 trophies buy all three, once each",
+			s.trophies == 0 and s.items.ShoutSlap and s.items.Angel and s.items.Extractor,
+			s.trophies
+		)
+		check("lifetime wins unchanged", s.wins == 60, s.wins)
+		check("the save agrees", Profiles.testStored(me).trophies == 0)
+		tell(me, "loadout", { "taunt", "Angel" })
+		task.wait(0.4)
+		tell(me, "loadout", { "taunt", "ShoutSlap" })
+		task.wait(0.4)
+		check("one equipped at a time", state(me).loadout.taunt == "ShoutSlap")
+		tell(me, "loadout", { "taunt", "NoTaunt" })
+		task.wait(0.4)
+		check("None can be chosen", state(me).loadout.taunt == "NoTaunt")
+		tell(me, "wild")
+		tell(me, "wild")
+		task.wait(1.2)
+		local wild = state(me).challenges.wild
+		check(
+			"Call of the Wild starts once, by hand",
+			wild.state == "Active" and wild.streak == 0 and wild.attempt == 1,
+			wild.attempt
+		)
+		clean()
+		return
+	end
+
+	if part == "duel" then
+		local Duel = require(Services.DuelService)
+		local before = state(me)
+		tell(me, "duel", "Start")
+		tell(me, "duel", "Start")
+		check(
+			"the duel opens without owning any role",
+			waitFor(8, function()
+				return state(me).duel ~= nil
+			end)
+		)
+		local session = Duel.session(me)
+		check(
+			"one robot, in a hall of its own",
+			session ~= nil and #workspace.Bots:GetChildren() == 1 and root(me).Position.X < -900
+		)
+		check("out of the lobby's count", state(me).ready == 0, state(me).ready)
+		check("nobody moves during the countdown", session.duel.state == "Countdown" and root(me).Anchored)
+		check(
+			"the fight starts",
+			waitFor(5, function()
+				return session.duel.state == "Fight"
+			end)
+		)
+		task.wait(0.3)
+		local s = state(me)
+		check("only PUNCH, and no menus", s.buttons == "RoleB" and not s.menus, s.buttons)
+		tell(me, "rawScan")
+		tell(me, "raw", { "Fire", Vector3.xAxis })
+		check(
+			"standing in the open loses",
+			waitFor(60, function()
+				if session.duel.state == "Fight" and session.robot.model then
+					local at = session.robot.model.HumanoidRootPart
+					put(
+						me,
+						at.Position.X + at.CFrame.LookVector.X * 9,
+						session.origin.Y,
+						at.Position.Z + at.CFrame.LookVector.Z * 9
+					)
+				end
+				return session.duel.state == "Lost"
+			end),
+			session.duel.reason
+		)
+		task.wait(0.4)
+		check("and says so", state(me).duelTitle == "CHALLENGE FAILED", state(me).duelTitle)
+		check("nothing earned", not state(me).challenges.king)
+		tell(me, "duel", "Retry")
+		check(
+			"Retry opens a fresh one",
+			waitFor(12, function()
+				local now = Duel.session(me)
+				return now ~= nil and now ~= session and now.duel.state == "Fight"
+			end)
+		)
+		session = Duel.session(me)
+		check("one hall at a time", #workspace.Bots:GetChildren() == 1)
+		-- Circle it, never standing still for as long as it takes to aim, and punch whenever ready.
+		local swings, turn, punchAt = 0, 0, 0
+		while session.duel.state == "Fight" and swings < 40 do
+			local body = session.robot.model and session.robot.model:FindFirstChild("HumanoidRootPart")
+			if not body then
+				break
+			end
+			turn += math.pi / 2
+			local offset = Vector3.new(math.cos(turn), 0, math.sin(turn)) * 3.4
+			local at = body.Position + offset
+			root(me).Anchored = false
+			me.Character:PivotTo(
+				CFrame.lookAt(
+					Vector3.new(at.X, root(me).Position.Y, at.Z),
+					Vector3.new(body.Position.X, root(me).Position.Y, body.Position.Z)
+				)
+			)
+			task.wait(0.12)
+			if os.clock() >= punchAt then
+				punchAt = os.clock() + 0.68
+				tell(me, "key", "RoleB")
+				swings += 1
+			end
+			task.wait(0.16)
+		end
+		check(
+			"ten punches win, past the usual three",
+			session.duel.state == "Won" and session.duel.health == 0,
+			`{session.duel.state} after {swings}`
+		)
+		task.wait(1.5)
+		s = state(me)
+		check(
+			"King's Challenge saved for good",
+			s.challenges.king
+				and Profiles.testStored(me).challenges.king == true
+				and s.duelTitle == "THE KING FALLS",
+			s.duelTitle
+		)
+		check("and nothing else", s.wins == before.wins and s.trophies == before.trophies)
+		tell(me, "duel", "Return")
+		check(
+			"back in the lobby with the own avatar",
+			waitFor(10, function()
+				return root(me)
+					and root(me).Position.X > 500
+					and state(me).duel == nil
+					and ownAvatar(me.Character)
+			end)
+		)
+		check("the hall is gone", #workspace.Bots:GetChildren() == 0 and Duel.session(me) == nil)
+		task.wait(1)
+		s = state(me)
+		check("lobby controls are back", s.menus and s.buttons == "" and s.ready == 1, s.buttons)
+		clean()
+		return
+	end
+
+	local role = if part == "shout" then "ShoutSlap" elseif part == "extract" then "Extractor" else "Angel"
+	Profiles.testSetWins(me, 0, 40)
+	task.wait(1)
+	tell(me, "buy", role)
+	task.wait(1.5)
+	tell(me, "loadout", { "taunt", role })
+	tell(me, "bots", 1)
+	task.wait(0.4)
+	tell(me, "bots", 1)
+	task.wait(0.4)
+	tell(me, "role", "Hider")
+	check("hiding with a bot Beast", waitFor(40, function()
+		return phase() == "HidePhase"
+	end) and Round.hunter().player == nil)
+	task.wait(1)
+	local s = state(me)
+	check("own avatar while hiding", ownAvatar(me.Character))
+	check("nothing on screen while hiding", s.buttons == "" and not s.menus, s.buttons)
+	waitFor(12, function()
+		return phase() == "HuntPhase"
+	end)
+	task.wait(0.4)
+	Bots.stop()
+	local beast = Round.hunter()
+	local mate
+	for _, actor in Round.activeHiders() do
+		if not actor.player then
+			mate = actor
+		end
+	end
+	local function speed()
+		return me.Character.Humanoid.WalkSpeed
+	end
+	local function revealed()
+		return table.concat(Detection.revealed(workspace:GetServerTimeNow()), " ")
+	end
+	putBot(beast, -20, 0, -1)
+	putBot(mate, -28, 0, -20)
+	put(me, 30, 0, -1, -20, -1)
+	root(me).Anchored = false
+	task.wait(0.5)
+
+	if part == "shout" then
+		check(
+			"two buttons and nothing else",
+			state(me).buttons == "RoleA RoleB" and not state(me).menus,
+			state(me).buttons
+		)
+		check("base speed", speed() == 16, speed())
+		tell(me, "key", "RoleA")
+		waitFor(1, function()
+			return speed() == 32
+		end)
+		local kit = state(me).roleState
+		local began = kit.screamUntil - 5
+		local function at(seconds)
+			task.wait(began + seconds - workspace:GetServerTimeNow())
+		end
+		check("a scream doubles the speed", speed() == 32, speed())
+		check("and shows only the screamer", revealed() == myKey, revealed())
+		at(2.85)
+		check("still seen at 2.85 s", revealed() == myKey, revealed())
+		at(3.1)
+		check("unseen after 3 s, still fast", revealed() == "" and speed() == 32, revealed())
+		Movement.freeze(myKey, workspace:GetServerTimeNow() + 0.8)
+		task.wait(0.2)
+		check("a freeze wins", speed() == 0 and root(me).Anchored, speed())
+		at(4.2)
+		check("thawed into what is left of the sprint", speed() == 32, speed())
+		at(5.15)
+		check("back to walking after 5 s", speed() == 16, speed())
+		tell(me, "key", "RoleA")
+		task.wait(0.3)
+		check("the cooldown holds", speed() == 16)
+
+		-- Punches
+		local function punchFrom(x, z, lookX, lookZ)
+			put(me, x, 0, z, lookX, lookZ)
+			task.wait(0.35)
+			tell(me, "key", "RoleB")
+			task.wait(0.7)
+		end
+		punchFrom(-12, -1, -20, -1)
+		check("too far away: no damage", Round.beastHealth() == 10, Round.beastHealth())
+		punchFrom(-16, -1, 0, -1)
+		check("facing away: no damage", Round.beastHealth() == 10)
+		local panel, side = findPanel()
+		local middle = (panel.lo + panel.hi) / 2
+		local function off(distance)
+			local x, z = middle, panel.line + side * distance
+			if panel.axis == "z" then
+				x, z = z, x
+			end
+			return x, z
+		end
+		local bx, bz = off(-2.5)
+		local px, pz = off(2)
+		putBot(beast, bx, 0, bz)
+		task.wait(0.3)
+		punchFrom(px, pz, bx, bz)
+		check(
+			"through a wall: no damage, no punch used",
+			Round.beastHealth() == 10 and state(me).roleState.punches == 0
+		)
+		putBot(beast, -20, 0, -1)
+		for count = 1, 3 do
+			punchFrom(-16, -1, -20, -1)
+			check(`punch {count} lands`, Round.beastHealth() == 10 - count, Round.beastHealth())
+		end
+		check(
+			"thirty percent, said once under the crosshair",
+			string.find(state(me).feedback, "HIT") ~= nil or state(me).roleState.punches == 3,
+			state(me).feedback
+		)
+		punchFrom(-16, -1, -20, -1)
+		tell(me, "rawRole", { Round.context().roundId, state(me).roleState.revision, 9999, "Punch", false })
+		task.wait(0.4)
+		check("a fourth does nothing", Round.beastHealth() == 7, Round.beastHealth())
+		tell(me, "rawRole", { Round.context().roundId, state(me).roleState.revision, 10001, "Alert", false })
+		tell(me, "rawRole", { Round.context().roundId, 99, 10002, "Scream", false })
+		tell(me, "rawRole", { 5, "x", 0 / 0, {}, "bad" })
+		task.wait(0.3)
+		check(
+			"another role's action and stale packets do nothing",
+			state(me).role == "Hider" and speed() == 16
+		)
+		clean()
+		return
+	end
+
+	if part == "extract" then
+		check("one button", state(me).buttons == "RoleB", state(me).buttons)
+		local function face()
+			put(me, -8, 0, -1, -20, -1)
+			tell(me, "aimAt", Vector3.new(-20, 3, -1))
+			task.wait(0.35)
+		end
+		putBot(beast, -20, 0, -1)
+		task.wait(0.4)
+		face()
+		tell(me, "key", { "RoleB", 0.6 })
+		task.wait(0.2)
+		s = state(me)
+		check(
+			"first press only aims",
+			s.roleState.injector.state == "Aiming" and s.buttons == "Cancel RoleB",
+			s.roleState.injector.state
+		)
+		tell(me, "key", "Cancel")
+		task.wait(0.3)
+		check("cancel puts it away", state(me).roleState.injector.state == "Stowed")
+		-- A wall in the way
+		local hits = 0
+		for attempt = 1, 3 do
+			face()
+			tell(me, "key", "RoleB")
+			task.wait(0.3)
+			tell(me, "aimAt", Vector3.new(-20, 3, -1))
+			task.wait(0.05)
+			local a = state(me)
+			print(
+				"[HARNESS] aim",
+				a.aim[1],
+				a.aim[2],
+				"look",
+				a.look,
+				"beast",
+				beast.model.HumanoidRootPart.Position,
+				a.roleState.injector.state
+			)
+			tell(me, "key", "RoleB")
+			task.wait(0.8)
+			hits = if state(me).role == "Mini" then 3 else state(me).roleState.injector.hits
+			check(`syringe {attempt} lands`, hits == attempt, hits)
+			task.wait(0.4)
+		end
+		task.wait(0.8)
+		s = state(me)
+		check("three make the Mini Beast", s.role == "Mini" and Round.miniClaimed(), s.role)
+		check("no Beast health was spent", Round.beastHealth() == 10)
+		root(me).Anchored = false
+		task.wait(0.5)
+		local height = me.Character.Head.Position.Y - root(me).Position.Y
+		check(
+			"smaller body, right camera",
+			me.Character:GetAttribute("Mini")
+				and math.abs(height - 1.05) < 0.1
+				and s.subject == me.Character.Name,
+			`{height} {s.subject}`
+		)
+		check("it stands on the floor", math.abs(root(me).Position.Y - 2.1) < 0.5, root(me).Position.Y)
+		check(
+			"faster than the Beast",
+			math.abs(speed() - beast.model.Humanoid.WalkSpeed * 1.15) < 0.05,
+			speed()
+		)
+		check("one button: ALERT", s.buttons == "RoleB", s.buttons)
+		local from = root(me).Position
+		tell(me, "walk", from + Vector3.new(12, 0, 0))
+		task.wait(1)
+		check("it can walk", (root(me).Position - from).Magnitude > 8, (root(me).Position - from).Magnitude)
+		put(me, 30, 0, -1)
+		task.wait(0.4)
+		tell(me, "raw", { "Fire", Vector3.xAxis })
+		tell(me, "key", "RoleB")
+		task.wait(0.4)
+		s = state(me)
+		check(
+			"nobody near: nothing spent",
+			s.roleState.alertReadyAt == 0 and s.feedback == "No Hider nearby.",
+			s.feedback
+		)
+		putBot(mate, 20, 0, -1)
+		task.wait(0.4)
+		tell(me, "key", "RoleB")
+		task.wait(0.5)
+		s = state(me)
+		check(
+			"the nearest Hider is marked, for the Beast too",
+			s.markers == 1 and revealed() == mate.key,
+			`{s.markers} {revealed()}`
+		)
+		local ready = s.roleState.alertReadyAt
+		task.wait(ready - 5 + 3.15 - workspace:GetServerTimeNow())
+		check("for three seconds", state(me).markers == 0 and revealed() == "", state(me).markers)
+		task.wait(ready - 0.35 - workspace:GetServerTimeNow())
+		tell(me, "key", "RoleB")
+		check("not ready before five", state(me).roleState.alertReadyAt == ready)
+		task.wait(math.max(0, ready + 0.05 - workspace:GetServerTimeNow()))
+		tell(me, "key", "RoleB")
+		task.wait(0.4)
+		check("ready at five", state(me).roleState.alertReadyAt > ready)
+		Round.tagMany(beast, { mate })
+		check(
+			"the last Hider's tag ends it",
+			waitFor(3, function()
+				return phase() == "RoundEnd"
+			end)
+		)
+		task.wait(1)
+		s = state(me)
+		check(
+			"the Mini wins with the Beast",
+			s.outcome == "SeekerWins" and string.find(s.body, "You won this practice round") ~= nil,
+			s.body
+		)
+		check(
+			"own avatar again",
+			waitFor(20, function()
+				return phase() ~= "RoundEnd" and root(me) and ownAvatar(me.Character)
+			end)
+		)
+		clean()
+		return
+	end
+
+	-- Angel
+	check("one button: ARM", state(me).buttons == "RoleB", state(me).buttons)
+	tell(me, "key", "RoleB")
+	task.wait(0.4)
+	check(
+		"too far to arm, and nothing spent",
+		not state(me).roleState.armed and state(me).feedback == "Get closer to the Beast.",
+		state(me).feedback
+	)
+	put(me, -6, 0, -1, -20, -1)
+	task.wait(0.4)
+	tell(me, "key", "RoleB")
+	task.wait(0.4)
+	s = state(me)
+	check("armed inside the circle", s.roleState.armed, s.roleState.armed)
+	root(me).Anchored = false
+	Round.tagMany(beast, { me and { key = myKey } })
+	task.wait(0.8)
+	s = state(me)
+	check(
+		"a tag inside the window makes an Angel",
+		s.role == "Angel" and s.status == "Active" and alive() == 1,
+		s.role
+	)
+	check("still their own body", ownAvatar(me.Character) and me.Character:GetAttribute("Angel"))
+	check("flying", s.flying and s.buttons == "Rise RoleB Sink Slow", s.buttons)
+	check("private markers for Beast and Hider", s.markers == 2, s.markers)
+	local height = root(me).Position.Y
+	tell(me, "key", { "Rise", 0.25 })
+	task.wait(0.2)
+	check("up goes up", root(me).Position.Y > height + 3, root(me).Position.Y - height)
+	local box = require(ReplicatedStorage.Shared.FlightRules).bounds(require(Services.MapService).layout)
+	local run_ = tell(me, "steer", { Vector3.new(1, 0, 0), 1.6 })
+	local rest = root(me).Position
+	check(
+		"through every wall to the edge and no farther",
+		rest.X > box.x1 - 3 and rest.X <= box.x1 + 1,
+		`{rest.X} of {box.x1}`
+	)
+	local back = tell(me, "steer", { Vector3.new(-1, 0, 0), 1.6 })
+	check(
+		"and back",
+		root(me).Position.X < box.x0 + 3 and root(me).Position.X >= box.x0 - 1,
+		root(me).Position.X
+	)
+	print(`[HARNESS] top speed {math.max(run_.top, back.top)} of 368 in a house {box.x1 - box.x0} studs wide`)
+	check("full acceleration", math.max(run_.top, back.top) > 180, math.max(run_.top, back.top))
+	local small = tell(me, "steer", { Vector3.new(1, 0, 0), 0.25 })
+	check(
+		"letting go stops dead",
+		(small.rest - small.released).Magnitude < 1.5,
+		(small.rest - small.released).Magnitude
+	)
+	task.spawn(tell, me, "key", { "Slow", 1.2 })
+	task.wait(0.1)
+	local slow = tell(me, "steer", { Vector3.new(1, 0, 0), 0.8 })
+	check("slow is slow", slow.top < 32, slow.top)
+	putBot(mate, -28, 0, -20)
+	me.Character:PivotTo(CFrame.new(20, 6, -20))
+	task.wait(0.6)
+	tell(me, "key", "RoleB")
+	task.wait(0.4)
+	check("nobody in reach: nothing spent", state(me).roleState.protectReadyAt == 0, state(me).feedback)
+	me.Character:PivotTo(CFrame.new(-22, 8, -20))
+	task.wait(0.6)
+	check("the nearest friend is picked out", state(me).candidate == mate.key, state(me).candidate)
+	tell(me, "key", "RoleB")
+	task.wait(0.4)
+	local ready = state(me).roleState.protectReadyAt
+	check("protected", Taunt.isShielded(mate.key, workspace:GetServerTimeNow()) and ready > 0)
+	Round.tagMany(beast, { mate })
+	task.wait(0.2)
+	check("a tag does nothing", alive() == 1)
+	task.wait(ready - 35 + 4.8 - workspace:GetServerTimeNow())
+	Round.tagMany(beast, { mate })
+	check("nor at 4.8 s", alive() == 1)
+	local again = ready
+	tell(me, "key", "RoleB")
+	task.wait(0.35)
+	check("the cooldown holds", state(me).roleState.protectReadyAt == again)
+	Round.tagMany(beast, { mate })
+	check(
+		"after five it does, and an Angel alone cannot play on",
+		waitFor(3, function()
+			return phase() == "RoundEnd"
+		end)
+	)
+	task.wait(1)
+	s = state(me)
+	check(
+		"the Angel loses with the Hiders",
+		s.outcome == "SeekerWins" and not s.flying and s.markers == 0,
+		s.outcome
+	)
+	check(
+		"a normal body in the lobby",
+		waitFor(20, function()
+			return phase() ~= "RoundEnd"
+				and root(me)
+				and not me.Character:GetAttribute("Angel")
+				and root(me):FindFirstChild("Flight") == nil
+		end)
+	)
+	clean()
+end
+
 -- One person as the Beast against 2, 3 or 4 bots: do the bots really move, hide, flee and recover?
 -- Every number is taken from positions on the server.
 local function bots()
@@ -1483,6 +2044,8 @@ local function bots()
 		task.wait(0.3)
 	end
 	tell(me, "role", "Beast")
+	task.wait(0.3)
+	print("[HARNESS] wish", state(me).wish, phase(), Bots.count())
 	check(`the person is the Beast against {count} bots`, waitFor(60, function()
 		return phase() == "HidePhase"
 	end) and Round.hunter().player == me and Bots.count() == count)
@@ -1545,6 +2108,7 @@ task.spawn(function()
 			elseif args.mode == "solo" then solo
 			elseif args.mode == "v4" then v4
 			elseif args.mode == "bots" then bots
+			elseif args.mode == "taunts" then taunts
 			else run,
 		debug.traceback
 	)

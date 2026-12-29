@@ -1,6 +1,8 @@
 --!strict
 -- Builds the screen elements. HUDController decides what they say.
+local ActionButton = require(script.Parent.ActionButton)
 local AdminDialog = require(script.Parent.AdminDialog)
+local Challenges = require(script.Parent.Challenges)
 local Stats = require(script.Parent.Stats)
 local Store = require(script.Parent.Store)
 local Theme = require(script.Parent.Theme)
@@ -8,11 +10,22 @@ local Wheel = require(script.Parent.Wheel)
 
 local HUD = {}
 
-HUD.BarSize = Vector2.new(538, 44)
+HUD.BarSize = Vector2.new(720, 44)
 HUD.StatusHeight = 26
 HUD.StoreSize = Vector2.new(600, 276) -- the largest thing that drops down
-HUD.DockHeight = 34
-HUD.Menus = { "Loadout", "Shop", "Stats", "Bots", "Spectate", "Options" }
+-- The lobby's menus and how wide each one's button is.
+HUD.Menus = {
+	{ "Loadout", 90 },
+	{ "Shop", 72 },
+	{ "Taunt Roles", 114 },
+	{ "Challenges", 110 },
+	{ "Stats", 72 },
+	{ "Bots", 76 },
+	{ "Spectate", 96 },
+	{ "Options", 90 },
+} :: { { any } }
+-- Every button a round can put on screen. HUDController decides which, InputController what they do.
+HUD.Actions = { "Fire", "Sweep", "Scan", "Ability", "RoleA", "RoleB", "Cancel", "Rise", "Sink", "Slow" }
 
 function HUD.build(playerGui: Instance)
 	local gui = Theme.make("ScreenGui", {
@@ -49,54 +62,6 @@ function HUD.build(playerGui: Instance)
 		Transparency = 1,
 		Parent = danger,
 	}) :: UIStroke
-
-	-- The dock: one slim strip at the top with everything there is to know during a round.
-	local top = Theme.frame(gui, {
-		Name = "Dock",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 4),
-		Size = UDim2.fromOffset(0, HUD.DockHeight),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 0.25,
-	})
-	Theme.make("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 12),
-		Parent = top,
-	})
-	Theme.make("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = top })
-	local order = 0
-	local function chip(name: string, textSize: number, color: Color3?): TextLabel
-		order += 1
-		return Theme.label(top, "", textSize, {
-			Name = name,
-			LayoutOrder = order,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromScale(0, 1),
-			TextWrapped = false,
-			TextColor3 = color or Theme.ivory,
-			Font = Enum.Font.GothamBold,
-		})
-	end
-	local timer = chip("Timer", 20)
-	local count = chip("Hiders", 13, Theme.muted)
-	-- A chip with a thin bar that fills as the thing recharges.
-	local function meter(name: string)
-		local label = chip(name, 13)
-		local fill = Theme.make("Frame", {
-			Name = "Fill",
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, 0, 1, -3),
-			Size = UDim2.new(1, 0, 0, 2),
-			BackgroundColor3 = Theme.ivory,
-			BorderSizePixel = 0,
-			Parent = label,
-		}) :: Frame
-		return { box = label, label = label, fill = fill }
-	end
-	local attack, sweep, scan, ability = meter("Attack"), meter("Sweep"), meter("Scan"), meter("Ability")
 
 	local notice = Theme.label(gui, "", 17, {
 		Name = "Notice",
@@ -154,56 +119,30 @@ function HUD.build(playerGui: Instance)
 		TextStrokeTransparency = 0.4,
 	})
 
-	-- Touch: placed clear of the thumbstick (left) and jump button (bottom right).
-	local function round(name: string, text: string, x: number, y: number): TextButton
-		local item = Theme.button(gui, text, {
-			Name = name,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, x, 1, y),
-			Size = UDim2.fromOffset(84, 84),
-			TextSize = 17,
-			Visible = false,
-		})
-		local corner = item:FindFirstChildOfClass("UICorner")
-		if corner then
-			corner.CornerRadius = UDim.new(1, 0)
-		end
-		return item
-	end
-	local fireButton = round("FireButton", "FIRE", -210, -62)
-	local scanButton = round("ScanButton", "SCAN", -64, -200)
-	local sweepButton = round("SweepButton", "SWEEP", -176, -164)
-	local abilityButton = round("AbilityButton", "BREAK", -290, -150)
-
-	-- The Flamethrower's tank. It stays on screen even with the rest of the UI hidden.
-	local energy = Theme.frame(gui, {
-		Name = "Energy",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -14),
-		Size = UDim2.fromOffset(300, 40),
-		Visible = false,
-	})
-	local energyText = Theme.label(energy, "", 13, {
-		Name = "Text",
-		Position = UDim2.fromOffset(6, 2),
-		Size = UDim2.new(1, -12, 0, 20),
-		Font = Enum.Font.GothamBold,
-	})
-	local track = Theme.make("Frame", {
-		Name = "Track",
-		Position = UDim2.new(0, 8, 1, -14),
-		Size = UDim2.new(1, -16, 0, 8),
+	-- What a syringe in the hand can reach: a short bar under the crosshair, only while aiming.
+	local aimBar = Theme.make("Frame", {
+		Name = "Aim",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0.5, 20),
+		Size = UDim2.fromOffset(90, 5),
 		BackgroundColor3 = Theme.ink,
+		BackgroundTransparency = 0.3,
 		BorderSizePixel = 0,
-		Parent = energy,
+		Visible = false,
+		Parent = centre,
 	}) :: Frame
-	local energyFill = Theme.make("Frame", {
+	local aimFill = Theme.make("Frame", {
 		Name = "Fill",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Theme.brass,
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Color3.fromRGB(120, 255, 170),
 		BorderSizePixel = 0,
-		Parent = track,
+		Parent = aimBar,
 	}) :: Frame
+
+	local actions: { [string]: ActionButton.Button } = {}
+	for _, name in HUD.Actions do
+		actions[name] = ActionButton.new(gui, `{name}Button`)
+	end
 
 	-- Lobby: one row of menus. Each opens its own panel straight underneath, one at a time.
 	local bar = Theme.make("Frame", {
@@ -215,14 +154,16 @@ function HUD.build(playerGui: Instance)
 		Parent = gui,
 	}) :: Frame
 	local menuButtons: { [string]: TextButton } = {}
-	for index, name in HUD.Menus do
-		menuButtons[name] = Theme.button(bar, name, {
-			Name = name,
-			Position = UDim2.fromOffset((index - 1) * 90, 0),
-			Size = UDim2.fromOffset(87, 44),
+	local across = 0
+	for _, spec in HUD.Menus do
+		menuButtons[spec[1]] = Theme.button(bar, spec[1], {
+			Name = spec[1],
+			Position = UDim2.fromOffset(across, 0),
+			Size = UDim2.fromOffset(spec[2] - 3, 44),
 			TextSize = 13,
 			Font = Enum.Font.GothamBold,
 		})
+		across += spec[2]
 	end
 	-- One line of status, out of the way while a menu is open.
 	local status = Theme.label(gui, "", 14, {
@@ -248,7 +189,7 @@ function HUD.build(playerGui: Instance)
 		})
 	end
 
-	local bots = drop("Bots", 340, 196)
+	local bots = drop("Bots", 340, 226)
 	local botsText = Theme.label(bots, "", 14, {
 		Name = "People",
 		Position = UDim2.fromOffset(12, 8),
@@ -264,13 +205,24 @@ function HUD.build(playerGui: Instance)
 		Position = UDim2.fromOffset(174, 68),
 		Size = UDim2.fromOffset(156, 48),
 	})
-	-- Only for one person with at least one bot: which side to play.
-	local roleButton = Theme.button(bots, "", {
-		Name = "Role",
-		Position = UDim2.fromOffset(10, 130),
-		Size = UDim2.new(1, -20, 0, 48),
-		TextSize = 14,
+	-- With at least one bot, anybody may say which side they want.
+	local roleText = Theme.label(bots, "", 13, {
+		Name = "RoleText",
+		Position = UDim2.fromOffset(10, 120),
+		Size = UDim2.new(1, -20, 0, 34),
+		TextColor3 = Theme.brass,
 	})
+	local roleButtons: { [string]: TextButton } = {}
+	for index, spec: { string } in
+		{ { "Beast", "Play as\nSeeker" }, { "Hider", "Play as\nHider" }, { "Auto", "Auto" } }
+	do
+		roleButtons[spec[1]] = Theme.button(bots, spec[2], {
+			Name = `Role_{spec[1]}`,
+			Position = UDim2.fromOffset(10 + (index - 1) * 109, 160),
+			Size = UDim2.fromOffset(102, 54),
+			TextSize = 14,
+		})
+	end
 
 	local spectate = drop("Spectate", 340, 124)
 	local spectateText = Theme.label(spectate, "", 14, {
@@ -294,34 +246,6 @@ function HUD.build(playerGui: Instance)
 			TextSize = 15,
 		})
 	end
-
-	-- Always on screen, and always in the same corner.
-	local hide = Theme.button(gui, "Hide UI", {
-		Name = "HideUI",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -6, 0, 4),
-		Size = UDim2.fromOffset(66, 46),
-		TextSize = 13,
-		BackgroundTransparency = 0.35,
-	})
-	-- During a round the only menu is this one: your role, your loadout and the rules, on request.
-	local info = Theme.button(gui, "Info", {
-		Name = "Info",
-		AnchorPoint = Vector2.new(1, 0),
-		Size = UDim2.fromOffset(66, 46),
-		TextSize = 13,
-		BackgroundTransparency = 0.35,
-		Visible = false,
-	})
-	local infoPanel = drop("Info", 300, 236)
-	infoPanel.AnchorPoint = Vector2.new(1, 0)
-	local infoText = Theme.label(infoPanel, "", 14, {
-		Name = "Text",
-		Position = UDim2.fromOffset(12, 8),
-		Size = UDim2.new(1, -24, 1, -16),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-	})
 
 	-- Watching someone: previous, name, next, leave.
 	local watch = Theme.frame(gui, {
@@ -377,7 +301,51 @@ function HUD.build(playerGui: Instance)
 		LayoutOrder = 2,
 	})
 
+	-- King's Challenge: how it ended, and what next.
+	local duel = Theme.frame(gui, {
+		Name = "Duel",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.42),
+		Size = UDim2.fromOffset(380, 190),
+		BackgroundTransparency = 0.06,
+		Active = true,
+		Visible = false,
+		ZIndex = 6,
+	})
+	local duelTitle = Theme.label(duel, "", 28, {
+		Name = "Title",
+		Font = Theme.title,
+		Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.new(1, -24, 0, 36),
+	})
+	local duelBody = Theme.label(duel, "", 15, {
+		Name = "Body",
+		Position = UDim2.fromOffset(16, 46),
+		Size = UDim2.new(1, -32, 0, 76),
+	})
+	local duelRetry = Theme.button(duel, "Retry", {
+		Name = "Retry",
+		Position = UDim2.new(0, 12, 1, -60),
+		Size = UDim2.new(0.5, -18, 0, 48),
+	})
+	local duelReturn = Theme.button(duel, "Back to lobby", {
+		Name = "Return",
+		Position = UDim2.new(0.5, 6, 1, -60),
+		Size = UDim2.new(0.5, -18, 0, 48),
+	})
+	-- The last word on a duel already running: a way out, small and out of the way.
+	local duelLeave = Theme.button(gui, "Leave duel", {
+		Name = "LeaveDuel",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -6, 0, 4),
+		Size = UDim2.fromOffset(92, 44),
+		TextSize = 13,
+		BackgroundTransparency = 0.35,
+		Visible = false,
+	})
+
 	local store = Store.build(gui, HUD.StoreSize)
+	local challenges = Challenges.build(gui)
 	local wheel = Wheel.build(gui)
 	local stats = Stats.build(gui)
 	local admin = AdminDialog(gui, 32)
@@ -386,77 +354,69 @@ function HUD.build(playerGui: Instance)
 	local scales: { UIScale } = {}
 	for _, item in
 		{
-			top,
 			bar,
 			status,
 			bots,
 			spectate,
 			settings,
-			info,
-			infoPanel,
 			watch,
 			card,
-			hide,
+			duel,
+			duelLeave,
+			challenges.panel,
 			store.panel,
 			stats.panel,
 			admin.panel,
-			energy,
 			wheel.panel,
-			fireButton,
-			scanButton,
-			sweepButton,
-			abilityButton,
 		} :: { Instance }
 	do
 		table.insert(scales, Theme.make("UIScale", { Parent = item }) :: UIScale)
+	end
+	for _, action in actions do
+		table.insert(scales, Theme.make("UIScale", { Parent = action.button }) :: UIScale)
 	end
 
 	return {
 		gui = gui,
 		dangerStroke = dangerStroke,
-		top = top,
-		timer = timer,
-		count = count,
 		notice = notice,
 		alert = alert,
 		crosshair = crosshair,
 		feedback = feedback,
-		attack = attack,
-		sweep = sweep,
-		scan = scan,
-		ability = ability,
-		fireButton = fireButton,
-		scanButton = scanButton,
-		sweepButton = sweepButton,
-		abilityButton = abilityButton,
+		aimBar = aimBar,
+		aimFill = aimFill,
+		actions = actions,
+		duel = duel,
+		duelTitle = duelTitle,
+		duelBody = duelBody,
+		duelRetry = duelRetry,
+		duelReturn = duelReturn,
+		duelLeave = duelLeave,
 		bar = bar,
 		menuButtons = menuButtons,
-		-- Loadout and Shop share the store panel, which shows a different shelf for each.
+		-- Loadout, Shop and Taunt Roles share the store panel, which shows a different shelf for each.
 		menus = {
 			Loadout = store.panel,
 			Shop = store.panel,
+			["Taunt Roles"] = store.panel,
+			Challenges = challenges.panel,
 			Stats = stats.panel,
 			Bots = bots,
 			Spectate = spectate,
 			Options = settings,
-			Info = infoPanel,
 		} :: { [string]: Frame },
 		status = status,
 		botsText = botsText,
 		addBot = addBot,
 		removeBot = removeBot,
-		roleButton = roleButton,
+		roleText = roleText,
+		roleButtons = roleButtons,
+		challenges = challenges,
 		spectateText = spectateText,
 		watchButton = watchButton,
-		info = info,
-		infoText = infoText,
-		hide = hide,
 		store = store,
 		stats = stats,
 		admin = admin,
-		energy = energy,
-		energyText = energyText,
-		energyFill = energyFill,
 		wheel = wheel,
 		settingButtons = settingButtons,
 		watch = watch,

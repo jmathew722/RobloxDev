@@ -1,6 +1,7 @@
 --!strict
--- The scan reveal: every remaining Hider outlined through walls, moving, for a few seconds. It is
--- drawn in its own see-through layer above the Hunter's view and torn down when time is up.
+-- What the Beast is allowed to see for a few seconds: its scan (everyone), a Scream (one Hider) or its
+-- Mini's alert (one Hider). Each reveal ends by itself; what shows is all of them together. Drawn in a
+-- see-through layer above the Hunter's view and torn down with the last one.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -19,10 +20,10 @@ local MARGIN_X, MARGIN_Y = 90, 120
 local gui: ScreenGui
 local camera: Camera
 local figures: CharacterProxies.CharacterProxies
-local current: Types.ScanStart? = nil
+local grants: { [string]: Types.ScanStart } = {}
 local labels: { [string]: TextLabel } = {}
 local connection: RBXScriptConnection? = nil
-local lastSequence = 0
+local lastSequence: { [string]: number } = {}
 ScanController.nextScanAt = 0
 
 local function clear()
@@ -30,7 +31,7 @@ local function clear()
 		connection:Disconnect()
 		connection = nil
 	end
-	current = nil
+	grants = {}
 	figures:clear()
 	for _, label in labels do
 		label:Destroy()
@@ -55,12 +56,30 @@ local function label(key: string): TextLabel
 	return item :: TextLabel
 end
 
+-- Everyone some reveal still covers, once each. Forgets reveals that are over.
+local function targets(): { Types.ScanTarget }
+	local list: { Types.ScanTarget }, listed: { [string]: boolean } = {}, {}
+	for source, grant in grants do
+		if ClientState.now() >= grant.expiresAt then
+			grants[source] = nil
+			continue
+		end
+		for _, target in grant.targets do
+			if not listed[target.key] then
+				listed[target.key] = true
+				table.insert(list, target)
+			end
+		end
+	end
+	return list
+end
+
 local function draw()
-	local reveal, view = current, workspace.CurrentCamera
+	local view = workspace.CurrentCamera
+	local revealed = targets()
 	if
-		not reveal
-		or not view
-		or ClientState.now() >= reveal.expiresAt
+		not view
+		or not next(grants)
 		or ClientState.snapshot.phase ~= "HuntPhase"
 		or not ClientState.viewingHunter()
 	then
@@ -73,7 +92,7 @@ local function draw()
 
 	local bodies: { Model } = {}
 	local shown: { [string]: boolean } = {}
-	for _, target in reveal.targets do
+	for _, target in revealed do
 		local character = Actors.character(target.key)
 		if character then
 			table.insert(bodies, character)
@@ -85,7 +104,7 @@ local function draw()
 	-- Floor and distance beside each one; off screen it sits at the edge in that direction.
 	local size = gui.AbsoluteSize
 	local eye = view.CFrame
-	for _, target in reveal.targets do
+	for _, target in revealed do
 		local root = Actors.root(target.key)
 		if not root then
 			continue
@@ -125,7 +144,7 @@ local function draw()
 end
 
 function ScanController.markerCount(): number
-	return if current then #current.targets else 0
+	return #targets()
 end
 
 function ScanController.request()
@@ -162,22 +181,23 @@ function ScanController.init()
 	remote(NetNames.ScanStart).OnClientEvent:Connect(function(reveal: Types.ScanStart)
 		if
 			reveal.roundId ~= ClientState.snapshot.roundId
-			or reveal.sequence < lastSequence
+			or reveal.sequence <= (lastSequence[reveal.source] or 0)
+			or not ClientState.viewingHunter()
 			or ClientState.now() >= reveal.expiresAt
 		then
 			return
 		end
-		lastSequence = reveal.sequence
-		clear()
-		current = reveal
+		lastSequence[reveal.source] = reveal.sequence
+		grants[reveal.source] = reveal
 		ScanController.nextScanAt = reveal.nextScanAt
-		connection = RunService.RenderStepped:Connect(draw)
+		if not connection then
+			connection = RunService.RenderStepped:Connect(draw)
+		end
 	end)
 	remote(NetNames.ScanRemove).OnClientEvent:Connect(function(data)
-		local reveal = current
-		if reveal and data.roundId == reveal.roundId then
+		for _, reveal in grants do
 			for index, target in reveal.targets do
-				if target.key == data.key then
+				if data.roundId == reveal.roundId and target.key == data.key then
 					table.remove(reveal.targets, index)
 					break
 				end
@@ -187,6 +207,7 @@ function ScanController.init()
 	ClientState.onChange(function(new, old)
 		if new.roundId ~= old.roundId then
 			clear()
+			lastSequence = {}
 			ScanController.nextScanAt = 0
 		elseif new.phase ~= "HuntPhase" or not ClientState.viewingHunter() then
 			clear()

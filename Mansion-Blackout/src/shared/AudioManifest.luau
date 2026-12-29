@@ -32,6 +32,18 @@ Manifest.cues = {
 	SweepCharge = { id = 9119421599, volume = 0.7, speed = 0.8 },
 	Smash = { id = 9119421599, volume = 0.75, speed = 1.7 }, -- the Wallbreaker breaks something
 	Freeze = { id = SONAR, volume = 0.5, speed = 2.2 },
+	-- Taunt Roles and the King's Challenge: the same sounds at other speeds until they have their own.
+	Scream = { id = 9119421596, volume = 0.9, speed = 3.4 },
+	Punch = { id = 9119421596, volume = 0.4, speed = 3 },
+	PunchHit = { id = 1839884744, volume = 0.6, speed = 1.3 },
+	Hurt = { id = 9119421599, volume = 0.7, speed = 2.2 },
+	Throw = { id = 9119421596, volume = 0.45, speed = 2 },
+	Jab = { id = SONAR, volume = 0.5, speed = 2.8 },
+	MiniBorn = { id = 9119421599, volume = 0.7, speed = 0.6 },
+	Alert = { id = SONAR, volume = 0.6, speed = 1.3 },
+	AngelBorn = { id = SONAR, volume = 0.6, speed = 1.9 },
+	Shield = { id = SONAR, volume = 0.55, speed = 1.7 },
+	RobotAim = { id = 136924498052589, volume = 0.25, stop = 0.4 },
 	Countdown = { id = 136924498052589, volume = 0.3, stop = 2.9 }, -- beeps at 0, 1 and 2 s
 	Release = { id = 1839895012, volume = 0.6 },
 	Tagged = { id = 1837950656, volume = 0.6 },

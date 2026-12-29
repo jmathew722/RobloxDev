@@ -3,6 +3,7 @@
 -- Controllers read this; none of them decide anything.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
+local ChallengeRules = require(ReplicatedStorage.Shared.ChallengeRules)
 local Config = require(ReplicatedStorage.Shared.Config)
 local StatsRules = require(ReplicatedStorage.Shared.StatsRules)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -30,6 +31,8 @@ ClientState.snapshot = {
 	loadout = table.clone(Catalog.default),
 	visionRange = Config.VisionDistance,
 	rolePreference = "Auto",
+	seatHolder = "",
+	dueling = false,
 	broken = {},
 	summary = nil,
 } :: Types.Snapshot
@@ -41,11 +44,13 @@ ClientState.profile = {
 	stats = StatsRules.fresh(),
 	owned = { wins = 0, items = {}, preview = false },
 	loadout = table.clone(Catalog.default),
+	challenges = ChallengeRules.fresh(),
 	saving = false,
 	passes = {},
 } :: Types.Profile
 
 ClientState.spectating = nil :: Types.Spectating?
+ClientState.duel = nil :: Types.DuelState? -- the King's Challenge this player is in
 
 local listeners: { (Types.Snapshot, Types.Snapshot) -> () } = {}
 
@@ -73,6 +78,11 @@ function ClientState.setSpectating(value: Types.Spectating?)
 	emit(ClientState.snapshot)
 end
 
+function ClientState.setDuel(value: Types.DuelState?)
+	ClientState.duel = value
+	emit(ClientState.snapshot)
+end
+
 function ClientState.now(): number
 	return workspace:GetServerTimeNow()
 end
@@ -84,6 +94,12 @@ end
 function ClientState.isSeeker(): boolean
 	local s = ClientState.snapshot
 	return s.role == "Seeker" and s.status == "Active" and live(s.phase)
+end
+
+-- Still in the running round, whatever this player has become.
+function ClientState.isPlaying(): boolean
+	local s = ClientState.snapshot
+	return s.status == "Active" and s.role ~= "None" and (s.phase == "HidePhase" or s.phase == "HuntPhase")
 end
 
 -- True while the screen shows the Hunter's restricted view: playing as the Hunter, or watching them.

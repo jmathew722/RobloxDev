@@ -77,11 +77,16 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 			circle = "Freeze",
 			ability = "Wallbreaker",
 			skin = "Default",
+			taunt = workspace:GetAttribute("HudTaunt") or "NoTaunt",
 		},
+		seatHolder = "",
+		dueling = false,
 		summary = if name == "results"
 			then {
 				outcome = "HidersSurvive",
 				reason = "Time ran out with Hiders still standing.",
+				knockout = false,
+				conversions = 0,
 				tags = 2,
 				forfeits = 0,
 				survivors = 2,
@@ -113,6 +118,34 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 				readyAt = now + 5,
 			}
 		or nil
+	local taunt = workspace:GetAttribute("HudTaunt")
+	if name == "hider" and taunt then
+		require(Client.Controllers.RoleController).state = {
+			roundId = "hud",
+			revision = 1,
+			role = workspace:GetAttribute("HudRole") or "Hider",
+			status = "Active",
+			taunt = taunt,
+			screamUntil = now + 4,
+			exposedUntil = now + 2,
+			screamReadyAt = now + 19,
+			punchReadyAt = 0,
+			punches = 1,
+			injector = {
+				state = workspace:GetAttribute("HudAim") and "Aiming" or "Stowed",
+				session = 1,
+				hits = 1,
+				readyAt = 0,
+			},
+			seatTaken = false,
+			armedUntil = workspace:GetAttribute("HudArmed") and now + 11 or 0,
+			armed = workspace:GetAttribute("HudArmed") == true,
+			shieldUntil = 0,
+			protectReadyAt = 0,
+			alertUntil = 0,
+			alertReadyAt = now + 3,
+		}
+	end
 	local HUDController = require(Client.Controllers.HUDController)
 	HUDController.openMenu(nil)
 	HUDController.openMenu(workspace:GetAttribute("HudMenu"))
@@ -129,6 +162,25 @@ local function figures(name)
 		end
 	end
 	return count
+end
+
+local function buttons(hud)
+	local list = {}
+	for name, action in hud.actions do
+		if action.button.Visible then
+			table.insert(list, name)
+		end
+	end
+	table.sort(list)
+	return table.concat(list, " ")
+end
+local function anyMenu(hud)
+	for _, panel in hud.menus do
+		if panel.Visible then
+			return true
+		end
+	end
+	return false
 end
 
 ask.OnClientInvoke = function(command, value)
@@ -182,7 +234,25 @@ ask.OnClientInvoke = function(command, value)
 			passes = { Ice = status("Ice"), Electric = status("Electric") },
 			range = snapshot.visionRange,
 			pose = require(Controllers.PoseController).playing,
-			energy = hud.energyText.Text,
+			energy = hud.actions.Fire.button.Text,
+			buttons = buttons(hud),
+			menus = hud.bar.Visible or hud.status.Visible or anyMenu(hud),
+			feedback = hud.feedback.Text,
+			notice = hud.notice.Visible and hud.notice.Text or "",
+			alert = hud.alert.Text,
+			duelTitle = hud.duel.Visible and hud.duelTitle.Text or "",
+			markers = require(Controllers.RoleEffects).markers(),
+			candidate = require(Controllers.RoleEffects).candidate,
+			flying = require(Controllers.AngelController).isFlying(),
+			flySpeed = require(Controllers.AngelController).speed,
+			roleState = require(Controllers.RoleController).state,
+			duel = ClientState.duel,
+			challenges = profile.challenges,
+			body = hud.cardBody.Text,
+			seatHolder = snapshot.seatHolder,
+			aim = { require(Controllers.RoleController).aim() },
+			wish = snapshot.rolePreference,
+			look = workspace.CurrentCamera.CFrame.LookVector,
 			card = hud.cardTitle.Text,
 			admin = hud.admin.panel.Visible,
 			adminText = hud.admin.message.Text,
@@ -228,6 +298,39 @@ ask.OnClientInvoke = function(command, value)
 		action:Fire(true)
 		task.wait(value)
 		action:Fire(false)
+	elseif command == "key" then
+		-- A real press and release of one role control.
+		local spec = if type(value) == "table" then value else { value, 0.05 }
+		local context = ReplicatedStorage.AngelContext:FindFirstChild(spec[1])
+				and ReplicatedStorage.AngelContext
+			or ReplicatedStorage.RoleContext
+		context[spec[1]]:Fire(true)
+		task.wait(spec[2])
+		context[spec[1]]:Fire(false)
+	elseif command == "rawRole" then
+		remotes.RequestRoleAction:FireServer(table.unpack(value))
+	elseif command == "duel" then
+		local duel = ClientState.duel
+		remotes.RequestDuel:FireServer(value, duel and duel.id or false, false)
+	elseif command == "wild" then
+		remotes.RequestChallenge:FireServer("Wild")
+	elseif command == "steer" then
+		-- Holds a direction the way the thumbstick does; returns the highest speed and where it stopped.
+		local root = player.Character.HumanoidRootPart
+		local top, stop = 0, os.clock() + value[2]
+		game:GetService("RunService")
+			:BindToRenderStep("HarnessSteer", Enum.RenderPriority.Input.Value + 1, function()
+				player:Move(value[1], false)
+				top = math.max(top, root.AssemblyLinearVelocity.Magnitude)
+			end)
+		while os.clock() < stop do
+			task.wait()
+		end
+		game:GetService("RunService"):UnbindFromRenderStep("HarnessSteer")
+		player:Move(Vector3.zero, false)
+		local released = root.Position
+		task.wait(0.4)
+		return { top = top, released = released, rest = root.Position }
 	elseif command == "loadout" then
 		remotes.RequestLoadout:FireServer(value[1], value[2])
 	elseif command == "buy" then
@@ -236,6 +339,21 @@ ask.OnClientInvoke = function(command, value)
 		remotes.RequestUpgrade:FireServer(value[1], value[2])
 	elseif command == "rawFlame" then
 		remotes.RequestTrigger:FireServer(ClientState.snapshot.roundId, 1, true, value)
+	elseif command == "aimAt" then
+		-- Keeps the view behind the player, with the middle of the screen on a point, until told otherwise.
+		local RunService = game:GetService("RunService")
+		pcall(RunService.UnbindFromRenderStep, RunService, "HarnessAim")
+		if value then
+			RunService:BindToRenderStep("HarnessAim", Enum.RenderPriority.Camera.Value + 1, function()
+				local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if not body then
+					return
+				end
+				local at = body.Position + Vector3.new(0, 2, 0)
+				local back = at - (value - at).Unit * 9
+				workspace.CurrentCamera.CFrame = CFrame.lookAt(back, value)
+			end)
+		end
 	elseif command == "look" then
 		local camera = workspace.CurrentCamera
 		camera.CFrame = CFrame.lookAt(camera.CFrame.Position, camera.CFrame.Position + value)

@@ -95,6 +95,18 @@ function TauntRules.flight(
 	return x + dx * speed * t, y + dy * speed * t - 0.5 * config.InjectorGravity * t * t, z + dz * speed * t
 end
 
+-- The direction that makes a syringe land on a point `across` studs away and `up` studs above, by the
+-- flatter of the two arcs. Out of reach: the best it can do that way. Aim help for the thrower's own
+-- screen; the server only ever sees the direction.
+function TauntRules.solve(config: any, across: number, up: number): number
+	local v2, g = config.InjectorSpeed ^ 2, config.InjectorGravity
+	if across < 0.5 then
+		return if up >= 0 then math.pi / 3 else -math.pi / 3
+	end
+	local root = v2 * v2 - g * (g * across * across + 2 * up * v2)
+	return if root < 0 then math.pi / 4 else math.atan((v2 - math.sqrt(root)) / (g * across))
+end
+
 -- How long it may fly: until its life or its horizontal range runs out.
 function TauntRules.flightTime(config: any, dx: number, dz: number): number
 	local across = math.sqrt(dx * dx + dz * dz) * config.InjectorSpeed

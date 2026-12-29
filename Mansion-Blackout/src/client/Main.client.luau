@@ -11,12 +11,16 @@ end
 local ClientState = require(root.ClientState)
 local Controllers = root.Controllers
 local AbilityController = require(Controllers.AbilityController)
+local AngelController = require(Controllers.AngelController)
 local CameraController = require(Controllers.CameraController)
+local CostumeController = require(Controllers.CostumeController)
 local EffectsController = require(Controllers.EffectsController)
 local HUDController = require(Controllers.HUDController)
 local InputController = require(Controllers.InputController)
 local MapController = require(Controllers.MapController)
 local PoseController = require(Controllers.PoseController)
+local RoleController = require(Controllers.RoleController)
+local RoleEffects = require(Controllers.RoleEffects)
 local ScanController = require(Controllers.ScanController)
 local SoundController = require(Controllers.SoundController)
 local SpectatorController = require(Controllers.SpectatorController)
@@ -28,29 +32,32 @@ VisionController.init()
 MapController.init()
 CameraController.init()
 EffectsController.init()
+RoleController.init()
 SoundController.init()
 ScanController.init()
 WeaponController.init()
 AbilityController.init()
 PoseController.init()
+CostumeController.init()
+AngelController.init()
+RoleEffects.init()
 SpectatorController.init()
 HUDController.init()
-InputController.init({
-	fire = HUDController.ui.fireButton,
-	scan = HUDController.ui.scanButton,
-	sweep = HUDController.ui.sweepButton,
-	ability = HUDController.ui.abilityButton,
-}, {
+local buttons: { [string]: GuiButton } = {}
+for name, action in HUDController.ui.actions do
+	buttons[name] = action.button
+end
+InputController.init(buttons, {
 	attack = WeaponController.request,
 	release = WeaponController.release,
 	sweep = WeaponController.sweep,
 	scan = ScanController.request,
 	ability = AbilityController.request,
-	toggleHud = HUDController.toggle,
 	spectate = SpectatorController.request,
-});
+})
 
-(remotes:WaitForChild(NetNames.RoundSnapshot) :: RemoteEvent).OnClientEvent:Connect(ClientState.apply)
+local snapshots = remotes:WaitForChild(NetNames.RoundSnapshot) :: RemoteEvent
+snapshots.OnClientEvent:Connect(ClientState.apply)
 -- Asking for a snapshot also tells the server this client is ready to play. Retry until answered.
 task.spawn(function()
 	repeat

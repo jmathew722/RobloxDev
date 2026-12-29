@@ -69,12 +69,76 @@ local function pieces(skin: string, look: Look): { Piece }
 			{ limb = limb, size = size, at = at, color = color, material = material or SMOOTH }
 		)
 	end
+	-- V5: a high collar split at the throat, a mantle heavier on one shoulder, a mask set back in the hood
+	-- and a chin of it below, so the figure reads as the Beast from across a room and from behind.
+	local mask = look.head:Lerp(Color3.new(), 0.45)
+	add("Head", Vector3.new(1.1, 0.95, 0.12), CFrame.new(0, -0.02, -0.56), mask)
+	add(
+		"Head",
+		Vector3.new(0.5, 0.34, 0.14),
+		CFrame.new(0, -0.5, -0.6) * CFrame.Angles(0, 0, math.rad(45)),
+		mask
+	)
+	add(
+		"Head",
+		Vector3.new(1.62, 0.2, 0.5),
+		CFrame.new(0, 0.6, -0.55) * CFrame.Angles(math.rad(-20), 0, 0),
+		look.cloth
+	)
+	for _, side in { -1, 1 } do
+		add(
+			"Torso",
+			Vector3.new(0.18, 0.95, 1.15),
+			CFrame.new(side * 0.8, 1.2, 0.12) * CFrame.Angles(0, 0, -side * math.rad(16)),
+			look.cloth
+		)
+		add(
+			"Torso",
+			Vector3.new(0.6, 0.9, 0.16),
+			CFrame.new(side * 0.5, 1.12, -0.56) * CFrame.Angles(0, 0, -side * math.rad(24)),
+			look.cloth
+		)
+		add(
+			"Torso",
+			Vector3.new(0.07, 0.86, 0.08),
+			CFrame.new(side * 0.24, 1.08, -0.66) * CFrame.Angles(0, 0, -side * math.rad(24)),
+			look.accent,
+			shine
+		)
+	end
+	add("Torso", Vector3.new(1.7, 1, 0.18), CFrame.new(0, 1.2, 0.68), look.cloth)
+	for index = 0, 2 do -- the heavy side: three plates, one over the other
+		add(
+			"Right Arm",
+			Vector3.new(1.42 - index * 0.1, 0.24, 1.42 - index * 0.08),
+			CFrame.new(0.1 + index * 0.04, 0.98 - index * 0.26, 0) * CFrame.Angles(0, 0, math.rad(-12)),
+			look.cloth:Lerp(look.head, index * 0.3)
+		)
+	end
+	add(
+		"Right Arm",
+		Vector3.new(0.2, 0.75, 0.2),
+		CFrame.new(0.42, 1.4, 0) * CFrame.Angles(0, 0, math.rad(-20)),
+		look.accent
+	)
+	add(
+		"Torso",
+		Vector3.new(0.9, 1.5, 0.12),
+		CFrame.new(-0.42, -1.3, 0.66) * CFrame.Angles(math.rad(-6), 0, math.rad(5)),
+		look.cloth
+	)
 	-- Hood, eyes and horns.
 	add("Head", Vector3.new(1.5, 0.35, 1.5), CFrame.new(0, 0.62, 0.05), look.cloth)
 	add("Head", Vector3.new(1.5, 1.3, 0.3), CFrame.new(0, 0, 0.7), look.cloth)
 	for _, side in { -1, 1 } do
 		add("Head", Vector3.new(0.22, 1.3, 1.4), CFrame.new(side * 0.7, 0, 0.05), look.cloth)
-		add("Head", Vector3.new(0.26, 0.1, 0.06), CFrame.new(side * 0.25, 0.1, -0.61), look.accent, NEON)
+		add(
+			"Head",
+			Vector3.new(0.34, 0.09, 0.06),
+			CFrame.new(side * 0.26, 0.1, -0.64) * CFrame.Angles(0, 0, side * math.rad(14)),
+			look.accent,
+			NEON
+		)
 		local tilt = CFrame.new(side * 0.55, 0.95, 0) * CFrame.Angles(0, 0, -side * math.rad(28))
 		add("Head", Vector3.new(0.26, 0.6, 0.26), tilt, look.accent)
 		add("Head", Vector3.new(0.16, 0.4, 0.16), tilt * CFrame.new(-side * 0.06, 0.45, 0), look.accent)

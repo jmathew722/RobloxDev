@@ -142,6 +142,9 @@ local function ghost(character: Model)
 	end
 end
 
+-- Bodies replaced on purpose: losing one is not a death.
+local retired: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
 local function watchCharacter(actor: Actor, character: Model)
 	ghost(character)
 	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
@@ -154,7 +157,9 @@ local function watchCharacter(actor: Actor, character: Model)
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	local lost = false
 	local function lose()
-		if lost or ActorService.character(actor) ~= character or (actor.player and loading[actor.player]) then
+		if lost or retired[character] or ActorService.character(actor) ~= character then
+			return
+		elseif actor.player and loading[actor.player] then
 			return
 		end
 		lost = true
@@ -243,12 +248,25 @@ function SpawnService.wear(actor: Actor, scale: number): boolean
 	model:PivotTo(CFrame.lookAt(at, at + if look.Magnitude > 0.1 then look.Unit else Vector3.zAxis))
 	model:SetAttribute("Costume", true) -- its owner's client animates it: there is no Animate script
 	local old = player.Character
+	if old then
+		retired[old] = true -- setting Character destroys the old body before the property changes
+	end
 	player.Character = model
 	model.Parent = workspace
 	if old and old.Parent then
 		old:Destroy()
 	end
 	return true
+end
+
+-- An Angel's camera sees through walls instead of lurching at each one, and Shift is its slow key.
+local function wingedCamera(player: Player?, on: boolean)
+	if player then
+		player.DevCameraOcclusionMode = if on
+			then Enum.DevCameraOcclusionMode.Invisicam
+			else Enum.DevCameraOcclusionMode.Zoom
+		player.DevEnableMouseLock = not on
+	end
 end
 
 -- Through walls and people, and never in anybody's way.
@@ -258,6 +276,7 @@ function SpawnService.makeAngel(actor: Actor)
 	if character then
 		character:SetAttribute("Angel", true)
 	end
+	wingedCamera(actor.player, true)
 end
 
 -- In a King's Challenge: out of the lobby, so no round can pick them.
@@ -302,6 +321,7 @@ function SpawnService.toLobby(actor: Actor)
 	end
 	loading[player] = true
 	inLobby[actor.key] = false
+	wingedCamera(player, false)
 	local ok, err = pcall(function()
 		player:LoadCharacterAsync()
 	end)

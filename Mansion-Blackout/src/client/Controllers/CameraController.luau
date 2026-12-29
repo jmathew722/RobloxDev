@@ -61,7 +61,7 @@ local function spectate()
 		return
 	end
 	follow(state ~= nil and state.role == "Seeker")
-	if state and state.role == "Hider" then
+	if state and state.role ~= "Seeker" then
 		local humanoid = humanoidOf(Actors.character(state.targetKey))
 		if humanoid then
 			camera.CameraSubject = humanoid
@@ -81,7 +81,7 @@ end
 function CameraController.init()
 	local player = Players.LocalPlayer
 	local resetAllowed = true
-	ClientState.onChange(function(new)
+	ClientState.onChange(function()
 		local seeker = ClientState.isSeeker()
 		local mode = if seeker then Enum.CameraMode.LockFirstPerson else Enum.CameraMode.Classic
 		if player.CameraMode ~= mode then
@@ -96,9 +96,7 @@ function CameraController.init()
 		end
 		player.CameraMaxZoomDistance = Config.HiderMaxZoom
 		spectate()
-		local allowed = not (
-			new.status == "Active" and (new.phase == "HidePhase" or new.phase == "HuntPhase")
-		)
+		local allowed = not ClientState.isPlaying()
 		if allowed ~= resetAllowed then
 			resetAllowed = allowed
 			task.spawn(setReset, allowed)

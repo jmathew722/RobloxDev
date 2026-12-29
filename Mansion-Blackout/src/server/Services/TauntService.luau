@@ -6,7 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
-local MapLayout = require(Shared.MapLayout)
+local FlightRules = require(Shared.FlightRules)
 local NetNames = require(Shared.NetNames)
 local TauntRules = require(Shared.TauntRules)
 local ContactRules = require(script.Parent.Parent.Logic.ContactRules)
@@ -551,6 +551,7 @@ function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: a
 	elseif action == "Cancel" then
 		TauntRules.injectorCancel(kit.injector)
 		publish(kit)
+		cue(allies(), { kind = "Stow", key = actor.key })
 	elseif action == "Launch" then
 		if not MovementService.isFrozen(actor.key) then
 			launch(kit, context, payload)
@@ -661,19 +662,6 @@ function TauntService.clear()
 	kits, flights = {}, {}
 end
 
--- The box an Angel may fly in: the whole mansion with a little air above it.
-local function bounds(): (Vector3, Vector3)
-	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
-	for _, room in MapService.layout.rooms do
-		if not room.sealed then
-			low = low:Min(Vector3.new(room.x0, room.y, room.z0))
-			high = high:Max(Vector3.new(room.x1, room.y + MapLayout.DOOR_HEIGHT + 6, room.z1))
-		end
-	end
-	return low + Vector3.new(2, 2, 2), high - Vector3.new(2, 0, 2)
-end
-TauntService.bounds = bounds
-
 local function guard(kit: Kit, now: number)
 	local root = ActorService.root(kit.actor)
 	if not root then
@@ -682,18 +670,12 @@ local function guard(kit: Kit, now: number)
 	local participant = round.participant(kit.actor)
 	local at = root.Position
 	if participant.role == "Angel" then
-		local low, high = bounds()
-		local slack = 6 -- the client stops itself at the edge; this is for one that does not
-		if
-			at.X < low.X - slack
-			or at.Y < low.Y - slack
-			or at.Z < low.Z - slack
-			or at.X > high.X + slack
-			or at.Y > high.Y + slack
-			or at.Z > high.Z + slack
-		then
+		local box = FlightRules.bounds(MapService.layout)
+		-- The client stops itself at the edge; this is for one that does not.
+		if not FlightRules.inside(box, at.X, at.Y, at.Z, 6) then
 			root.AssemblyLinearVelocity = Vector3.zero
-			root.CFrame = kit.safe or CFrame.new((low + high) / 2)
+			root.CFrame = kit.safe
+				or CFrame.new((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, (box.z0 + box.z1) / 2)
 			return
 		end
 		kit.safe = root.CFrame
@@ -743,6 +725,9 @@ function TauntService.start(roundService: any, spectators: () -> { Player }, hun
 				end
 				if kit.injector.state ~= before then
 					publish(kit)
+					if before == "Aiming" then
+						cue(allies(), { kind = "Stow", key = kit.actor.key })
+					end
 				end
 				guard(kit, context.now)
 			end

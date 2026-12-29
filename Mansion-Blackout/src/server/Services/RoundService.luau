@@ -140,6 +140,21 @@ local function isFree(player: Player): boolean
 		and not DuelService.isDueling(player)
 end
 
+-- Everyone in the round and what they are. For an Angel's eyes only.
+local function marksFor(participant: any): { { key: string, role: string } }?
+	if not participant or participant.role ~= "Angel" or participant.status ~= "Active" then
+		return nil
+	end
+	local marks = {}
+	for _, key in machine.roster do
+		local other = machine.participants[key]
+		if other.status == "Active" and other ~= participant then
+			table.insert(marks, { key = key, role = other.role })
+		end
+	end
+	return marks
+end
+
 local function sendSnapshot(player: Player, ready: { string })
 	local participant = machine.participants[ActorRules.humanKey(player.UserId)]
 	local running = machine:isLive() or machine.phase == "RoundEnd"
@@ -176,6 +191,7 @@ local function sendSnapshot(player: Player, ready: { string })
 		seatHolder = if seat then seat.DisplayName else "",
 		dueling = DuelService.isDueling(player),
 		broken = MapService.brokenGroups(),
+		marks = if machine:isLive() then marksFor(participant) else nil,
 		summary = machine.summary,
 	})
 end
@@ -221,7 +237,6 @@ local function prepare(): boolean
 			then ProfileService.loadout(actor.player).taunt
 			else "NoTaunt"
 	end
-	clearWishes()
 	ProximityService.setCircle(locked.circle)
 	DetectionService.reset()
 	if
@@ -240,6 +255,7 @@ local function prepare(): boolean
 		MovementService.begin(actor.key, config.HiderWalkSpeed)
 	end
 	BotService.play(RoundService, everyone, beast)
+	clearWishes() -- used now; a round that could not be set up leaves them for the next
 	return true
 end
 
@@ -347,7 +363,13 @@ function RoundService.init()
 					})
 				end
 			end,
-			roundEnded = standDown,
+			roundEnded = function()
+				local summary = machine.summary
+				if summary and summary.outcome == "Aborted" then
+					warn(`[Round] stopped: {summary.reason}`)
+				end
+				standDown()
+			end,
 			award = function(roundId, awards, completedAt)
 				for _, award in awards do
 					local userId = ActorRules.userId(award.id)
