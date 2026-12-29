@@ -19,7 +19,7 @@ Last updated 29 December 2026. Evidence is in [V3_TEST_RESULTS.md](V3_TEST_RESUL
 | V3-6 | Bots, `/dev` | done |
 | V3-7 | Compact interface, Hide UI, spectating, wheel | done, then reworked into drop-down menus at the owner's request |
 | V3-8 | Tests and fixes | done; what was not tested is listed in the test results |
-| V3-9 | Commit, push, publish | done, live version 14 |
+| V3-9 | Commit, push, publish | done, live version 15 |
 
 ## Requirements
 
