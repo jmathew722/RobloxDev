@@ -20,6 +20,17 @@ Open `build/test.rbxlx` and run one of these in the command bar.
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "solo" }))
 -- V4, one part at a time (about a minute each): shop, dash or flame
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v4", part = "shop" }))
+-- V5, one part at a time: shop, shout, extract, angel or duel
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "taunts", part = "shop" }))
+-- a person as the Beast against 2, 3 or 4 bots; bots fleeing, blocked and frozen; ten rounds without leaks
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "bots", count = 4, seconds = 35 }))
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "trouble" }))
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "soak" }))
+-- five people; round is knockout, angels or mini. The test adds the last three itself
+print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, { name = "mansion", mode = "crew", round = "mini" }))
+-- a duel beside a real round (five people), and two people who both want to be the Beast
+print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, { name = "mansion", mode = "beside" }))
+print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, { name = "mansion", mode = "wishes" }))
 -- rounds of 3, 4 and 5 (about 5 minutes)
 print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, { name = "mansion" }))
 -- one match of 3 with the real timers, and every sound (about 4 minutes)
