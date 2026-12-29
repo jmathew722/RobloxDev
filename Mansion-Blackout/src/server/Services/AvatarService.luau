@@ -1,9 +1,8 @@
 --!strict
--- Makes the one blocky figure everybody wears. It becomes StarterCharacter, so nobody's own avatar is
--- ever loaded, and bots are copies of the very same model.
+-- Makes the plain blocky figure. People wear their own Roblox avatars; this one is for bots, for the robot
+-- in the King's Challenge, and underneath every Beast costume, so all Beasts share one shape.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local StarterPlayer = game:GetService("StarterPlayer")
 local Outfits = require(ReplicatedStorage.Shared.Outfits)
 
 local AvatarService = {}
@@ -51,8 +50,7 @@ function AvatarService.init()
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	Outfits.plain(rig)
-	rig.Name = "StarterCharacter"
-	rig.Parent = StarterPlayer
+	rig.Name = "Figure"
 	local shown = rig:Clone() -- for the previews in the shop
 	shown.Name = "Rig"
 	shown.Parent = ReplicatedStorage

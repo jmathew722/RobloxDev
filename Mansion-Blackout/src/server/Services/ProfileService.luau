@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
+local ChallengeRules = require(ReplicatedStorage.Shared.ChallengeRules)
 local ProfileRules = require(ReplicatedStorage.Shared.ProfileRules)
 local StatsRules = require(ReplicatedStorage.Shared.StatsRules)
 local DevService = require(script.Parent.DevService)
@@ -88,6 +89,20 @@ function ProfileService.stats(player: Player): StatsRules.Stats
 	return if profile then table.clone(profile.hunterStats) else StatsRules.fresh()
 end
 
+-- What has been earned for good, as it stands now. Fixed for a round when its roster locks.
+function ProfileService.perks(player: Player): { king: boolean?, skull: boolean?, wild: number? }
+	local profile = profiles[player]
+	if not profile then
+		return {}
+	end
+	local challenges = profile.challenges
+	return {
+		king = challenges.king,
+		skull = ChallengeRules.hasSkull(challenges),
+		wild = if challenges.wild.state == "Active" then challenges.wild.attempt else nil,
+	}
+end
+
 local function send(player: Player)
 	local profile = profiles[player]
 	NetworkService.send(NetNames.ProfileSnapshot, player, {
@@ -97,6 +112,7 @@ local function send(player: Player)
 		stats = if profile then profile.hunterStats else StatsRules.fresh(),
 		owned = ProfileService.owned(player),
 		loadout = ProfileService.loadout(player),
+		challenges = if profile then profile.challenges else ChallengeRules.fresh(),
 		saving = (pending[player.UserId] or 0) > 0,
 		passes = PassService.status(player),
 	})
@@ -184,6 +200,8 @@ function ProfileService.award(userId: number, award: ProfileRules.Award)
 						roundId = award.roundId,
 						wins = receipt.amount,
 						trophies = receipt.trophies,
+						bonus = receipt.bonus or 0,
+						wild = if award.wild then saved.challenges.wild else nil,
 						candidate = receipt.candidate or "Trophies",
 						skin = receipt.skin,
 					})
@@ -203,6 +221,38 @@ function ProfileService.award(userId: number, award: ProfileRules.Award)
 	if winner then
 		send(winner)
 	end
+end
+
+-- Keeps trying until it lands: the change is safe to repeat.
+local function insist(userId: number, change: (ProfileRules.Profile) -> ProfileRules.Profile?, what: string)
+	queue(userId, function()
+		local started, delay = os.clock(), 1
+		while true do
+			local ok, saved = write(userId, function(old)
+				local profile = ProfileRules.read(old)
+				return if profile then change(profile) else nil
+			end)
+			if ok then
+				if saved then
+					reconcile(userId, saved)
+				end
+				return
+			elseif os.clock() - started > ProfileRules.RETRY_LIMIT_SECONDS then
+				warn(`[Profile] gave up saving {what} for {userId}: {saved}`)
+				return
+			end
+			task.wait(delay)
+			delay = math.min(60, delay * 2)
+		end
+	end)
+	local player = Players:GetPlayerByUserId(userId)
+	if player then
+		send(player)
+	end
+end
+
+function ProfileService.beatKing(userId: number)
+	insist(userId, ProfileRules.beatKing, "King's Challenge")
 end
 
 function ProfileService.isReady(player: Player): boolean
@@ -342,6 +392,23 @@ function ProfileService.start(canChange: (Player) -> boolean, changed: (Player) 
 		then
 			PassService.prompt(player, skin)
 		end
+	end)
+	NetworkService.on(NetNames.RequestChallenge, function(player: Player, name: any)
+		local profile = profiles[player]
+		if name ~= "Wild" or not profile or not canChange(player) or DevService.isPreviewing(player) then
+			return
+		end
+		-- Judged against what the player saw, so a retried or doubled click cannot start twice.
+		local attempt = profile.challenges.wild.attempt
+		if not ProfileRules.activateWild(profile) or (pending[player.UserId] or 0) > 0 then
+			send(player)
+			return
+		end
+		insist(player.UserId, function(latest)
+			return if latest.challenges.wild.attempt == attempt
+				then ProfileRules.activateWild(latest)
+				else nil
+		end, "Call of the Wild")
 	end)
 	PassService.start(changed)
 	DevService.start(canChange, changed)

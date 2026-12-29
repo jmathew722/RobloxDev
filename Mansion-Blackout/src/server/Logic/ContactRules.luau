@@ -9,7 +9,13 @@ ContactRules.HALF_WIDTH = 2
 ContactRules.HALF_DEPTH = 0.5
 ContactRules.HALF_HEIGHT = 2.5
 
-export type Body = { x: number, y: number, z: number, yaw: number }
+-- The half width that makes the Beast's whole reach to the side `width` times as wide. Forwards nothing
+-- changes.
+function ContactRules.widen(tolerance: number, width: number): number
+	return (ContactRules.HALF_WIDTH + tolerance) * width - tolerance
+end
+
+export type Body = { x: number, y: number, z: number, yaw: number, half: number? } -- half: its own half width
 
 function ContactRules.touching(a: Body, b: Body, tolerance: number): boolean
 	if math.abs(a.y - b.y) > ContactRules.HALF_HEIGHT * 2 + tolerance then
@@ -21,7 +27,7 @@ function ContactRules.touching(a: Body, b: Body, tolerance: number): boolean
 		local ax, az = math.cos(yaw), -math.sin(yaw)
 		local function reach(body: Body): number
 			local c, s = math.cos(body.yaw), math.sin(body.yaw)
-			return ContactRules.HALF_WIDTH * math.abs(c * ax - s * az)
+			return (body.half or ContactRules.HALF_WIDTH) * math.abs(c * ax - s * az)
 				+ ContactRules.HALF_DEPTH * math.abs(s * ax + c * az)
 		end
 		if math.abs(dx * ax + dz * az) > reach(a) + reach(b) + tolerance then
@@ -32,7 +38,13 @@ function ContactRules.touching(a: Body, b: Body, tolerance: number): boolean
 end
 
 local function lerp(a: Body, b: Body, t: number): Body
-	return { x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t, yaw = b.yaw }
+	return {
+		x = a.x + (b.x - a.x) * t,
+		y = a.y + (b.y - a.y) * t,
+		z = a.z + (b.z - a.z) * t,
+		yaw = b.yaw,
+		half = b.half,
+	}
 end
 
 -- Did the bodies touch at any moment between two samples? A jump longer than maxStep is a teleport, so

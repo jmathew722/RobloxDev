@@ -1,8 +1,9 @@
 --!strict
--- Everything a Beast can equip: one item per slot. Display text and unlock terms only; the server
+-- Everything a player can equip: one item per slot. Four slots are for the Beast, one ("taunt") is the
+-- role a Hider takes into the round. Display text and unlock terms only; the server
 -- decides who really owns what.
 
-export type Loadout = { weapon: string, circle: string, ability: string, skin: string }
+export type Loadout = { weapon: string, circle: string, ability: string, skin: string, taunt: string }
 -- items: ids bought with trophies, won as a rare drop, or verified as a game pass.
 export type Owned = { wins: number, items: { [string]: boolean }, preview: boolean }
 export type Item = {
@@ -16,9 +17,12 @@ export type Item = {
 
 local Catalog = {}
 
-Catalog.slots = { "weapon", "circle", "ability", "skin" }
-Catalog.titles = { weapon = "Weapon", circle = "B Circle", ability = "Ability", skin = "Skins" }
-Catalog.default = { weapon = "Gun", circle = "Boost", ability = "None", skin = "Default" } :: Loadout
+Catalog.beastSlots = { "weapon", "circle", "ability", "skin" }
+Catalog.slots = { "weapon", "circle", "ability", "skin", "taunt" }
+Catalog.titles =
+	{ weapon = "Weapon", circle = "B Circle", ability = "Ability", skin = "Skins", taunt = "Taunt Roles" }
+Catalog.default =
+	{ weapon = "Gun", circle = "Boost", ability = "None", skin = "Default", taunt = "NoTaunt" } :: Loadout
 
 Catalog.items = {
 	weapon = {
@@ -55,6 +59,28 @@ Catalog.items = {
 		{ id = "Fire", name = "Fire Beast", blurb = "Charcoal and embers. Looks only.", trophies = 10 },
 		{ id = "Ice", name = "Ice Beast", blurb = "Midnight and frost. Looks only.", pass = true },
 		{ id = "Electric", name = "Electric Beast", blurb = "Indigo and sparks. Looks only.", pass = true },
+	},
+	-- Hiders only. Bought once, kept for good, one per round.
+	taunt = {
+		{ id = "NoTaunt", name = "None", blurb = "A plain Hider. Hide well and survive." },
+		{
+			id = "ShoutSlap",
+			name = "Shout & Slap",
+			blurb = "2x speed for 5s, but the Beast sees you for 3s. Three punches: ten from the team knock it out.",
+			trophies = 5,
+		},
+		{
+			id = "Angel",
+			name = "Angel",
+			blurb = "Arm it near the Beast. Caught within 15s, you return as a flying protector.",
+			trophies = 10,
+		},
+		{
+			id = "Extractor",
+			name = "Beast Cell Extractor",
+			blurb = "First to land 3 syringes changes sides: you become the one Mini Beast and win with the Beast.",
+			trophies = 40,
+		},
 	},
 } :: { [string]: { Item } }
 

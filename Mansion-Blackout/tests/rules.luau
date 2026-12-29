@@ -23,6 +23,10 @@ local StatsRules = require("../src/shared/StatsRules")
 local FlameRules = require("../src/server/Logic/FlameRules")
 local AdminRules = require("../src/server/Logic/AdminRules")
 local RateLimiter = require("../src/server/Logic/RateLimiter")
+local ChallengeRules = require("../src/shared/ChallengeRules")
+local TauntRules = require("../src/shared/TauntRules")
+local SeatRules = require("../src/server/Logic/SeatRules")
+local DuelRules = require("../src/server/Logic/DuelRules")
 
 local passed, failed = 0, 0
 local function test(name, body)
@@ -54,6 +58,10 @@ local function world(seekerIndex)
 		rareDraws = 0,
 		rare = 200,
 		mode = "Qualifying",
+		perks = {}, -- by id
+		verdicts = {}, -- by id
+		quits = {},
+		closing = false,
 	}
 	w.machine = RoundMachine.new({
 		config = Config,
@@ -68,6 +76,15 @@ local function world(seekerIndex)
 				return type(id) == "number"
 			end,
 		},
+		perks = function(id)
+			return w.perks[id] or {}
+		end,
+		verdict = function(id)
+			return w.verdicts[id] or "Eliminated"
+		end,
+		closing = function()
+			return w.closing
+		end,
 		draw = function()
 			w.draws += 1
 			return w.drawn
@@ -104,6 +121,12 @@ local function world(seekerIndex)
 			end,
 			participantOut = function(id, status)
 				table.insert(w.log, `out:{id}:{status}`)
+			end,
+			roleChanged = function(id, role)
+				table.insert(w.log, `role:{id}:{role}`)
+			end,
+			quit = function(_roundId, id, attempt)
+				table.insert(w.quits, `{id}:{attempt}`)
 			end,
 			roundEnded = function()
 				table.insert(w.log, "ended")
@@ -473,7 +496,7 @@ test("profile: a round pays out once, by the amount drawn, however often it is r
 	profile = award(profile, "r3", 1, nil, nil, late)
 	eq(profile.awardReceipts.r1, nil, "old receipt pruned")
 	eq(ProfileRules.RETRY_LIMIT_SECONDS < ProfileRules.RECEIPT_KEEP_SECONDS, true)
-	for _, bad in { 0, 6, 1.5, -1 } do
+	for _, bad in { 6, 1.5, -1 } do
 		eq(pcall(award, profile, "bad", bad), false, `award of {bad}`)
 	end
 end)
@@ -534,7 +557,7 @@ end)
 test("profile: V2 saves migrate once and keep their history", function()
 	local old = { schemaVersion = 2, wins = 8, preferredWeapon = "Scythe", receipts = { r1 = 100 } }
 	local profile = ProfileRules.read(old)
-	eq(profile.schemaVersion, 4)
+	eq(profile.schemaVersion, 5)
 	eq(profile.lifetimeWins, 8)
 	eq(profile.trophies, 8)
 	eq(profile.preferences.weapon, "Scythe")
@@ -550,7 +573,7 @@ test("profile: V2 saves migrate once and keep their history", function()
 	eq(again.ownedEarnedSkins.Fire, true)
 	eq(again.awardReceipts.r1.completedAt, 100)
 end)
-test("profile: V3 saves become V4 with the same balance and nothing granted", function()
+test("profile: V3 saves become V5 with the same balance and nothing granted", function()
 	local old = {
 		schemaVersion = 3,
 		lifetimeWins = 23,
@@ -561,7 +584,7 @@ test("profile: V3 saves become V4 with the same balance and nothing granted", fu
 		purchaseReceipts = { op = { item = "Fire" } },
 	}
 	local profile = ProfileRules.read(old)
-	eq(profile.schemaVersion, 4)
+	eq(profile.schemaVersion, 5)
 	eq(profile.lifetimeWins, 23)
 	eq(profile.trophies, 13)
 	eq(profile.ownedEarnedSkins.Fire, true)
@@ -580,7 +603,7 @@ end)
 test("profile: unreadable data is refused, never replaced", function()
 	eq(ProfileRules.read(nil).lifetimeWins, 0)
 	eq(ProfileRules.read("junk"), nil)
-	eq(ProfileRules.read({ schemaVersion = 5, lifetimeWins = 1, trophies = 1 }), nil)
+	eq(ProfileRules.read({ schemaVersion = 6, lifetimeWins = 1, trophies = 1 }), nil)
 	eq(ProfileRules.read({ schemaVersion = 4, lifetimeWins = 1, winCredits = 1 }), nil, "trophies missing")
 	eq(ProfileRules.read({ schemaVersion = 2, wins = 0 / 0 }), nil)
 	eq(ProfileRules.read({ schemaVersion = 2, wins = -1 }), nil)
@@ -1041,6 +1064,650 @@ test("clock format", function()
 	eq(TimeFormat.clock(180), "3:00")
 	eq(TimeFormat.clock(59.2), "1:00")
 	eq(TimeFormat.clock(-3), "0:00")
+end)
+
+-- ---------------------------------------------------------------- V5
+
+test("V5 numbers match the specification", function()
+	for key, value in
+		{
+			BeastHealth = 10,
+			PunchesEach = 3,
+			ScreamSpeed = 2,
+			ScreamSeconds = 5,
+			ScreamRevealSeconds = 3,
+			ScreamCooldownSeconds = 20,
+			InjectorHits = 3,
+			AlertRevealSeconds = 3,
+			AlertCooldownSeconds = 5,
+			ArmSeconds = 15,
+			AngelSpeed = 23,
+			ProtectSeconds = 5,
+			ProtectCooldownSeconds = 35,
+			SkullWidth = 1.1,
+			DuelSeconds = 180,
+		}
+	do
+		eq((Config :: any)[key], value, key)
+	end
+	eq(Config.AngelSpeed * Config.HiderWalkSpeed, 368)
+end)
+test("knockout: 3+3+3+1 wins at once, and nobody lands a fourth", function()
+	local w = world()
+	w.toHunt(5)
+	local id = w.machine.roundId
+	for hider = 2, 4 do
+		for _ = 1, 3 do
+			eq(w.machine:punch(id, hider), true)
+		end
+		eq(w.machine:punch(id, hider), false, "a fourth")
+	end
+	eq(w.machine.beastHealth, 1)
+	eq(w.machine.phase, "HuntPhase")
+	eq(w.machine:punch(id, 5), true)
+	eq(w.machine.summary.outcome, "HidersSurvive")
+	eq(w.machine.summary.knockout, true)
+	eq(w.winners(), "2,3,4,5")
+	eq(w.machine:punch(id, 5), false, "after the end")
+	eq(w.tag(2), false, "a tag after the knockout")
+	eq(w.count("ended"), 1)
+	eq(#w.awards, 1)
+end)
+test("knockout: two and three punchers stop at 6 and 9, and the clock decides", function()
+	for users = 2, 3 do
+		local w = world()
+		w.toHunt(5)
+		for hider = 2, users + 1 do
+			for _ = 1, 5 do
+				w.machine:punch(w.machine.roundId, hider)
+			end
+		end
+		eq(10 - w.machine.beastHealth, users * 3)
+		w.advance(180)
+		eq(w.machine.summary.outcome, "HidersSurvive")
+		eq(w.machine.summary.knockout, false)
+	end
+end)
+test("punch: late, stale, tagged or wrong role does nothing; a new round starts at full health", function()
+	local w = world()
+	w.toHide(3)
+	eq(w.machine:punch(w.machine.roundId, 2), false, "hide phase")
+	w.advance(20)
+	local id = w.machine.roundId
+	eq(w.machine:punch("old", 2), false, "stale round")
+	eq(w.machine:punch(id, 1), false, "the Beast itself")
+	eq(w.machine:punch(id, 99), false, "outsider")
+	eq(w.machine:punch(id, 2), true)
+	w.tag(2)
+	eq(w.machine:punch(id, 2), false, "tagged")
+	w.time = w.machine.deadline
+	eq(w.machine:punch(id, 3), false, "at the deadline")
+	eq(w.machine.beastHealth, 9)
+	w.machine:step()
+	w.advance(8)
+	w.toHunt(3)
+	eq(w.machine.beastHealth, 10)
+	eq(w.machine.participants[2].punches, 0)
+end)
+test("Mini: one seat for the whole round, even after its holder leaves", function()
+	local w = world()
+	w.toHunt(5)
+	local id = w.machine.roundId
+	eq(w.machine:convert(id, 2), true)
+	eq(w.machine.participants[2].role, "Mini")
+	eq(w.machine.participants[2].cause, "Conversion")
+	eq(w.machine.participants[2].revision, 2)
+	eq(w.count("role:2:Mini"), 1)
+	eq(w.machine:convert(id, 3), false, "seat taken")
+	eq(w.tag(2), false, "the Beast cannot tag its Mini")
+	eq(w.machine:punch(id, 2), false)
+	w.machine:playerLeft(2)
+	eq(w.machine:convert(id, 3), false, "seat still used up")
+	eq(w.machine.phase, "HuntPhase")
+	w.tag(3)
+	w.tag(4)
+	w.tag(5)
+	eq(w.machine.summary.outcome, "SeekerWins", "the conversion still counts for the sweep")
+	eq(w.machine.summary.tags, 3)
+	eq(w.machine.summary.conversions, 1)
+	eq(w.winners(), "1", "a Mini who left wins nothing")
+end)
+test("Mini: wins with the Beast, loses to time and to a knockout", function()
+	local w = world()
+	w.toHunt(3)
+	w.machine:convert(w.machine.roundId, 2)
+	w.tag(3)
+	eq(w.winners(), "1,2")
+	w = world()
+	w.toHunt(3)
+	w.machine:convert(w.machine.roundId, 2)
+	w.advance(180)
+	eq(w.winners(), "3")
+	w = world()
+	w.toHunt(5)
+	w.machine.beastHealth = 1
+	w.machine:convert(w.machine.roundId, 2)
+	w.machine:punch(w.machine.roundId, 3)
+	eq(w.winners(), "3,4,5")
+end)
+test("Mini: converting the last Hider ends it, but never as a clean sweep after a forfeit", function()
+	local w = world()
+	w.toHunt(3)
+	w.tag(2)
+	w.machine:convert(w.machine.roundId, 3)
+	eq(w.machine.summary.outcome, "SeekerWins")
+	eq(w.winners(), "1,3")
+	w = world()
+	w.toHunt(3)
+	w.machine:playerLeft(2)
+	w.machine:convert(w.machine.roundId, 3)
+	eq(w.machine.summary.outcome, "NoContest")
+	eq(w.winners(), "")
+end)
+test("Angel: a tag in the window transforms, counts as a tag and shares the Hiders' result", function()
+	local w = world()
+	w.toHunt(4)
+	w.verdicts[2] = "Angel"
+	eq(w.tag(2), true)
+	eq(w.machine.participants[2].role, "Angel")
+	eq(w.machine.participants[2].status, "Active")
+	eq(w.count("role:2:Angel"), 1)
+	eq(w.count("out:2:Eliminated"), 0)
+	eq(w.tag(2), false, "once only")
+	eq(#w.machine:activeHiders(), 2)
+	w.advance(180)
+	eq(w.machine.summary.tags, 1)
+	eq(w.winners(), "2,3,4")
+end)
+test("Angel: the last Hider becoming one ends the round for the Beast", function()
+	local w = world()
+	w.toHunt(3)
+	w.verdicts = { [2] = "Angel", [3] = "Angel" }
+	eq(#w.machine:tagMany(w.machine.roundId, 1, { 2, 3 }), 2)
+	eq(w.machine.summary.outcome, "SeekerWins")
+	eq(w.winners(), "1")
+end)
+test("Angel: leaving, resetting or falling never makes one", function()
+	for _, method in { "playerLeft", "playerDied" } do
+		local w = world()
+		w.toHunt(4)
+		w.verdicts[2] = "Angel"
+		w.machine[method](w.machine, 2)
+		eq(w.machine.participants[2].role, "Hider")
+		eq(w.machine.participants[2].status, "Forfeited")
+	end
+end)
+test("shield: a sweep takes everyone but the protected one, who can be hit afterwards", function()
+	local w = world()
+	w.toHunt(4)
+	w.verdicts[3] = "Protected"
+	eq(table.concat(w.machine:tagMany(w.machine.roundId, 1, { 2, 3, 4 }), ","), "2,4")
+	eq(w.machine.phase, "HuntPhase")
+	eq(w.machine.participants[3].status, "Active")
+	w.verdicts[3] = nil
+	eq(w.tag(3), true)
+end)
+test("verdict: windows are open at the start and shut exactly at the end", function()
+	eq(TauntRules.verdict(14.999, nil, 15), "Angel")
+	eq(TauntRules.verdict(15, nil, 15), "Eliminated")
+	eq(TauntRules.verdict(4.999, 5, 15), "Protected", "the shield comes first")
+	eq(TauntRules.verdict(5, 5, 15), "Angel")
+	eq(TauntRules.verdict(5, 5, nil), "Eliminated")
+	eq(TauntRules.verdict(5, nil, nil), "Eliminated")
+end)
+
+-- Everything one person takes home from a round, as a saved profile.
+local function settle(w, id, profile)
+	for _, batch in w.awards do
+		for _, item in batch.list do
+			if item.id == id then
+				return ProfileRules.award(profile, {
+					roundId = batch.roundId,
+					amount = item.amount,
+					candidate = item.candidate,
+					bonus = item.bonus,
+					wild = item.wild,
+					completedAt = 100,
+				}, {}, 100)
+			end
+		end
+	end
+	return profile
+end
+local function streak(profile)
+	return `{profile.challenges.wild.state} {profile.challenges.wild.streak}`
+end
+test("settlement: every line of the worked ledger", function()
+	local function play(options)
+		local w = world(if options.beast then 2 else 1)
+		w.perks[2] = { king = options.king ~= false, wild = 1 }
+		w.drawn = ({ 1, 61, 86, 95, 100 })[options.wheel or 1]
+		w.rare = if options.skin == "Ice" then 1 elseif options.skin == "Electric" then 3 else 200
+		w.mode = options.mode or "Qualifying"
+		w.machine.completed.Qualifying = if options.wheel then 2 else 0
+		w.toHunt(4)
+		if options.setup then
+			options.setup(w)
+		end
+		if options.hidersWin then
+			w.time = w.machine.deadline
+			w.machine:step()
+		elseif not options.abort then
+			for id = 1, 4 do
+				w.verdicts[id] = nil
+				w.tag(id)
+			end
+		else
+			w.machine:playerLeft(1)
+		end
+		local before = ProfileRules.activateWild(ProfileRules.fresh())
+		return settle(w, 2, before)
+	end
+	local function row(label, options, lifetime, trophies, wild)
+		local p = play(options)
+		eq(p.lifetimeWins, lifetime, `{label}: lifetime`)
+		eq(p.trophies, trophies, `{label}: trophies`)
+		eq(streak(p), wild, `{label}: wild`)
+		if options.skin then
+			eq(p.ownedEarnedSkins[options.skin], true, `{label}: skin`)
+		end
+	end
+	local function mini(w)
+		w.machine:convert(w.machine.roundId, 2)
+	end
+	local function angel(w)
+		w.verdicts[2] = "Angel"
+		w.tag(2)
+	end
+	local function found(w)
+		w.tag(2)
+	end
+	row("living, 1x", { hidersWin = true }, 1, 2, "Active 1")
+	row("living, 5x, Ice", { hidersWin = true, wheel = 5, skin = "Ice" }, 5, 1, "Active 1")
+	row("living, 5x", { hidersWin = true, wheel = 5 }, 5, 6, "Active 1")
+	row("found, stays, 3x", { hidersWin = true, wheel = 3, setup = found }, 0, 1, "Failed 0")
+	row("Mini, Beast wins, 2x", { wheel = 2, setup = mini }, 2, 3, "Active 1")
+	row("Mini, Hiders win, 4x", { hidersWin = true, wheel = 4, setup = mini }, 0, 1, "Failed 0")
+	row(
+		"Angel, Hiders win, 3x, Electric",
+		{ hidersWin = true, wheel = 3, skin = "Electric", setup = angel },
+		3,
+		1,
+		"Active 1"
+	)
+	row("Angel, Beast wins", { setup = angel }, 0, 1, "Failed 0")
+	row("Beast, wins, 4x", { beast = true, wheel = 4 }, 4, 4, "Active 1")
+	row(
+		"no perk, 5x, Electric",
+		{ king = false, hidersWin = true, wheel = 5, skin = "Electric" },
+		5,
+		0,
+		"Active 1"
+	)
+	row("practice", { mode = "Practice", hidersWin = true }, 0, 0, "Active 0")
+	row("abort", { abort = true }, 0, 0, "Active 0")
+end)
+test("settlement: losers draw nothing, and a known skin is not lost to the bonus", function()
+	local w = world()
+	w.perks = { [2] = { king = true }, [3] = { king = true } }
+	w.toHunt(3)
+	w.tag(2)
+	w.advance(180)
+	eq(w.rareDraws, 1)
+	eq(#w.awards[1].list, 2, "the winner and one bonus")
+	w = world()
+	w.toHunt(3)
+	w.tag(2)
+	w.advance(180)
+	eq(#w.awards[1].list, 1, "a loser without perks is not written at all")
+end)
+test("settlement: a replayed round pays, counts and resets once", function()
+	local p = ProfileRules.activateWild(ProfileRules.fresh())
+	local item = {
+		roundId = "r1",
+		amount = 1,
+		candidate = "Trophies",
+		bonus = 1,
+		wild = { attempt = 1, decision = "Win" },
+		completedAt = 100,
+	}
+	for _ = 1, 4 do
+		p = ProfileRules.award(p, item, {}, 100)
+	end
+	eq(p.trophies, 2)
+	eq(p.lifetimeWins, 1)
+	eq(streak(p), "Active 1")
+	eq(p.awardReceipts.r1.bonus, 1)
+	p = ProfileRules.read(p)
+	eq(streak(ProfileRules.award(p, item, {}, 100)), "Active 1", "after a reload")
+end)
+test("quit: fails Call of the Wild once, but not for a shutdown, practice or someone else", function()
+	local function quitting(change)
+		local w = world()
+		w.perks[2] = { wild = 4, king = true }
+		if change then
+			change(w)
+		end
+		w.toHunt(4)
+		return w
+	end
+	local w = quitting()
+	w.machine:playerLeft(2)
+	w.machine:playerLeft(2)
+	eq(table.concat(w.quits, " "), "2:4")
+	w.advance(180)
+	for _, item in w.awards[1].list do
+		eq(item.id ~= 2, true, "no bonus for a quitter")
+	end
+	w = quitting()
+	w.tag(2)
+	w.machine:playerDied(2)
+	eq(#w.quits, 0, "resetting in the lobby after being found")
+	w.machine:playerLeft(2)
+	eq(#w.quits, 1, "leaving the game before the end")
+	w = quitting()
+	w.verdicts[2] = "Angel"
+	w.tag(2)
+	w.machine:playerDied(2)
+	eq(#w.quits, 1, "an Angel who resets")
+	eq(w.machine.participants[2].cause, "Tag")
+	w = quitting(function(it)
+		it.closing = true
+	end)
+	w.machine:playerLeft(2)
+	eq(#w.quits, 0, "shutdown")
+	w = quitting(function(it)
+		it.mode = "Practice"
+	end)
+	w.machine:playerLeft(2)
+	eq(#w.quits, 0, "practice")
+	w = quitting()
+	w.machine:playerLeft(3)
+	eq(#w.quits, 0, "someone else")
+	w = world(2)
+	w.perks[2] = { wild = 1 }
+	w.toHunt(3)
+	w.machine:playerLeft(2)
+	eq(#w.quits, 1, "a Beast who leaves")
+end)
+test("Call of the Wild: only when started, three in a row, and a loss needs a restart", function()
+	local function go(profile, attempt, decision)
+		local copy = table.clone(profile)
+		copy.challenges = ChallengeRules.settle(profile.challenges, attempt, decision)
+		return copy
+	end
+	local p = ProfileRules.fresh()
+	eq(streak(go(p, 0, "Win")), "Idle 0", "never by itself")
+	p = ProfileRules.activateWild(p)
+	eq(ProfileRules.activateWild(p), nil, "already running")
+	eq(streak(go(p, 0, "Win")), "Active 0", "a round locked before it started")
+	p = go(go(p, 1, "Win"), 1, "Win")
+	p = ProfileRules.read(p)
+	eq(streak(p), "Active 2", "kept over a rejoin")
+	local lost = go(p, 1, "Loss")
+	eq(streak(lost), "Failed 0")
+	eq(streak(go(lost, 1, "Win")), "Failed 0", "needs a restart")
+	local again = ProfileRules.activateWild(lost)
+	eq(again.challenges.wild.attempt, 2)
+	eq(streak(go(again, 1, "Quit")), "Active 0", "a late result from the first try")
+	p = go(p, 1, "Win")
+	eq(streak(p), "Complete 3")
+	eq(ChallengeRules.hasSkull(p.challenges), true)
+	eq(streak(go(p, 1, "Loss")), "Complete 3")
+	eq(ProfileRules.activateWild(p), nil)
+	eq(streak(ProfileRules.read(p)), "Complete 3")
+end)
+test("King's Challenge: one flag however often it is beaten", function()
+	local p = ProfileRules.beatKing(ProfileRules.beatKing(ProfileRules.fresh()))
+	eq(p.challenges.king, true)
+	eq(p.trophies, 0)
+	eq(p.lifetimeWins, 0)
+	eq(ProfileRules.read(p).challenges.king, true)
+	eq(ProfileRules.fresh().challenges.king, false, "nothing shared between profiles")
+end)
+test("Taunt Roles: 5, 10 and 40 trophies, once each, all three for 55", function()
+	for id, price in { ShoutSlap = 5, Angel = 10, Extractor = 40 } do
+		local p = ProfileRules.fresh()
+		p.lifetimeWins, p.trophies = 60, price - 1
+		local none, why = ProfileRules.buy(p, id, "op", 1)
+		eq(none, nil)
+		eq(why, "Insufficient")
+		p.trophies = price
+		local bought = ProfileRules.buy(p, id, "op", 1)
+		eq(bought.trophies, 0)
+		eq(bought.lifetimeWins, 60)
+		eq(ProfileRules.buy(bought, id, "op", 1).trophies, 0, "same operation")
+		eq(select(2, ProfileRules.buy(bought, id, "op2", 1)), "Owned")
+		eq(ProfileRules.read(bought).ownedTaunts[id], true)
+	end
+	local p = ProfileRules.fresh()
+	p.trophies = 55
+	for index, id in { "Extractor", "ShoutSlap", "Angel" } do
+		p = ProfileRules.buy(p, id, `op{index}`, 1)
+	end
+	eq(p.trophies, 0)
+	eq(select(2, ProfileRules.buy(ProfileRules.fresh(), "NoTaunt", "op", 1)), "Invalid")
+end)
+test("Taunt Roles: one at a time, only what is owned, and a preview grants nothing", function()
+	local p = ProfileRules.fresh()
+	eq(ProfileRules.prefer(p, "taunt", "Angel", ProfileRules.owned(p, {}, false)), nil)
+	p.trophies = 15
+	p = ProfileRules.buy(ProfileRules.buy(p, "Angel", "a", 1), "ShoutSlap", "b", 1)
+	local owned = ProfileRules.owned(p, {}, false)
+	p = ProfileRules.prefer(p, "taunt", "Angel", owned)
+	eq(p.preferences.taunt, "Angel")
+	p = ProfileRules.prefer(p, "taunt", "ShoutSlap", owned)
+	eq(ProfileRules.read(p).preferences.taunt, "ShoutSlap")
+	eq(ProfileRules.prefer(p, "taunt", "NoTaunt", owned).preferences.taunt, "NoTaunt")
+	eq(ProfileRules.prefer(p, "weapon", "Angel", owned), nil, "wrong slot")
+	eq(Catalog.isOwned("taunt", "Extractor", ProfileRules.owned(p, {}, true)), true, "preview")
+	eq(p.ownedTaunts.Extractor, nil)
+end)
+test("profile: V4 saves become V5 with everything kept and nothing granted", function()
+	local old = {
+		schemaVersion = 4,
+		lifetimeWins = 40,
+		trophies = 7,
+		hunterStats = { speed = 2, visibility = 0, hitbox = 5 },
+		ownedWeapons = { Flamethrower = true },
+		ownedEarnedSkins = { Fire = true, Ice = true },
+		preferences = { weapon = "Flamethrower", circle = "Freeze", ability = "Wallbreaker", skin = "Ice" },
+		awardReceipts = {
+			r1 = { amount = 3, trophies = 0, completedAt = 100, candidate = "Ice", skin = "Ice" },
+		},
+		purchaseReceipts = { op = { item = "Fire" } },
+	}
+	local p = ProfileRules.read(old)
+	eq(p.schemaVersion, 5)
+	eq(p.migratedFromVersion, 4)
+	eq(p.lifetimeWins, 40)
+	eq(p.trophies, 7)
+	eq(p.hunterStats.hitbox, 5)
+	eq(p.ownedWeapons.Flamethrower, true)
+	eq(p.ownedEarnedSkins.Ice, true)
+	eq(p.preferences.skin, "Ice")
+	eq(p.preferences.taunt, "NoTaunt")
+	eq(next(p.ownedTaunts), nil)
+	eq(p.challenges.wild.state, "Idle")
+	eq(p.challenges.king, false)
+	eq(p.awardReceipts.r1.skin, "Ice")
+	eq(p.purchaseReceipts.op.item, "Fire")
+	local twice = ProfileRules.read(p)
+	eq(twice.trophies, 7)
+	eq(twice.migratedFromVersion, 4)
+	eq(old.schemaVersion, 4, "the stored value is not touched")
+	eq(ProfileRules.read({ schemaVersion = 5, lifetimeWins = 1 }), nil, "damaged V5")
+	local odd = ProfileRules.read({
+		schemaVersion = 5,
+		lifetimeWins = 1,
+		trophies = 1,
+		ownedTaunts = "x",
+		challenges = { king = "yes", wild = { state = "Active", streak = 99, attempt = -4 } },
+	})
+	eq(odd.challenges.king, false)
+	eq(odd.challenges.wild.streak, 2, "never complete by accident")
+end)
+test("punch: reach, arc, height and Skull", function()
+	local hits = function(x, z, y, width)
+		return TauntRules.punchReaches(Config, x, y or 0, z, 0, -1, width or 1)
+	end
+	eq(hits(0, -5), true)
+	eq(hits(0, -5.01), false, "too far")
+	eq(hits(0, 3), false, "behind")
+	eq(hits(3, -3), true, "at forty-five degrees")
+	eq(hits(3.2, -3), false, "past it")
+	eq(hits(3.2, -3, 0, 1.1), true, "with Skull")
+	eq(hits(3.4, -3, 0, 1.1), false, "not that far")
+	eq(hits(0, -5.01, 0, 1.1), false, "Skull adds no reach")
+	eq(hits(0, -2, 8), false, "another floor")
+end)
+test("syringe: aim, one launch per aim, recovery, and never out of throws", function()
+	local g = TauntRules.injector()
+	eq(TauntRules.injectorFire(Config, g, 0, 0), false, "not aiming")
+	eq(TauntRules.injectorAim(Config, g, 0), true)
+	eq(TauntRules.injectorAim(Config, g, 0.1), false, "already aiming")
+	eq(TauntRules.injectorFire(Config, g, 1, g.session - 1), false, "an old aim")
+	eq(TauntRules.injectorFire(Config, g, 1, g.session), true)
+	eq(TauntRules.injectorFire(Config, g, 1, g.session), false, "twice")
+	eq(TauntRules.injectorAim(Config, g, 1.8), false, "recovering")
+	eq(TauntRules.injectorAim(Config, g, 1.9), true)
+	TauntRules.injectorCancel(g)
+	eq(g.state, "Stowed")
+	eq(TauntRules.injectorAim(Config, g, 1.95), true, "cancelling costs nothing")
+	eq(
+		TauntRules.injectorFire(Config, g, 1.95 + Config.InjectorAimSeconds, g.session),
+		false,
+		"forgotten aim"
+	)
+	local now = 100
+	for _ = 1, 25 do
+		eq(TauntRules.injectorAim(Config, g, now), true)
+		eq(TauntRules.injectorFire(Config, g, now, g.session), true)
+		now += Config.InjectorRecoverySeconds
+	end
+end)
+test("syringe: falls as it flies, and stops at its time or its range", function()
+	local _, y = TauntRules.flight(Config, 0, 5, 0, 0, 0, -1, 0.35)
+	eq(math.abs((5 - y) - 3.92) < 0.01, true, "about four studs by 0.35 s")
+	eq(math.abs(TauntRules.flightTime(Config, 0, -1) - 36 / 54) < 1e-9, true, "range first")
+	eq(TauntRules.flightTime(Config, 0, -0.5), 0.85, "time first")
+	local _, _, z = TauntRules.flight(Config, 0, 0, 0, 0, 0, -1, TauntRules.flightTime(Config, 0, -1))
+	eq(math.abs(z + 36) < 1e-9, true)
+	local x, up, forward = TauntRules.clampPitch(0, 0.99, -0.141, 60)
+	eq(math.abs(up - math.sin(math.rad(60))) < 1e-9, true)
+	eq(math.abs(x * x + up * up + forward * forward - 1) < 1e-9, true, "still a direction")
+end)
+test("syringe: two on one tick go by touch, then by throw", function()
+	eq(TauntRules.earlier(1, 9, 2, 3), true)
+	eq(TauntRules.earlier(2, 3, 2, 9), true)
+	eq(TauntRules.earlier(2, 9, 2, 3), false)
+end)
+test("alert and protect: the nearest inside, and ties keep the roster's order", function()
+	local list = { { key = "a", distance = 9 }, { key = "b", distance = 4 }, { key = "c", distance = 4 } }
+	eq(TauntRules.nearest(list, 18), "b")
+	eq(TauntRules.nearest(list, 3), nil)
+	eq(TauntRules.nearest({ { key = "a", distance = 18 } }, 18), "a", "on the edge")
+end)
+test("speeds: Scream doubles, Freeze beats it, and the clock keeps running", function()
+	local at = function(frozen, breaking, boosted, screaming)
+		return MovementRules.speed(Config, 16, frozen, breaking, boosted, screaming)
+	end
+	eq(at(false, false, false, true), 32)
+	eq(at(true, false, false, true), 0)
+	eq(at(false, false, false, false), 16)
+end)
+test("Skull: four studs become 4.4, sideways only", function()
+	local half = ContactRules.widen(0, 1.1)
+	eq(math.abs(half * 2 - 4.4) < 1e-9, true)
+	eq(ContactRules.widen(0.15, 1), 2, "nothing without it")
+	local touch = function(x, z, width)
+		return ContactRules.touching(
+			{ x = 0, y = 0, z = 0, yaw = 0, half = ContactRules.widen(0.15, width) },
+			{ x = x, y = 0, z = z, yaw = 0 },
+			0.15
+		)
+	end
+	eq(touch(4.14, 0, 1), true)
+	eq(touch(4.2, 0, 1), false)
+	eq(touch(4.2, 0, 1.1), true)
+	eq(touch(4.4, 0, 1.1), false)
+	eq(touch(0, -1.16, 1.1), false, "no farther forwards")
+	eq(touch(0, -1.14, 1.1), true)
+	local wide = TauntRules.widen(30, 1.1)
+	eq(math.abs(math.tan(math.rad(wide)) / math.tan(math.rad(30)) - 1.1) < 1e-9, true, "flame")
+	eq(math.abs(TauntRules.widen(TauntRules.widen(30, 1), 1) - 30) < 1e-9, true, "never builds up")
+end)
+test("Beast's seat: a reservation wins with 2, 3 and 4 bots, and a wish to hide is kept", function()
+	for bots = 2, 4 do
+		local entries = { { human = true, wish = "Beast" } }
+		for _ = 1, bots do
+			table.insert(entries, { human = false })
+		end
+		eq(table.concat(SeatRules.pool(entries), ","), "1")
+		entries[1].wish = "Hider"
+		eq(table.find(SeatRules.pool(entries), 1), nil)
+		eq(#SeatRules.pool(entries), bots)
+		entries[1].wish = nil
+		eq(#SeatRules.pool(entries), bots + 1)
+	end
+	local people = { { human = true, wish = "Beast" }, { human = true, wish = "Hider" }, { human = true } }
+	eq(#SeatRules.pool(people), 3, "wishes count for nothing without bots")
+	local mixed = { { human = true, wish = "Hider" }, { human = true }, { human = false } }
+	eq(table.concat(SeatRules.pool(mixed), ","), "2,3")
+	eq(SeatRules.canReserve(2, nil, "a"), true)
+	eq(SeatRules.canReserve(2, "b", "a"), false)
+	eq(SeatRules.canReserve(2, "a", "a"), true)
+	eq(SeatRules.canReserve(0, nil, "a"), false)
+end)
+test("bots: they stay 3 to 7 seconds and prefer cover that breaks the view", function()
+	eq(BotRules.patience(0), 3)
+	eq(BotRules.patience(1), 7)
+	local base =
+		{ walk = 30, danger = 30, away = 1, hidden = true, exits = 2, otherRoom = true, recent = false }
+	local function with(key, value)
+		local copy = table.clone(base)
+		copy[key] = value
+		return BotRules.cover(copy)
+	end
+	local good = BotRules.cover(base)
+	eq(good > with("hidden", false), true)
+	eq(good > with("away", -1), true)
+	eq(good > with("recent", true), true)
+	eq(good > with("exits", 0), true)
+end)
+test("duel: ten punches however many swings, one shot loses, and time runs out", function()
+	local d = DuelRules.new(Config, 0)
+	eq(DuelRules.swing(Config, d, 1), false, "countdown")
+	eq(DuelRules.shot(d, 1), false)
+	eq(DuelRules.step(d, 3), true)
+	local now = 3
+	for _ = 1, 4 do -- misses
+		eq(DuelRules.swing(Config, d, now), true)
+		eq(DuelRules.swing(Config, d, now + 0.5), false, "recovering")
+		now += Config.PunchRecoverySeconds
+	end
+	for hit = 1, 10 do
+		eq(DuelRules.swing(Config, d, now), true)
+		eq(DuelRules.land(d, now), true)
+		eq(d.health, 10 - hit)
+		now += Config.PunchRecoverySeconds
+	end
+	eq(d.state, "Won")
+	eq(DuelRules.land(d, now), false, "an eleventh")
+	eq(DuelRules.shot(d, now), false, "too late")
+	d = DuelRules.new(Config, 0)
+	DuelRules.step(d, 3)
+	eq(DuelRules.shot(d, 4), true)
+	eq(d.state, "Lost")
+	eq(DuelRules.land(d, 4), false)
+	d = DuelRules.new(Config, 0)
+	DuelRules.step(d, 3)
+	eq(DuelRules.land(d, 183), false, "at the end")
+	eq(DuelRules.step(d, 183), true)
+	eq(d.state, "Lost")
+	d = DuelRules.new(Config, 0)
+	DuelRules.cancel(d, "x")
+	eq(d.state, "Ended")
 end)
 
 print(`rules: {passed} passed, {failed} failed`)

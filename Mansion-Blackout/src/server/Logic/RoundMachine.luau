@@ -6,14 +6,36 @@
 -- A round is "Qualifying" (people only, wins are saved) or "Practice" (a bot or a developer preview is
 -- in it, nothing is saved). That is fixed when the roster locks and never changes.
 
+-- Two Hiders can change what they are in the middle of a round, and stay in it:
+--   "Mini"  - the first to land three syringes joins the Beast. Only one per round, ever.
+--   "Angel" - tagged while armed. Still on the Hiders' side, but no longer a living Hider.
+export type Role = "Seeker" | "Hider" | "Mini" | "Angel"
+export type Cause = "Tag" | "Conversion" | "Forfeit"
+-- What someone had earned before the round locked. Nothing gained later counts for this round.
+export type Perks = { king: boolean?, skull: boolean?, wild: number? }
+
 export type Participant = {
 	id: string,
-	role: "Seeker" | "Hider",
+	initialRole: "Seeker" | "Hider",
+	role: Role,
 	status: "Active" | "Eliminated" | "Forfeited",
+	cause: Cause?, -- why they stopped being a living Hider; never changes once set
+	left: boolean, -- gone for good: no bonus, no win
+	revision: number, -- goes up with every change of role, so an old request cannot use a new power
+	punches: number, -- that landed
+	perks: Perks,
 	eliminationTime: number?,
 }
 
-export type Award = { id: string, reason: string, amount: number, candidate: string }
+-- One per person in a finished qualifying round who gets or loses something.
+export type Award = {
+	id: string,
+	reason: string,
+	amount: number, -- 0 without a win
+	candidate: string,
+	bonus: number,
+	wild: { attempt: number, decision: string }?,
+}
 
 export type Rules = {
 	canStart: (number, number) -> boolean,
@@ -29,6 +51,8 @@ export type Hooks = {
 	prepare: () -> boolean, -- lock loadout, build the map, place players; false aborts the round
 	huntStarted: () -> boolean, -- release the Hunter; false aborts the round
 	participantOut: (id: string, status: string) -> (),
+	roleChanged: ((id: string, role: string) -> ())?, -- to Mini or Angel
+	quit: ((roundId: string, id: string, attempt: number) -> ())?, -- walked out of Call of the Wild
 	roundEnded: () -> (),
 	award: (roundId: string, awards: { Award }, completedAt: number) -> (),
 	cleanup: () -> (),
@@ -45,6 +69,9 @@ export type Deps = {
 	rareDraw: () -> number, -- a whole number from 1 to 200, once for each winner
 	newId: () -> string,
 	readyIds: () -> { string }, -- people first, then bots
+	perks: ((id: string) -> Perks)?,
+	verdict: ((id: string) -> string)?, -- "Protected", "Angel" or "Eliminated", for a confirmed hit
+	closing: (() -> boolean)?, -- the server is shutting down: nobody is quitting
 	hooks: Hooks,
 }
 
@@ -64,6 +91,8 @@ function RoundMachine.new(deps: Deps)
 		participants = {} :: { [string]: Participant },
 		seekerId = nil :: string?,
 		huntStartedAt = 0,
+		beastHealth = deps.config.BeastHealth :: number,
+		miniClaimedBy = nil :: string?, -- stays set even if they leave: the seat is used up
 		summary = nil :: any,
 	}, RoundMachine)
 end
@@ -101,10 +130,10 @@ function RoundMachine.isActive(self: RoundMachine, id: string, role: string): bo
 	return participant ~= nil and participant.role == role and participant.status == "Active"
 end
 
-local function count(self: RoundMachine, status: string): number
+local function count(self: RoundMachine, cause: Cause): number
 	local total = 0
 	for _, participant in self.participants do
-		if participant.role == "Hider" and participant.status == status then
+		if participant.cause == cause then
 			total += 1
 		end
 	end
@@ -112,7 +141,7 @@ local function count(self: RoundMachine, status: string): number
 end
 
 -- Freezes the result and works out who won, once, without yielding.
-local function finish(self: RoundMachine, outcome: string, reason: string)
+local function finish(self: RoundMachine, outcome: string, reason: string, knockout: boolean?)
 	if not RoundMachine.isLive(self) then
 		return -- already ended; a round only ends once
 	end
@@ -129,31 +158,46 @@ local function finish(self: RoundMachine, outcome: string, reason: string)
 		end
 	end
 	local winners: { [string]: number } = {}
+	local reasons: { [string]: string } = if outcome == "SeekerWins"
+		then { Seeker = "BeastAllTags", Mini = "MiniWithBeast" }
+		elseif outcome == "HidersSurvive" then { Hider = "HiderSurvived", Angel = "AngelWithHiders" }
+		else {}
 	local awards: { Award } = {}
-	local function win(id: string, why: string)
-		winners[id] = multiplier
-		if self.mode == "Qualifying" and rules.isHuman(id) then
-			-- The rare drop is fixed here, with the result. Saving it later can never draw again.
+	for _, id in self.roster do
+		local participant = self.participants[id]
+		if not participant or participant.left then
+			continue
+		end
+		local why = if participant.status == "Active" then reasons[participant.role] else nil
+		if why then
+			winners[id] = multiplier
+		end
+		if self.mode ~= "Qualifying" or next(reasons) == nil or not rules.isHuman(id) then
+			continue
+		end
+		local perks = participant.perks
+		local bonus = if perks.king and participant.initialRole == "Hider" then 1 else 0
+		if why or bonus > 0 or perks.wild then
 			table.insert(awards, {
 				id = id,
-				reason = why,
-				amount = multiplier,
-				candidate = rules.candidate(self.deps.rareDraw()),
+				reason = why or "Lost",
+				amount = if why then multiplier else 0,
+				-- The rare drop is fixed here, with the result. Saving it later can never draw again.
+				candidate = if why then rules.candidate(self.deps.rareDraw()) else "Trophies",
+				bonus = bonus,
+				wild = if perks.wild
+					then { attempt = perks.wild, decision = if why then "Win" else "Loss" }
+					else nil,
 			})
-		end
-	end
-	if outcome == "SeekerWins" and self.seekerId then
-		win(self.seekerId, "BeastAllTags")
-	elseif outcome == "HidersSurvive" then
-		for _, id in survivors do
-			win(id, "HiderSurvived")
 		end
 	end
 	self.summary = {
 		outcome = outcome,
 		reason = reason,
-		tags = count(self, "Eliminated"),
-		forfeits = count(self, "Forfeited"),
+		knockout = knockout == true,
+		tags = count(self, "Tag"),
+		conversions = count(self, "Conversion"),
+		forfeits = count(self, "Forfeit"),
 		survivors = #survivors,
 		elapsed = if self.huntStartedAt > 0 then math.max(0, now - self.huntStartedAt) else 0,
 		winners = winners,
@@ -176,6 +220,8 @@ local function clearRound(self: RoundMachine)
 	self.seekerId = nil
 	self.roundId = ""
 	self.huntStartedAt = 0
+	self.beastHealth = self.deps.config.BeastHealth
+	self.miniClaimedBy = nil
 	self.summary = nil
 end
 
@@ -195,8 +241,13 @@ local function startRound(self: RoundMachine, ready: { string })
 	for _, id in self.roster do
 		self.participants[id] = {
 			id = id,
+			initialRole = if id == seekerId then "Seeker" else "Hider",
 			role = if id == seekerId then "Seeker" else "Hider",
 			status = "Active",
+			left = false,
+			revision = 1,
+			punches = 0,
+			perks = if self.deps.perks then self.deps.perks(id) else {},
 		}
 	end
 
@@ -213,7 +264,7 @@ end
 local function resolve(self: RoundMachine)
 	local outcome = self.deps.rules.outcome(
 		#RoundMachine.activeHiders(self),
-		count(self, "Eliminated"),
+		count(self, "Tag") + count(self, "Conversion"),
 		RoundMachine.hiderTotal(self),
 		self.deps.now(),
 		self.deadline
@@ -270,9 +321,28 @@ local function takeOut(self: RoundMachine, id: string, status: "Eliminated" | "F
 		return false
 	end
 	participant.status = status
+	participant.cause = if status == "Eliminated" then "Tag" else "Forfeit"
+	participant.left = status == "Forfeited"
 	participant.eliminationTime = self.deps.now()
 	self.revision += 1
 	self.deps.hooks.participantOut(id, status)
+	return true
+end
+
+-- A living Hider becomes something else and stays in the round.
+local function transform(self: RoundMachine, id: string, role: Role, cause: Cause): boolean
+	local participant = self.participants[id]
+	if not participant or participant.role ~= "Hider" or participant.status ~= "Active" then
+		return false
+	end
+	participant.role = role
+	participant.cause = cause
+	participant.revision += 1
+	participant.eliminationTime = self.deps.now()
+	self.revision += 1
+	if self.deps.hooks.roleChanged then
+		self.deps.hooks.roleChanged(id, role)
+	end
 	return true
 end
 
@@ -284,8 +354,16 @@ local function afterRemoval(self: RoundMachine)
 	end
 end
 
--- Tags several Hiders at once (the room sweep) so the result is judged only after all of them.
--- Returns the ids actually tagged. Only valid strictly before the deadline.
+-- May a Hider's action still change this round?
+local function open(self: RoundMachine, roundId: string): boolean
+	return self.phase == "HuntPhase"
+		and roundId == self.roundId
+		and not self.deps.rules.isExpired(self.deps.now(), self.deadline)
+end
+
+-- The only way a Beast's hit takes effect, whatever the weapon. Several Hiders at once (the room sweep) are
+-- judged together, and the result only after all of them. A protected Hider is simply not tagged.
+-- Returns the ids actually tagged, including any who became Angels. Only valid strictly before the deadline.
 function RoundMachine.tagMany(
 	self: RoundMachine,
 	roundId: string,
@@ -293,14 +371,18 @@ function RoundMachine.tagMany(
 	targetIds: { string }
 ): { string }
 	local tagged = {}
-	if self.phase ~= "HuntPhase" or roundId ~= self.roundId or seekerId ~= self.seekerId then
-		return tagged
-	end
-	if self.deps.rules.isExpired(self.deps.now(), self.deadline) then
+	if not open(self, roundId) or seekerId ~= self.seekerId then
 		return tagged
 	end
 	for _, id in targetIds do
-		if takeOut(self, id, "Eliminated") then
+		if not RoundMachine.isActive(self, id, "Hider") then
+			continue
+		end
+		local verdict = if self.deps.verdict then self.deps.verdict(id) else "Eliminated"
+		if
+			(verdict == "Angel" and transform(self, id, "Angel", "Tag"))
+			or (verdict == "Eliminated" and takeOut(self, id, "Eliminated"))
+		then
 			table.insert(tagged, id)
 		end
 	end
@@ -314,18 +396,77 @@ function RoundMachine.tag(self: RoundMachine, roundId: string, seekerId: string,
 	return #RoundMachine.tagMany(self, roundId, seekerId, { targetId }) == 1
 end
 
-local function lost(self: RoundMachine, id: string, verb: string)
+-- One punch that landed. The tenth ends the round for the Hiders, before anything else can happen.
+-- Returns whether it counted.
+function RoundMachine.punch(self: RoundMachine, roundId: string, id: string): boolean
 	local participant = self.participants[id]
-	if not RoundMachine.isLive(self) or not participant then
+	if
+		not open(self, roundId)
+		or not RoundMachine.isActive(self, id, "Hider")
+		or participant.punches >= self.deps.config.PunchesEach
+		or self.beastHealth <= 0
+	then
+		return false
+	end
+	participant.punches += 1
+	self.beastHealth -= 1
+	self.revision += 1
+	if self.beastHealth == 0 then
+		finish(self, "HidersSurvive", "The Beast was knocked out.", true)
+	end
+	return true
+end
+
+-- Third syringe: the first Hider to get here takes the one Mini Beast seat.
+function RoundMachine.convert(self: RoundMachine, roundId: string, id: string): boolean
+	if not open(self, roundId) or self.miniClaimedBy or not RoundMachine.isActive(self, id, "Hider") then
+		return false
+	end
+	self.miniClaimedBy = id
+	transform(self, id, "Mini", "Conversion")
+	afterRemoval(self)
+	return true
+end
+
+-- Someone walked out of a round they were committed to.
+local function walkedOut(self: RoundMachine, participant: Participant)
+	participant.left = true
+	local quit = self.deps.hooks.quit
+	if
+		quit
+		and participant.perks.wild
+		and self.mode == "Qualifying"
+		and not (self.deps.closing and self.deps.closing())
+	then
+		quit(self.roundId, participant.id, participant.perks.wild)
+	end
+end
+
+local function lost(self: RoundMachine, id: string, verb: string, gone: boolean)
+	local participant = self.participants[id]
+	if not RoundMachine.isLive(self) or not participant or participant.left then
 		return
 	end
-	if id == self.seekerId then
+	-- Time is judged first: whoever leaves at or after the deadline has already played it out.
+	if self.phase == "HuntPhase" and self.deps.rules.isExpired(self.deps.now(), self.deadline) then
+		resolve(self)
+		return
+	end
+	-- Someone already tagged and back in the lobby may reset there; only leaving the game counts.
+	if participant.status ~= "Active" and not gone then
+		return
+	end
+	walkedOut(self, participant)
+	if participant.role == "Mini" or participant.role == "Angel" then
+		participant.status = "Forfeited" -- the cause stays: they were tagged or converted, fairly
+		participant.revision += 1
+		self.revision += 1
+		self.deps.hooks.participantOut(id, "Forfeited")
+		self.deps.hooks.changed()
+	elseif id == self.seekerId then
 		finish(self, "Aborted", `The Beast {verb}.`)
 	elseif self.phase == "HuntPhase" then
-		-- Time is judged first: a Hider who leaves at or after the deadline has already survived.
-		if self.deps.rules.isExpired(self.deps.now(), self.deadline) then
-			resolve(self)
-		elseif takeOut(self, id, "Forfeited") then
+		if takeOut(self, id, "Forfeited") then
 			afterRemoval(self)
 		end
 	elseif participant.status == "Active" then
@@ -339,11 +480,11 @@ function RoundMachine.abort(self: RoundMachine, reason: string)
 end
 
 function RoundMachine.playerLeft(self: RoundMachine, id: string)
-	lost(self, id, "left the game")
+	lost(self, id, "left the game", true)
 end
 
 function RoundMachine.playerDied(self: RoundMachine, id: string)
-	lost(self, id, "was lost")
+	lost(self, id, "was lost", false)
 end
 
 return RoundMachine

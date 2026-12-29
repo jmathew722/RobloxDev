@@ -33,6 +33,13 @@ function ActorService.addBot(slot: number): Actor
 	return actor
 end
 
+-- The robot in one person's King's Challenge. It is not a practice bot and never joins a round.
+function ActorService.addRobot(userId: number): Actor
+	local actor: Actor = { key = ActorRules.robotKey(userId), name = "Robot" }
+	bots[actor.key] = actor
+	return actor
+end
+
 function ActorService.removeBot(key: string)
 	bots[key] = nil
 end

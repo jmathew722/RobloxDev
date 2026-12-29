@@ -4,6 +4,7 @@
 -- Everything here is pure, so UpdateAsync may run it more than once.
 
 local Catalog = require("./Catalog")
+local ChallengeRules = require("./ChallengeRules")
 local RewardRules = require("./RewardRules")
 local StatsRules = require("./StatsRules")
 
@@ -12,15 +13,18 @@ local ProfileRules = {}
 -- What a round really paid, fixed when it was saved.
 export type AwardReceipt = {
 	amount: number, -- lifetime wins
-	trophies: number,
+	trophies: number, -- with the bonus
+	bonus: number?, -- of those, how many King's Foot gave
 	completedAt: number,
 	candidate: string?,
 	skin: string?, -- won for the first time, instead of the trophies
 }
 export type Award = {
 	roundId: string,
-	amount: number,
+	amount: number, -- lifetime wins, 0 for someone who did not win
 	candidate: RewardRules.Candidate, -- drawn once, when the round ended
+	bonus: number?, -- King's Foot, fixed when the round locked
+	wild: { attempt: number, decision: ChallengeRules.Decision }?, -- what this round did to Call of the Wild
 	completedAt: number,
 }
 export type Profile = {
@@ -30,19 +34,22 @@ export type Profile = {
 	hunterStats: StatsRules.Stats,
 	ownedWeapons: { [string]: boolean }, -- bought with trophies
 	ownedEarnedSkins: { [string]: boolean }, -- bought with trophies or won. Never a game pass.
+	ownedTaunts: { [string]: boolean }, -- Hider roles bought with trophies
+	challenges: ChallengeRules.Challenges,
 	preferences: Catalog.Loadout,
 	awardReceipts: { [string]: AwardReceipt }, -- by roundId
 	purchaseReceipts: { [string]: any }, -- by operation id
 	migratedFromVersion: number?,
 }
 
-ProfileRules.VERSION = 4
+ProfileRules.VERSION = 5
 ProfileRules.MAX_AWARD = 5
 ProfileRules.RECEIPT_KEEP_SECONDS = 7 * 24 * 3600
 -- Retrying stops long before a receipt may be pruned.
 ProfileRules.RETRY_LIMIT_SECONDS = 3600
 
 local EARNED_SKINS = { "Fire", "Ice", "Electric" }
+local TAUNTS = { "ShoutSlap", "Angel", "Extractor" }
 
 function ProfileRules.fresh(): Profile
 	return {
@@ -52,6 +59,8 @@ function ProfileRules.fresh(): Profile
 		hunterStats = StatsRules.fresh(),
 		ownedWeapons = {},
 		ownedEarnedSkins = {},
+		ownedTaunts = {},
+		challenges = ChallengeRules.fresh(),
 		preferences = table.clone(Catalog.default),
 		awardReceipts = {},
 		purchaseReceipts = {},
@@ -66,7 +75,7 @@ local function whole(value: any): number?
 end
 
 -- V2 kept one number, "wins". Those wins become both lifetime wins and the first trophies, once: after
--- this the record is version 4 and never comes through here again.
+-- this the record is in the current version and never comes through here again.
 local function fromV2(stored: any): Profile?
 	local wins = whole(stored.wins)
 	if not wins then
@@ -102,7 +111,7 @@ function ProfileRules.read(stored: any): Profile?
 	local version = stored.schemaVersion
 	if version == 2 then
 		return fromV2(stored)
-	elseif version ~= 3 and version ~= ProfileRules.VERSION then
+	elseif version ~= 3 and version ~= 4 and version ~= ProfileRules.VERSION then
 		return nil
 	end
 	local lifetime = whole(stored.lifetimeWins)
@@ -112,7 +121,9 @@ function ProfileRules.read(stored: any): Profile?
 	end
 	local profile = ProfileRules.fresh()
 	profile.lifetimeWins, profile.trophies = lifetime, trophies
-	profile.migratedFromVersion = if version == 3 then 3 else stored.migratedFromVersion
+	profile.migratedFromVersion = if version == ProfileRules.VERSION
+		then stored.migratedFromVersion
+		else version
 	local skins = if version == 3 then stored.ownedSkins else stored.ownedEarnedSkins
 	if type(skins) == "table" then
 		for _, id in EARNED_SKINS do
@@ -122,7 +133,16 @@ function ProfileRules.read(stored: any): Profile?
 			end
 		end
 	end
+	-- V4 had no Taunt Roles or challenges: they start empty and nothing else changes.
 	if version == ProfileRules.VERSION then
+		for _, id in TAUNTS do
+			if type(stored.ownedTaunts) == "table" and stored.ownedTaunts[id] == true then
+				profile.ownedTaunts[id] = true
+			end
+		end
+		profile.challenges = ChallengeRules.read(stored.challenges)
+	end
+	if version ~= 3 then
 		profile.hunterStats = StatsRules.read(stored.hunterStats)
 		if type(stored.ownedWeapons) == "table" and stored.ownedWeapons.Flamethrower == true then
 			profile.ownedWeapons.Flamethrower = true
@@ -146,6 +166,7 @@ function ProfileRules.read(stored: any): Profile?
 				profile.awardReceipts[id] = {
 					amount = amount,
 					trophies = whole(receipt.trophies) or amount,
+					bonus = whole(receipt.bonus),
 					completedAt = receipt.completedAt,
 					candidate = receipt.candidate,
 					skin = receipt.skin,
@@ -167,7 +188,7 @@ end
 function ProfileRules.owned(profile: Profile?, passes: { [string]: boolean }, preview: boolean): Catalog.Owned
 	local items = table.clone(passes)
 	if profile then
-		for _, list in { profile.ownedWeapons, profile.ownedEarnedSkins } do
+		for _, list in { profile.ownedWeapons, profile.ownedEarnedSkins, profile.ownedTaunts } do
 			for id, has in list do
 				items[id] = items[id] or has
 			end
@@ -176,9 +197,10 @@ function ProfileRules.owned(profile: Profile?, passes: { [string]: boolean }, pr
 	return { wins = if profile then profile.lifetimeWins else 0, items = items, preview = preview }
 end
 
--- Pays one round, once, however often it is retried. The receipt records what was really given, so a
+-- Settles one round for one person, once, however often it is retried. The receipt records what was really given, so a
 -- replay reports the same thing even if the player owns more by then.
--- A rare skin replaces the trophies, never the lifetime wins. Someone who already has it gets trophies.
+-- A rare skin replaces the trophies, never the lifetime wins or the King's Foot bonus. Someone who already
+-- has it gets trophies. Losing can still pay the bonus, and always decides Call of the Wild.
 function ProfileRules.award(
 	profile: Profile,
 	award: Award,
@@ -186,7 +208,9 @@ function ProfileRules.award(
 	now: number
 ): Profile
 	local amount, roundId = award.amount, award.roundId
-	assert(amount >= 1 and amount <= ProfileRules.MAX_AWARD and amount % 1 == 0, "bad award")
+	local bonus = award.bonus or 0
+	assert(bonus == 0 or bonus == 1, "bad bonus")
+	assert(amount >= 0 and amount <= ProfileRules.MAX_AWARD and amount % 1 == 0, "bad award")
 	local copy = table.clone(profile)
 	copy.awardReceipts = {}
 	for id, receipt in profile.awardReceipts do
@@ -199,12 +223,12 @@ function ProfileRules.award(
 		return copy
 	end
 	local skin: string? = nil
-	if award.candidate ~= "Trophies" then
+	if amount > 0 and award.candidate ~= "Trophies" then
 		if not (profile.ownedEarnedSkins[award.candidate] or passes[award.candidate]) then
 			skin = award.candidate
 		end
 	end
-	local trophies = if skin then 0 else amount
+	local trophies = (if skin then 0 else amount) + bonus
 	copy.lifetimeWins += amount
 	copy.trophies += trophies
 	if skin then
@@ -214,15 +238,21 @@ function ProfileRules.award(
 	copy.awardReceipts[roundId] = {
 		amount = amount,
 		trophies = trophies,
+		bonus = bonus,
 		completedAt = award.completedAt,
 		candidate = award.candidate,
 		skin = skin,
 	}
+	if award.wild then
+		copy.challenges = ChallengeRules.settle(profile.challenges, award.wild.attempt, award.wild.decision)
+	end
 	return copy
 end
 
 local function shelf(id: any): (string?, number)
-	for slot, key in { weapon = "ownedWeapons", skin = "ownedEarnedSkins" } :: { [string]: string } do
+	for slot, key in
+		{ weapon = "ownedWeapons", skin = "ownedEarnedSkins", taunt = "ownedTaunts" } :: { [string]: string }
+	do
 		local item = Catalog.find(slot, id)
 		if item and item.trophies then
 			return key, item.trophies
@@ -231,7 +261,7 @@ local function shelf(id: any): (string?, number)
 	return nil, 0
 end
 
--- Spends trophies on the Flamethrower or the Fire skin. Owning it is the permanent proof of purchase,
+-- Spends trophies on the Flamethrower, the Fire skin or a Taunt Role. Owning it is the permanent proof of purchase,
 -- so a repeat is free.
 function ProfileRules.buy(profile: Profile, id: any, operationId: string, now: number): (Profile?, string)
 	local key, price = shelf(id)
@@ -284,6 +314,25 @@ function ProfileRules.upgrade(
 	copy.purchaseReceipts[operationId] =
 		{ stat = kind, from = level, to = level + 1, trophies = StatsRules.COST, at = now }
 	return copy, "Upgraded"
+end
+
+-- King's Challenge beaten: the check mark and King's Foot, for good. Doing it again changes nothing.
+function ProfileRules.beatKing(profile: Profile): Profile
+	local copy = table.clone(profile)
+	copy.challenges = table.clone(profile.challenges)
+	copy.challenges.king = true
+	return copy
+end
+
+-- Starts (or restarts) Call of the Wild. nil when it is already running or finished.
+function ProfileRules.activateWild(profile: Profile): Profile?
+	local challenges = ChallengeRules.activate(profile.challenges)
+	if not challenges then
+		return nil
+	end
+	local copy = table.clone(profile)
+	copy.challenges = challenges
+	return copy
 end
 
 -- nil when the item does not exist or is not owned. Touches preferences only.

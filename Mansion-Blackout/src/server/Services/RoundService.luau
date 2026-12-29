@@ -7,12 +7,15 @@ local Shared = ReplicatedStorage.Shared
 local ActorRules = require(Shared.ActorRules)
 local Catalog = require(Shared.Catalog)
 local NetNames = require(Shared.NetNames)
+local TauntService = require(script.Parent.TauntService)
+local DuelService = require(script.Parent.DuelService)
 local RoundRules = require(Shared.RoundRules)
 local Outfits = require(Shared.Outfits)
 local RewardRules = require(Shared.RewardRules)
 local StatsRules = require(Shared.StatsRules)
 local WheelRules = require(Shared.WheelRules)
 local RoundMachine = require(script.Parent.Parent.Logic.RoundMachine)
+local SeatRules = require(script.Parent.Parent.Logic.SeatRules)
 local AbilityService = require(script.Parent.AbilityService)
 local AdminRoomService = require(script.Parent.AdminRoomService)
 local ActorService = require(script.Parent.ActorService)
@@ -39,7 +42,10 @@ local config = Settings.values
 local random = Random.new()
 local locked: Catalog.Loadout = table.clone(Catalog.default)
 local lockedStats: StatsRules.Stats = StatsRules.fresh()
-local rolePreference: { [Player]: string } = {} -- "Auto", "Beast" or "Hider", for one person with bots
+local rolePreference: { [Player]: string } = {} -- "Auto", "Beast" or "Hider", for the next round with bots
+local seat: Player? = nil -- who has reserved the Beast's place in it
+local lockedTaunts: { [string]: string } = {}
+local closing = false
 local machine: RoundMachine.RoundMachine
 
 local function now(): number
@@ -89,7 +95,7 @@ local function modeOf(roster: { string }): string
 end
 
 local function pick(roster: { string }): number
-	local people: { number }, bots: { number } = {}, {}
+	local entries: { SeatRules.Entry } = {}
 	for index, key in roster do
 		local actor = ActorService.get(key)
 		if
@@ -101,18 +107,18 @@ local function pick(roster: { string }): number
 		then
 			return index
 		end
-		table.insert(if ActorRules.isHuman(key) then people else bots, index)
+		table.insert(entries, {
+			human = actor ~= nil and actor.player ~= nil,
+			wish = actor and actor.player and rolePreference[actor.player],
+		})
 	end
-	if #people == 1 and #bots > 0 then
-		local actor = ActorService.get(roster[people[1]])
-		local wish = actor and actor.player and rolePreference[actor.player]
-		if wish == "Beast" then
-			return people[1]
-		elseif wish == "Hider" then
-			return bots[random:NextInteger(1, #bots)]
-		end
-	end
-	return random:NextInteger(1, #roster)
+	local pool = SeatRules.pool(entries)
+	return pool[random:NextInteger(1, #pool)]
+end
+
+-- A wish is for one round only.
+local function clearWishes()
+	rolePreference, seat = {}, nil
 end
 
 function RoundService.hunter(): Actor?
@@ -131,6 +137,7 @@ end
 
 local function isFree(player: Player): boolean
 	return not (machine:isLive() and machine.participants[ActorRules.humanKey(player.UserId)])
+		and not DuelService.isDueling(player)
 end
 
 local function sendSnapshot(player: Player, ready: { string })
@@ -166,6 +173,8 @@ local function sendSnapshot(player: Player, ready: { string })
 			then config.VisionDistance
 			else StatsRules.visionRange(config, lockedStats),
 		rolePreference = rolePreference[player] or "Auto",
+		seatHolder = if seat then seat.DisplayName else "",
+		dueling = DuelService.isDueling(player),
 		broken = MapService.brokenGroups(),
 		summary = machine.summary,
 	})
@@ -205,9 +214,21 @@ local function prepare(): boolean
 	-- The Beast's loadout and upgrades are fixed here for the whole round. Hiders carry nothing.
 	locked = if beast.player then ProfileService.loadout(beast.player) else table.clone(Catalog.default)
 	lockedStats = if beast.player then ProfileService.stats(beast.player) else StatsRules.fresh()
+	-- Hiders keep the Taunt Role they had chosen when the round locked.
+	lockedTaunts = {}
+	for _, actor in hiders do
+		lockedTaunts[actor.key] = if actor.player
+			then ProfileService.loadout(actor.player).taunt
+			else "NoTaunt"
+	end
+	clearWishes()
 	ProximityService.setCircle(locked.circle)
 	DetectionService.reset()
-	if not SpawnService.holdSeeker(beast) or not SpawnService.placeHiders(hiders) then
+	if
+		not SpawnService.wear(beast, 1)
+		or not SpawnService.holdSeeker(beast)
+		or not SpawnService.placeHiders(hiders)
+	then
 		return false
 	end
 	local body = ActorService.character(beast)
@@ -229,7 +250,8 @@ local function standDown()
 	AbilityService.clear()
 	ProximityService.reset()
 	DetectionService.reset()
-	MovementService.stopAll()
+	TauntService.clear()
+	MovementService.stopAll(machine.roster)
 end
 
 function RoundService.init()
@@ -253,6 +275,16 @@ function RoundService.init()
 		rareDraw = function()
 			return Settings.forcedRare or random:NextInteger(1, RewardRules.DRAWS)
 		end,
+		perks = function(key)
+			local actor = ActorService.get(key)
+			return if actor and actor.player then ProfileService.perks(actor.player) else {}
+		end,
+		verdict = function(key)
+			return TauntService.verdict(key, now())
+		end,
+		closing = function()
+			return closing
+		end,
 		newId = function()
 			return HttpService:GenerateGUID(false)
 		end,
@@ -270,14 +302,20 @@ function RoundService.init()
 				if not beast or not SpawnService.releaseSeeker(beast) then
 					return false
 				end
-				WeaponService.equip(beast, locked.weapon, lockedStats)
-				FlameService.equip(beast, locked.weapon, lockedStats, machine.roundId)
+				local widths: { [string]: number } = {}
+				for key, participant in machine.participants do
+					widths[key] = if participant.perks.skull then config.SkullWidth else 1
+				end
+				WeaponService.equip(beast, locked.weapon, lockedStats, widths[beast.key])
+				FlameService.equip(beast, locked.weapon, lockedStats, machine.roundId, widths[beast.key])
+				TauntService.begin(RoundService.activeHiders(), lockedTaunts, widths)
 				AbilityService.equip(beast, locked.ability, machine.roundId, now())
 				return true
 			end,
 			participantOut = function(key, status)
 				DetectionService.remove(key)
 				MovementService.stop(key)
+				TauntService.out(key)
 				local actor = ActorService.get(key)
 				if actor then
 					NetworkService.send(
@@ -290,6 +328,25 @@ function RoundService.init()
 					end
 				end
 			end,
+			roleChanged = function(key, role)
+				DetectionService.remove(key)
+				ProximityService.forget(key)
+				TauntService.become(key, role, RoundService.hunter(), function(body)
+					Outfits.beast(body, locked.skin)
+				end)
+			end,
+			quit = function(roundId, id, attempt)
+				local userId = ActorRules.userId(id)
+				if userId then
+					ProfileService.award(userId, {
+						roundId = roundId,
+						amount = 0,
+						candidate = "Trophies",
+						wild = { attempt = attempt, decision = "Quit" },
+						completedAt = math.floor(now()),
+					})
+				end
+			end,
 			roundEnded = standDown,
 			award = function(roundId, awards, completedAt)
 				for _, award in awards do
@@ -299,6 +356,8 @@ function RoundService.init()
 							roundId = roundId,
 							amount = award.amount,
 							candidate = award.candidate :: any,
+							bonus = award.bonus,
+							wild = award.wild :: any,
 							completedAt = math.floor(completedAt),
 						})
 					end
@@ -326,6 +385,16 @@ local function tidyBots()
 		BotService.trim(0)
 	elseif not machine:isLive() then
 		BotService.trim(ActorRules.trimBots(BotService.count(), humans, config.MaxPlayers))
+		-- Without bots the Beast is always drawn fairly, so a wish made for practice lapses.
+		if BotService.count() == 0 and next(rolePreference) then
+			for player in rolePreference do
+				NetworkService.send(NetNames.Notice, player, {
+					text = "No bots left: the Beast is chosen at random.",
+				})
+			end
+			clearWishes()
+			refresh()
+		end
 	end
 end
 
@@ -334,6 +403,7 @@ function RoundService.start()
 		SpawnService.markClientReady(player)
 		sendSnapshot(player, readyIds())
 		ProfileService.send(player)
+		TauntService.resend(player)
 	end)
 	NetworkService.on(NetNames.RequestMapReady, function(player: Player, roundId: any)
 		if roundId == machine.roundId then
@@ -358,10 +428,27 @@ function RoundService.start()
 		refresh()
 	end)
 	NetworkService.on(NetNames.RequestRole, function(player: Player, wish: any)
-		if (wish == "Auto" or wish == "Beast" or wish == "Hider") and isFree(player) then
-			rolePreference[player] = wish
-			refresh()
+		if (wish ~= "Auto" and wish ~= "Beast" and wish ~= "Hider") or machine:isLive() then
+			return
+		elseif not isFree(player) or (wish ~= "Auto" and BotService.count() == 0) then
+			return
 		end
+		if wish == "Beast" then
+			local holder = seat and seat.Name
+			if not SeatRules.canReserve(BotService.count(), holder, player.Name) then
+				NetworkService.send(
+					NetNames.Notice,
+					player,
+					{ text = `{(seat :: Player).DisplayName} has already asked to be the Beast.` }
+				)
+				return
+			end
+			seat = player
+		elseif seat == player then
+			seat = nil
+		end
+		rolePreference[player] = if wish == "Auto" then nil else wish
+		refresh()
 	end)
 	ProfileService.start(isFree, function(player)
 		ProfileService.send(player)
@@ -377,14 +464,23 @@ function RoundService.start()
 	SpectatorService.start(RoundService, function(player)
 		DetectionService.join(player, now())
 	end)
+	TauntService.start(RoundService, SpectatorService.all, SpectatorService.hunterWatchers)
+	DuelService.start(isFree)
 	SpawnService.start(function(actor)
 		machine:playerDied(actor.key)
+		DuelService.died(actor)
+	end)
+	game:BindToClose(function()
+		closing = true
 	end)
 	AdminRoomService.start(isFree)
 	Players.PlayerRemoving:Connect(function(player)
 		local key = ActorRules.humanKey(player.UserId)
 		SpawnService.forget(player)
 		rolePreference[player] = nil
+		if seat == player then
+			seat = nil
+		end
 		MovementService.stop(key)
 		machine:playerLeft(key)
 		-- Bots never play on by themselves.
@@ -438,6 +534,53 @@ function RoundService.activeHiders(): { Actor }
 		end
 	end
 	return actors
+end
+
+function RoundService.participant(actor: Actor): any
+	return machine.participants[actor.key]
+end
+
+-- Everyone still in the round, whatever they are now.
+function RoundService.playing(): { Actor }
+	local actors = {}
+	for _, key in machine.roster do
+		local actor = ActorService.get(key)
+		if actor and RoundService.isPlaying(actor) then
+			table.insert(actors, actor)
+		end
+	end
+	return actors
+end
+
+-- May this person use a power of this role now? The revision must be the one they have today.
+function RoundService.mayAct(actor: Actor, roundId: any, revision: any, role: string): boolean
+	local participant = machine.participants[actor.key]
+	return machine.phase == "HuntPhase"
+		and roundId == machine.roundId
+		and participant ~= nil
+		and participant.revision == revision
+		and machine:isActive(actor.key, role)
+		and not RoundRules.isExpired(now(), machine.deadline)
+end
+
+function RoundService.isShielded(actor: Actor): boolean
+	return TauntService.isShielded(actor.key, now())
+end
+
+function RoundService.miniClaimed(): boolean
+	return machine.miniClaimedBy ~= nil
+end
+
+function RoundService.beastHealth(): number
+	return machine.beastHealth
+end
+
+function RoundService.punch(roundId: string, actor: Actor): boolean
+	return machine:punch(roundId, actor.key)
+end
+
+function RoundService.convert(roundId: string, actor: Actor): boolean
+	return machine:convert(roundId, actor.key)
 end
 
 function RoundService.tagMany(beast: Actor, targets: { Actor }): { string }

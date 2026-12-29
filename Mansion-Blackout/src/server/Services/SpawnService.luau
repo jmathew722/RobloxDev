@@ -14,6 +14,7 @@ local SpawnService = {}
 type Actor = ActorService.Actor
 
 local clientReady: { [Player]: boolean } = {} -- the client has booted and asked for a snapshot
+local dueling: { [Player]: boolean } = {}
 local inLobby: { [string]: boolean } = {}
 local loading: { [Player]: boolean } = {}
 local random = Random.new()
@@ -104,12 +105,16 @@ function SpawnService.releaseSeeker(actor: Actor): boolean
 	return placeAt(actor, MapService.layout.seekerSpawn)
 end
 
-local GROUP = "Avatars"
+local GROUP, ANGELS = "Avatars", "Angels"
 SpawnService.GROUP = GROUP
+SpawnService.ANGELS = ANGELS
 
 -- Puts a whole figure in another collision group, or back in the usual one.
 function SpawnService.setGroup(actor: Actor, group: string?)
 	local character = ActorService.character(actor)
+	if character then
+		character:SetAttribute("CollisionGroup", group) -- for parts that arrive later
+	end
 	for _, item in if character then character:GetDescendants() else {} do
 		if item:IsA("BasePart") then
 			item.CollisionGroup = group or GROUP
@@ -127,7 +132,8 @@ end
 local function ghost(character: Model)
 	local function apply(item: Instance)
 		if item:IsA("BasePart") then
-			item.CollisionGroup = GROUP
+			local special = character:GetAttribute("CollisionGroup")
+			item.CollisionGroup = if type(special) == "string" then special else GROUP
 		end
 	end
 	character.DescendantAdded:Connect(apply)
@@ -145,6 +151,7 @@ local function watchCharacter(actor: Actor, character: Model)
 	end
 	-- Names above heads would give Hiders away.
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	local lost = false
 	local function lose()
 		if lost or ActorService.character(actor) ~= character or (actor.player and loading[actor.player]) then
@@ -155,6 +162,9 @@ local function watchCharacter(actor: Actor, character: Model)
 		onDied(actor)
 		task.delay(Settings.values.RespawnSeconds, function()
 			if ActorService.get(actor.key) == actor and ActorService.character(actor) == character then
+				if actor.player and dueling[actor.player] then
+					return -- the duel sends them home
+				end
 				SpawnService.toLobby(actor)
 			end
 		end)
@@ -214,6 +224,70 @@ local function newBody(actor: Actor)
 	inLobby[actor.key] = true
 end
 
+-- Gives a person another body on the spot: the Beast's or the Mini's. Their own avatar comes back with
+-- the next trip to the lobby. Bots already have that body. Does not yield.
+function SpawnService.wear(actor: Actor, scale: number): boolean
+	local player, root = actor.player, ActorService.root(actor)
+	if not root then
+		return false
+	elseif not player then
+		return true
+	end
+	local model = AvatarService.new(player.Name)
+	local floor = root.Position.Y - root.Size.Y / 2 - (ActorService.humanoid(actor) :: Humanoid).HipHeight
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	if scale ~= 1 then
+		model:ScaleTo(scale)
+	end
+	local at = Vector3.new(root.Position.X, floor + 3 * scale + 0.1, root.Position.Z)
+	model:PivotTo(CFrame.lookAt(at, at + if look.Magnitude > 0.1 then look.Unit else Vector3.zAxis))
+	model:SetAttribute("Costume", true) -- its owner's client animates it: there is no Animate script
+	local old = player.Character
+	player.Character = model
+	model.Parent = workspace
+	if old and old.Parent then
+		old:Destroy()
+	end
+	return true
+end
+
+-- Through walls and people, and never in anybody's way.
+function SpawnService.makeAngel(actor: Actor)
+	SpawnService.setGroup(actor, ANGELS)
+	local character = ActorService.character(actor)
+	if character then
+		character:SetAttribute("Angel", true)
+	end
+end
+
+-- In a King's Challenge: out of the lobby, so no round can pick them.
+function SpawnService.setDueling(player: Player, on: boolean)
+	dueling[player] = on or nil
+	if on then
+		inLobby[ActorService.ofPlayer(player).key] = false
+	end
+end
+
+function SpawnService.isDueling(player: Player): boolean
+	return dueling[player] == true
+end
+
+function SpawnService.put(actor: Actor, position: Vector3): boolean
+	return place(actor, position)
+end
+
+-- A body for the robot, standing in its own arena.
+function SpawnService.robotBody(actor: Actor, position: Vector3): Model
+	local model = AvatarService.new(actor.key)
+	actor.model = model
+	model:PivotTo(CFrame.new(position + Vector3.new(0, 3.2, 0)))
+	model.Parent = botFolder
+	watchCharacter(actor, model)
+	animate(model);
+	(model:FindFirstChild("HumanoidRootPart") :: BasePart):SetNetworkOwner(nil)
+	return model
+end
+
 -- Loads a fresh character in the lobby. Yields.
 function SpawnService.toLobby(actor: Actor)
 	local player = actor.player
@@ -254,6 +328,10 @@ function SpawnService.start(diedCallback: (Actor) -> ())
 	botFolder.Parent = workspace
 	PhysicsService:RegisterCollisionGroup(GROUP)
 	PhysicsService:CollisionGroupSetCollidable(GROUP, GROUP, false)
+	PhysicsService:RegisterCollisionGroup(ANGELS)
+	for _, other in PhysicsService:GetRegisteredCollisionGroups() do
+		PhysicsService:CollisionGroupSetCollidable(ANGELS, other.name, false)
+	end
 	local function added(player: Player)
 		local actor = ActorService.ofPlayer(player)
 		player.CharacterAdded:Connect(function(character)
@@ -269,6 +347,7 @@ end
 
 function SpawnService.forget(player: Player)
 	clientReady[player], inLobby[ActorService.ofPlayer(player).key], loading[player] = nil, nil, nil
+	dueling[player] = nil
 end
 
 return SpawnService

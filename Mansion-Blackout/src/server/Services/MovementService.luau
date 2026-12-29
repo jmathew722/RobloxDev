@@ -17,6 +17,8 @@ type State = {
 	frozenUntil: number,
 	arrivingUntil: number, -- held until their device has the house
 	breakingUntil: number,
+	screamUntil: number,
+	follows: string?, -- the Mini Beast: always a little faster than the Beast really is
 	held: BasePart?,
 	push: { Instance }?, -- a dash in progress
 }
@@ -28,11 +30,23 @@ local JUMP = StarterPlayer.CharacterJumpPower
 local function release(key: string, state: State)
 	if state.held then
 		state.held.Anchored = false
-		if not ActorRules.isHuman(key) and state.held:IsDescendantOf(workspace) then
-			state.held:SetNetworkOwner(nil)
+		if state.held:IsDescendantOf(workspace) then
+			local actor = ActorService.get(key)
+			state.held:SetNetworkOwner(if actor then actor.player else nil)
 		end
 		state.held = nil
 	end
+end
+
+-- What the Mini measures itself against: the Beast's walk, with its circle or Wallbreaker, but never its
+-- freezes, dashes or the wait for the house.
+local function baseOf(state: State, now: number): number
+	local leader = state.follows and states[state.follows]
+	if not leader then
+		return state.base
+	end
+	return config.MiniSpeed
+		* MovementRules.speed(config, leader.base, false, now < leader.breakingUntil, leader.boosted)
 end
 
 local function apply(key: string, state: State)
@@ -53,7 +67,14 @@ local function apply(key: string, state: State)
 	elseif not frozen and state.held then
 		release(key, state)
 	end
-	local speed = MovementRules.speed(config, state.base, frozen, now < state.breakingUntil, state.boosted)
+	local speed = MovementRules.speed(
+		config,
+		baseOf(state, now),
+		frozen,
+		now < state.breakingUntil,
+		state.boosted,
+		now < state.screamUntil
+	)
 	if math.abs(humanoid.WalkSpeed - speed) > 0.001 then
 		humanoid.WalkSpeed = speed
 	end
@@ -68,15 +89,16 @@ end
 
 -- Starts a round for one actor with a clean slate. A player's own device moves their figure, so it would
 -- drop through any floor that has not loaded there yet: they are held until it has, or time is up.
-function MovementService.begin(key: string, base: number)
+function MovementService.begin(key: string, base: number, wait: boolean?)
 	MovementService.stop(key)
-	local wait = if ActorRules.isHuman(key) then config.MapWaitSeconds else 0
 	states[key] = {
 		base = base,
 		boosted = false,
 		frozenUntil = 0,
-		arrivingUntil = workspace:GetServerTimeNow() + wait,
+		arrivingUntil = workspace:GetServerTimeNow()
+			+ (if wait ~= false and ActorRules.isHuman(key) then config.MapWaitSeconds else 0),
 		breakingUntil = 0,
+		screamUntil = 0,
 	}
 	apply(key, states[key])
 end
@@ -85,6 +107,31 @@ function MovementService.arrived(key: string)
 	local state = states[key]
 	if state then
 		state.arrivingUntil = 0
+		apply(key, state)
+	end
+end
+
+-- Changes the plain walk of someone already moving: the robot in the duel slows down to recover.
+function MovementService.setBase(key: string, base: number)
+	local state = states[key]
+	if state then
+		state.base = base
+		apply(key, state)
+	end
+end
+
+function MovementService.follow(key: string, leader: string)
+	local state = states[key]
+	if state then
+		state.follows = leader
+		apply(key, state)
+	end
+end
+
+function MovementService.scream(key: string, untilTime: number)
+	local state = states[key]
+	if state then
+		state.screamUntil = untilTime
 		apply(key, state)
 	end
 end
@@ -173,7 +220,8 @@ end
 function MovementService.stop(key: string)
 	local state = states[key]
 	if state then
-		state.frozenUntil, state.arrivingUntil, state.breakingUntil = 0, 0, 0
+		state.frozenUntil, state.arrivingUntil, state.breakingUntil, state.screamUntil = 0, 0, 0, 0
+		state.follows = nil
 		state.boosted = false
 		endDash(state)
 		release(key, state)
@@ -182,8 +230,8 @@ function MovementService.stop(key: string)
 	end
 end
 
-function MovementService.stopAll()
-	for key in table.clone(states) do
+function MovementService.stopAll(keys: { string })
+	for _, key in keys do
 		MovementService.stop(key)
 	end
 end

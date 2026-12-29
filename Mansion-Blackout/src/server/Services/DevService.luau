@@ -53,7 +53,7 @@ function DevService.set(player: Player, on: boolean, isFree: (Player) -> boolean
 		return "Developer preview is off."
 	end
 	previews[player] = previews[player] or table.clone(Catalog.default)
-	return "MAX PREVIEW ACTIVE: all items, stats 5/5. Practice only, no saved rewards."
+	return "MAX PREVIEW ACTIVE: all items and Taunt Roles, stats 5/5. Practice only, no saved rewards."
 end
 
 function DevService.toggle(player: Player, isFree: (Player) -> boolean): string

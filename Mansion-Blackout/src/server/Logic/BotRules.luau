@@ -34,6 +34,37 @@ function BotRules.hider(senses: HiderSenses): string
 	return if senses.waited > senses.patience then "Move" else "Wait"
 end
 
+-- How good a hiding place looks. Higher is better. Plain facts a player could judge too.
+export type CoverFacts = {
+	walk: number, -- studs from here
+	danger: number?, -- studs from where the Beast was last noticed
+	away: number, -- -1 straight towards it, 1 straight away
+	hidden: boolean, -- something solid stands between it and the danger
+	exits: number, -- open ways out
+	otherRoom: boolean,
+	recent: boolean, -- was there a moment ago
+}
+
+function BotRules.cover(facts: CoverFacts): number
+	local score = math.min(facts.exits, 3) * 4
+	if facts.recent then
+		score -= 30
+	end
+	if facts.danger then
+		score += math.min(facts.danger, 60) + 25 * facts.away - facts.walk * 0.15
+		score += (if facts.hidden then 22 else 0) + (if facts.otherRoom then 10 else 0)
+	else
+		-- Nobody about: somewhere new, but not a hike across the house.
+		score -= math.abs(facts.walk - 28) * 0.4
+	end
+	return score
+end
+
+-- How long to stay in a hiding place before choosing another.
+function BotRules.patience(roll: number): number
+	return 3 + 4 * roll
+end
+
 function BotRules.beast(senses: BeastSenses): string
 	if senses.revealed then
 		return "Chase"

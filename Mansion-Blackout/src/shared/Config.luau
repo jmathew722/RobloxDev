@@ -75,6 +75,51 @@ return {
 	WallbreakerMaxBreaks = 24,
 	WallbreakerReach = 3,
 
+	-- Taunt Roles (Hiders).
+	BeastHealth = 10, -- punches the whole team needs to knock the Beast out
+	PunchesEach = 3, -- that can land, per Hider, per round
+	PunchRecoverySeconds = 0.65, -- from the start of one punch to the start of the next
+	PunchContactSeconds = 0.12,
+	PunchReach = 5,
+	PunchHalfAngle = 45,
+	PunchVertical = 4.5,
+	ScreamSpeed = 2,
+	ScreamSeconds = 5,
+	ScreamRevealSeconds = 3,
+	ScreamCooldownSeconds = 20,
+
+	InjectorHits = 3,
+	InjectorSpeed = 54,
+	InjectorGravity = 64,
+	InjectorLife = 0.85,
+	InjectorRange = 36,
+	InjectorRadius = 0.35,
+	InjectorRecoverySeconds = 0.9,
+	InjectorAimSeconds = 20, -- an aim left alone this long closes itself
+	InjectorMaxPitch = 60,
+
+	MiniScale = 0.7,
+	MiniSpeed = 1.15, -- times whatever the Beast is really walking at
+	AlertRadius = 18,
+	AlertRevealSeconds = 3,
+	AlertCooldownSeconds = 5,
+
+	ArmSeconds = 15,
+	AngelSpeed = 23, -- times a Hider's walk
+	AngelAcceleration = 460, -- studs per second, per second: a tap is a nudge, a held key is full speed
+	AngelPrecision = 0.08, -- of full speed while the slow key is held
+	ProtectRadius = 18,
+	ProtectSeconds = 5,
+	ProtectCooldownSeconds = 35,
+
+	-- The two challenges.
+	SkullWidth = 1.1,
+	DuelSeconds = 180,
+	DuelCountdownSeconds = 3,
+	DuelTelegraphSeconds = 0.55,
+	DuelRecoverSeconds = 1.2,
+	DuelBurst = 2,
+
 	WheelEvery = 3, -- completed rounds between free wheel spins
 	WheelSpinSeconds = 3,
 

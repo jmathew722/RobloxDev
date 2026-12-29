@@ -17,6 +17,9 @@ return {
 	RequestRole = "RequestRole",
 	RequestAbility = "RequestAbility",
 	RequestSpectate = "RequestSpectate",
+	RequestRoleAction = "RequestRoleAction",
+	RequestChallenge = "RequestChallenge",
+	RequestDuel = "RequestDuel",
 	-- server -> client
 	RoundSnapshot = "RoundSnapshot",
 	ProfileSnapshot = "ProfileSnapshot",
@@ -36,4 +39,8 @@ return {
 	AdminState = "AdminState",
 	DevStatus = "DevStatus",
 	EliminationNotice = "EliminationNotice",
+	RoleState = "RoleState",
+	RoleCue = "RoleCue",
+	DuelState = "DuelState",
+	Notice = "Notice",
 }

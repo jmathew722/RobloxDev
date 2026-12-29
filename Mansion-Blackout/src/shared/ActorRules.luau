@@ -1,5 +1,6 @@
 --!strict
 -- Keys for everyone in a round. Humans are "H:<userId>", bots are "B:<slot>": a bot never has a user id.
+-- "K:<userId>" is the robot in that person's own King's Challenge.
 
 local ActorRules = {}
 
@@ -9,6 +10,10 @@ end
 
 function ActorRules.botKey(slot: number): string
 	return `B:{slot}`
+end
+
+function ActorRules.robotKey(userId: number): string
+	return `K:{userId}`
 end
 
 function ActorRules.userId(key: string): number?

@@ -1,6 +1,7 @@
 --!strict
--- The scan: for a few seconds the Hunter (and anyone watching through the Hunter) may see every
--- remaining Hider. No positions are streamed; the client outlines the avatars it already has.
+-- Who the Beast may see, and until when: its own scan shows every Hider, a Scream shows the one who
+-- screamed, a Mini Beast's alert shows one. No positions are streamed; the client outlines the avatars it
+-- already has.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
@@ -12,10 +13,21 @@ local Settings = require(script.Parent.Settings)
 
 local DetectionService = {}
 
+type Grant = {
+	source: string, -- "Scan", "Scream:<key>" or "Alert:<key>"
+	roundId: string,
+	sequence: number,
+	expiresAt: number,
+	nextScanAt: number,
+	targets: { { key: string, floorId: string? } },
+	also: Player?, -- the Mini Beast, for its own alert
+}
+
 local config = Settings.values
 local nextScanAt = 0
 local sequence = 0
-local active: any = nil
+-- Every reveal is its own grant and ends by itself. What the Beast sees is all of them together.
+local grants: { [string]: Grant } = {}
 local viewers: { [Player]: boolean } = {}
 local watchers: () -> { Player } = function()
 	return {}
@@ -26,42 +38,102 @@ function DetectionService.nextScanAt(): number
 end
 
 function DetectionService.reset()
-	nextScanAt, active, viewers = 0, nil, {}
+	nextScanAt, grants, viewers = 0, {}, {}
 end
 
-local function show(player: Player)
+local function show(player: Player, grant: Grant)
 	viewers[player] = true
-	NetworkService.send(NetNames.ScanStart, player, active)
+	NetworkService.send(NetNames.ScanStart, player, {
+		source = grant.source,
+		roundId = grant.roundId,
+		sequence = grant.sequence,
+		expiresAt = grant.expiresAt,
+		nextScanAt = grant.nextScanAt,
+		targets = grant.targets,
+	})
 end
 
--- A spectator who switched to the Hunter's view mid-scan sees the rest of it.
-function DetectionService.join(player: Player, now: number)
-	if active and now < active.expiresAt then
-		show(player)
-	end
+local function targetOf(actor: ActorService.Actor): { key: string, floorId: string? }?
+	local root = ActorService.root(actor)
+	return if root then { key = actor.key, floorId = MapService.floorAt(root.Position) } else nil
 end
 
-function DetectionService.remove(key: string)
-	if not active then
-		return
-	end
-	for index, target in active.targets do
-		if target.key == key then
-			table.remove(active.targets, index)
-			break
+-- Lets the Beast (and whoever watches through it) see these Hiders until a moment, and nobody else.
+function DetectionService.grant(
+	beast: ActorService.Actor?,
+	source: string,
+	hiders: { ActorService.Actor },
+	context: any,
+	expiresAt: number,
+	also: Player?
+)
+	sequence += 1
+	local grant: Grant = {
+		source = source,
+		roundId = context.roundId,
+		sequence = sequence,
+		expiresAt = math.min(expiresAt, context.deadline),
+		nextScanAt = nextScanAt,
+		targets = {},
+		also = also,
+	}
+	for _, hider in hiders do
+		local target = targetOf(hider)
+		if target then
+			table.insert(grant.targets, target)
 		end
 	end
-	for viewer in viewers do
-		NetworkService.send(NetNames.ScanRemove, viewer, { roundId = active.roundId, key = key })
+	grants[source] = grant
+	if beast and beast.player then
+		show(beast.player, grant)
+	end
+	for _, watcher in watchers() do
+		show(watcher, grant)
+	end
+	if also then
+		show(also, grant)
 	end
 end
 
--- Who a scan is showing right now, for a Beast bot. Empty the moment the reveal ends.
+-- A spectator who switched to the Beast's view in the middle of a reveal sees the rest of it.
+function DetectionService.join(player: Player, now: number)
+	for _, grant in grants do
+		if now < grant.expiresAt then
+			show(player, grant)
+		end
+	end
+end
+
+-- Someone is no longer a living Hider: gone from every reveal at once. The others stay visible.
+function DetectionService.remove(key: string)
+	local roundId: string? = nil
+	for _, grant in grants do
+		for index, target in grant.targets do
+			if target.key == key then
+				table.remove(grant.targets, index)
+				roundId = grant.roundId
+				break
+			end
+		end
+	end
+	if roundId then
+		for viewer in viewers do
+			NetworkService.send(NetNames.ScanRemove, viewer, { roundId = roundId, key = key })
+		end
+	end
+end
+
+-- Who a Beast bot may see right now. Empty the moment the last reveal ends.
 function DetectionService.revealed(now: number): { string }
-	local keys = {}
-	if active and now < active.expiresAt then
-		for _, target in active.targets do
-			table.insert(keys, target.key)
+	local keys, listed = {}, {}
+	for _, grant in grants do
+		if now < grant.expiresAt then
+			for _, target in grant.targets do
+				if not listed[target.key] then
+					listed[target.key] = true
+					table.insert(keys, target.key)
+				end
+			end
 		end
 	end
 	return keys
@@ -76,29 +148,14 @@ function DetectionService.scan(round: any, actor: ActorService.Actor, roundId: a
 		return
 	end
 	local hiders: { ActorService.Actor } = round.activeHiders()
-	local targets = {}
-	for _, hider in hiders do
-		local root = ActorService.root(hider)
-		if root then
-			table.insert(targets, { key = hider.key, floorId = MapService.floorAt(root.Position) })
-		end
-	end
-	sequence += 1
 	nextScanAt = context.now + config.ScanCooldownSeconds
-	active = {
-		roundId = context.roundId,
-		sequence = sequence,
-		expiresAt = ScanRules.expiresAt(context.now, config.ScanRevealSeconds, context.deadline),
-		nextScanAt = nextScanAt,
-		targets = targets,
-	}
-	viewers = {}
-	if actor.player then
-		show(actor.player)
-	end
-	for _, watcher in watchers() do
-		show(watcher)
-	end
+	DetectionService.grant(
+		actor,
+		"Scan",
+		hiders,
+		context,
+		ScanRules.expiresAt(context.now, config.ScanRevealSeconds, context.deadline)
+	)
 	for _, hider in hiders do
 		NetworkService.send(NetNames.ScanWarning, hider.player, { roundId = context.roundId })
 	end

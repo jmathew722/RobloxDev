@@ -64,6 +64,20 @@ function ProximityService.reset()
 	tiers, holds, beast, someoneNear = {}, {}, nil, false
 end
 
+-- Someone stopped being a Hider in the middle of the circle.
+function ProximityService.forget(key: string)
+	for actor, tier in tiers do
+		if actor.key == key then
+			if tier > 0 then
+				tell(actor, 0)
+			end
+			tiers[actor] = nil
+			holds[key] = nil
+			return
+		end
+	end
+end
+
 local function freeze(hider: Actor, context: any)
 	local hold =
 		CircleRules.enter(holds[hider.key], context.now, config.FreezeSeconds, config.FreezeImmunitySeconds)

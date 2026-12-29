@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local StatsRules = require(ReplicatedStorage.Shared.StatsRules)
+local TauntRules = require(ReplicatedStorage.Shared.TauntRules)
 local FlameRules = require(script.Parent.Parent.Logic.FlameRules)
 local WeaponRules = require(script.Parent.Parent.Logic.WeaponRules)
 local ActorService = require(script.Parent.ActorService)
@@ -69,7 +70,13 @@ function FlameService.clear()
 	end
 end
 
-function FlameService.equip(actor: Actor, weapon: string, stats: StatsRules.Stats, roundId: string)
+function FlameService.equip(
+	actor: Actor,
+	weapon: string,
+	stats: StatsRules.Stats,
+	roundId: string,
+	width: number
+)
 	FlameService.clear()
 	if weapon ~= "Flamethrower" then
 		return
@@ -79,7 +86,7 @@ function FlameService.equip(actor: Actor, weapon: string, stats: StatsRules.Stat
 		roundId = roundId,
 		flame = FlameRules.new(),
 		aim = nil,
-		halfAngle = StatsRules.flameHalfAngle(config, stats),
+		halfAngle = TauntRules.widen(StatsRules.flameHalfAngle(config, stats), width),
 		hiders = {},
 		walls = {},
 		broken = 0,
@@ -145,8 +152,8 @@ local function burn(round: any, current: Session, dt: number)
 	local caught: { [Actor]: number }, done: { Actor } = {}, {}
 	for _, hider in round.activeHiders() :: { Actor } do
 		local other = ActorService.root(hider)
-		if not other then
-			continue
+		if not other or round.isShielded(hider) then
+			continue -- a shield also wipes what the flame had built up
 		end
 		for _, offset in { Vector3.zero, Vector3.new(0, 1.5, 0), Vector3.new(0, -2, 0) } do
 			local point = other.Position + offset

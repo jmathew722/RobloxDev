@@ -41,6 +41,14 @@ function MapService.breakGroup(id: any): boolean
 	return true
 end
 
+function MapService.brokenCount(): number
+	local count = 0
+	for _ in broken do
+		count += 1
+	end
+	return count
+end
+
 function MapService.brokenGroups(): { string }
 	local list = {}
 	for id in broken do

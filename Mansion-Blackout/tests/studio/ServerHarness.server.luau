@@ -1463,6 +1463,75 @@ local function full()
 	end
 end
 
+-- One person as the Beast against 2, 3 or 4 bots: do the bots really move, hide, flee and recover?
+-- Every number is taken from positions on the server.
+local function bots()
+	local Bots = require(Services.BotService)
+	local count = args.count or 2
+	settings.HideSeconds, settings.HuntSeconds = 20, args.seconds or 60
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(1)
+	local me = Players:GetPlayers()[1]
+	for _ = 1, count do
+		tell(me, "bots", 1)
+		task.wait(0.3)
+	end
+	tell(me, "role", "Beast")
+	check(`the person is the Beast against {count} bots`, waitFor(60, function()
+		return phase() == "HidePhase"
+	end) and Round.hunter().player == me and Bots.count() == count)
+	local logs = {}
+	for _, bot in Round.activeHiders() do
+		local at = bot.model.HumanoidRootPart.Position
+		logs[bot] = { start = at, last = at, first = nil, hide = 0, hunt = 0, still = 0, longest = 0 }
+	end
+	local began = os.clock()
+	local function sample(kind)
+		for bot, log in logs do
+			local part = bot.model and bot.model:FindFirstChild("HumanoidRootPart")
+			if part and Round.statusOf(bot) == "Active" then
+				local step = (part.Position - log.last).Magnitude
+				log.last = part.Position
+				log[kind] += step
+				if not log.first and (part.Position - log.start).Magnitude >= 8 then
+					log.first = os.clock() - began
+				end
+				log.still = if step < 0.4 then log.still + 0.25 else 0
+				if kind == "hunt" then
+					log.longest = math.max(log.longest, log.still)
+				end
+			end
+		end
+	end
+	while phase() == "HidePhase" do
+		sample("hide")
+		task.wait(0.25)
+	end
+	put(me, 0, 0, 200) -- out of the way, so nobody is chased
+	local stop = os.clock() + settings.HuntSeconds - 5
+	while phase() == "HuntPhase" and os.clock() < stop do
+		sample("hunt")
+		task.wait(0.25)
+	end
+	for bot, log in logs do
+		local text = string.format(
+			"first 8 studs at %.1f s, hide %.0f studs, hunt %.0f studs, longest still in the hunt %.1f s",
+			log.first or -1,
+			log.hide,
+			log.hunt,
+			log.longest
+		)
+		check(`{bot.key} starts moving within 10 s`, log.first ~= nil and log.first <= 10, text)
+		check(`{bot.key} keeps changing place during the hunt`, log.hunt >= 20 and log.longest <= 12, text)
+	end
+end
+
 task.spawn(function()
 	-- This script can run before the game's own server script has started the round machine.
 	while not pcall(Round.context) do
@@ -1475,6 +1544,7 @@ task.spawn(function()
 			elseif args.mode == "hud" then hud
 			elseif args.mode == "solo" then solo
 			elseif args.mode == "v4" then v4
+			elseif args.mode == "bots" then bots
 			else run,
 		debug.traceback
 	)

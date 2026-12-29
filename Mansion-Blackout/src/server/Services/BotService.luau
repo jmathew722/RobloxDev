@@ -25,6 +25,8 @@ local SIGHT = 55 -- how far a Hider bot notices the Beast
 local random = Random.new()
 local roster: { Actor } = {}
 local generation = 0
+local DIARY: { [string]: string } = {} -- what each Hider bot last decided, for the Studio tests
+BotService.diary = DIARY
 
 function BotService.list(): { Actor }
 	return roster
@@ -67,6 +69,8 @@ type Walk = {
 	nextPathAt: number,
 	from: Vector3,
 	fromAt: number,
+	stalls: number, -- times in a row it stopped getting anywhere
+	map: number, -- how many pieces were broken when the path was made
 	failed: boolean,
 }
 
@@ -79,6 +83,8 @@ local function newWalk(): Walk
 		nextPathAt = 0,
 		from = Vector3.zero,
 		fromAt = os.clock(),
+		stalls = 0,
+		map = 0,
 		failed = false,
 	}
 end
@@ -99,6 +105,7 @@ local function route(walk: Walk, root: BasePart)
 	end
 	walk.computing = true
 	walk.nextPathAt = os.clock() + 0.8
+	walk.map = MapService.brokenCount()
 	task.spawn(function()
 		local path =
 			PathfindingService:CreatePath({ AgentRadius = 1.5, AgentHeight = 5, WaypointSpacing = 5 })
@@ -123,6 +130,8 @@ local function go(walk: Walk, root: BasePart, goal: Vector3)
 		return
 	end
 	walk.goal, walk.failed, walk.points = goal, false, {}
+	walk.stalls = 0
+	walk.nextPathAt = math.min(walk.nextPathAt, os.clock()) -- a new place may be looked up at once
 	walk.from, walk.fromAt = root.Position, os.clock()
 	route(walk, root)
 end
@@ -150,6 +159,10 @@ local function step(walk: Walk, actor: Actor)
 		end
 		return
 	end
+	-- The house changed: the old path still leads somewhere, so keep walking while a new one is worked out.
+	if walk.map ~= MapService.brokenCount() then
+		route(walk, root)
+	end
 	while walk.index <= #walk.points do
 		local point = walk.points[walk.index]
 		if ((point.Position - root.Position) * Vector3.new(1, 0, 1)).Magnitude > 1.6 then
@@ -161,12 +174,14 @@ local function step(walk: Walk, actor: Actor)
 		end
 		walk.index += 1
 	end
-	-- No progress for a while: forget this path; a second failure gives up on the place.
+	-- No progress for a while: work out another path from here. If that stalls too, give up on the place.
 	if (root.Position - walk.from).Magnitude > 2 then
 		walk.from, walk.fromAt = root.Position, os.clock()
 	elseif os.clock() - walk.fromAt > 2 and not arrived(walk, root) then
 		walk.from, walk.fromAt = root.Position, os.clock()
-		walk.points, walk.failed = {}, true
+		walk.points = {}
+		walk.stalls += 1
+		walk.failed = walk.stalls >= 2
 		humanoid.Jump = true
 	end
 end
@@ -179,35 +194,64 @@ local function spotAt(cover: any): Vector3
 	return Vector3.new(cover.x, cover.y + 3, cover.z)
 end
 
--- A free hiding place, the best of a handful of random ones: far from danger, not on the way to it.
-local function pickCover(actor: Actor, root: BasePart, danger: Vector3?): any
+local function clearBetween(from: Vector3, to: Vector3, params: RaycastParams): boolean
+	return workspace:Raycast(from, to - from, params) == nil
+end
+
+-- Ways out of a spot: open floor for a few steps in each direction.
+local function exitsFrom(at: Vector3, params: RaycastParams): number
+	local count = 0
+	for quarter = 0, 3 do
+		local direction = CFrame.Angles(0, quarter * math.pi / 2 + math.pi / 4, 0).LookVector
+		if workspace:Raycast(at, direction * 7, params) == nil then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- A free hiding place, the best of a handful of random ones (see BotRules.cover).
+local function pickCover(actor: Actor, root: BasePart, danger: Vector3?, recent: { any }): any
 	local list = MapService.layout.cover
+	local params = ActorService.worldParams()
 	local best, bestScore = nil, -math.huge
-	for _ = 1, 10 do
+	local here = MapService.roomAt(root.Position)
+	for _ = 1, 14 do
 		local cover = list[random:NextInteger(1, #list)]
-		local taken = false
+		local taken = cover == claimed[actor.key]
 		for key, other in claimed do
 			taken = taken or (key ~= actor.key and other == cover)
 		end
-		if not taken then
-			local at = spotAt(cover)
-			local score = random:NextNumber(0, 20)
-			if danger then
-				local away = (root.Position - danger) * Vector3.new(1, 0, 1)
-				local toward = (at - root.Position) * Vector3.new(1, 0, 1)
-				score += math.min((at - danger).Magnitude, 80)
-				if away.Magnitude > 0.1 and toward.Magnitude > 0.1 then
-					score += 25 * away.Unit:Dot(toward.Unit)
-				end
-			else
-				score -= (at - root.Position).Magnitude * 0.3
-			end
-			if score > bestScore then
-				best, bestScore = cover, score
-			end
+		local at = spotAt(cover)
+		local toward = (at - root.Position) * Vector3.new(1, 0, 1)
+		if taken or toward.Magnitude < 6 then
+			continue
+		end
+		local away = 0
+		if danger then
+			local from = (root.Position - danger) * Vector3.new(1, 0, 1)
+			away = if from.Magnitude > 0.1 then from.Unit:Dot(toward.Unit) else 0
+		end
+		local room = MapService.roomAt(at)
+		local score = random:NextNumber(0, 8)
+			+ BotRules.cover({
+				walk = (at - root.Position).Magnitude,
+				danger = if danger then (at - danger).Magnitude else nil,
+				away = away,
+				hidden = danger ~= nil and not clearBetween(danger, at, params),
+				exits = exitsFrom(at, params),
+				otherRoom = room ~= nil and here ~= nil and room.id ~= here.id,
+				recent = table.find(recent, cover) ~= nil,
+			})
+		if score > bestScore then
+			best, bestScore = cover, score
 		end
 	end
-	claimed[actor.key] = best
+	if best then
+		claimed[actor.key] = best
+		table.insert(recent, 1, best)
+		recent[4] = nil
+	end
 	return best
 end
 
@@ -224,10 +268,20 @@ local function canSee(root: BasePart, other: BasePart): boolean
 end
 
 local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: Walk)
-	local since, patience, committedUntil = os.clock(), random:NextNumber(25, 60), 0
+	local since, patience, committedUntil = os.clock(), BotRules.patience(random:NextNumber()), 0
 	local danger: Vector3? = nil
 	local dangerUntil = 0
 	local roll, lastTier = random:NextNumber(), 0
+	local recent: { any } = {}
+	local failures = 0
+	local function leave(from: Vector3?)
+		local root = ActorService.root(actor)
+		local cover = root and pickCover(actor, root, from, recent)
+		if root and cover then
+			go(walk, root, spotAt(cover))
+			patience = BotRules.patience(random:NextNumber())
+		end
+	end
 	while alive() do
 		task.wait(THINK)
 		local root = ActorService.root(actor)
@@ -261,23 +315,35 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 			patience = patience,
 			roll = roll,
 		})
+		if settled then
+			failures = 0
+		end
+		DIARY[actor.key] = action
 		if action == "Flee" then
-			if now >= committedUntil or settled then
+			-- Commit to a way out for a moment, but choose again at once if it is blocked.
+			if now >= committedUntil or settled or walk.failed then
 				committedUntil = now + 2.5
-				local cover = pickCover(actor, root, danger or root.Position)
-				if cover then
-					go(walk, root, spotAt(cover))
+				leave(danger or root.Position)
+			end
+		elseif action == "Move" then
+			leave(danger)
+		elseif action == "Hide" and (not walk.goal or walk.failed) then
+			if walk.failed then
+				failures += 1
+				if failures % 6 == 0 then
+					local room = MapService.roomAt(root.Position)
+					warn(
+						`[Bot] {actor.key} cannot find a way after {failures} tries: {MapService.layout.variant}, {if room
+							then room.id
+							else "no room"}, at {root.Position}`
+					)
 				end
 			end
-		elseif action == "Move" or (action == "Hide" and (not walk.goal or walk.failed)) then
-			patience = random:NextNumber(25, 60)
-			local cover = pickCover(actor, root, danger)
-			if cover then
-				go(walk, root, spotAt(cover))
-			end
+			leave(danger)
 		end
 	end
 	claimed[actor.key] = nil
+	DIARY[actor.key] = nil
 end
 
 -- ---------------------------------------------------------------- hunting

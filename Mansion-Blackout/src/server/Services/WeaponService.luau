@@ -25,6 +25,7 @@ local ready = { Fire = 0, Dash = 0, RoomSweep = 0 }
 local recoveryUntil = 0
 local shotWaiting = false
 local stats: StatsRules.Stats = StatsRules.fresh() -- locked with the loadout
+local width = 1 -- 1.1 with Skull: hit areas that much wider, never longer or taller
 local wielder: Model? = nil
 local sequence = 0
 local generation = 0
@@ -44,6 +45,10 @@ end
 
 function WeaponService.stats(): StatsRules.Stats
 	return stats
+end
+
+function WeaponService.width(): number
+	return width
 end
 
 -- Farther than anyone can move between two checks, even wall-breaking or dashing: that was a teleport.
@@ -69,6 +74,7 @@ function WeaponService.touching(
 	tolerance: number
 ): { Actor }
 	local mine = bodyOf(root)
+	mine.half = ContactRules.widen(tolerance, width)
 	local samples: { [Actor]: ContactRules.Body } = { [beast] = mine }
 	local touched: { Actor } = {}
 	local params = ActorService.worldParams()
@@ -103,7 +109,7 @@ function WeaponService.clear()
 	ready = { Fire = 0, Dash = 0, RoomSweep = 0 }
 	recoveryUntil = 0
 	shotWaiting = false
-	stats = StatsRules.fresh()
+	stats, width = StatsRules.fresh(), 1
 	if wielder then
 		wielder:SetAttribute("BeastWeapon", nil)
 		wielder = nil
@@ -111,9 +117,9 @@ function WeaponService.clear()
 end
 
 -- Chunky toy-like weapons welded to the hand, so Hiders can see what is coming.
-function WeaponService.equip(actor: Actor, weapon: string, upgrades: StatsRules.Stats)
+function WeaponService.equip(actor: Actor, weapon: string, upgrades: StatsRules.Stats, hitWidth: number)
 	WeaponService.clear()
-	equipped, stats = weapon, upgrades
+	equipped, stats, width = weapon, upgrades, hitWidth
 	ready.RoomSweep = workspace:GetServerTimeNow() + config.SweepFirstDelaySeconds
 	local character = ActorService.character(actor)
 	local hand = character
@@ -149,6 +155,7 @@ local function aimAt(
 	local bestDistance = math.huge
 	local hx, hy, hz =
 		WeaponRules.hitHalfExtents(StatsRules.gunInflation(config, stats), config.HitboxMaxRadius)
+	hx, hz = hx * width, hz * width
 	for _, hider in hiders do
 		local root = ActorService.root(hider)
 		if not root then
@@ -168,7 +175,7 @@ local function aimAt(
 			local point = root.Position + offset
 			local rel = point - origin
 			local lateral = WeaponRules.lateral(rel.X, rel.Y, rel.Z, direction.X, direction.Y, direction.Z)
-			if lateral <= config.AimAssistLateral and clearLine(origin, point, params) then
+			if lateral <= config.AimAssistLateral * width and clearLine(origin, point, params) then
 				best, bestDistance = hider, t
 				break
 			end
