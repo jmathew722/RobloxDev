@@ -36,7 +36,7 @@ PASS means a test ran and passed (see `V2_TEST_RESULTS.md`). Physical devices an
 
 ## Release
 
-Published 28 December 2026 as **Mansion Blackout** (place version 7). Name and description are live. The new icon and thumbnail are on the game page. The old thumbnail was deleted.
+Published 28 December 2026 as **Mansion Blackout** (place version 7). The phone and tablet HUD fix was published 29 December 2026 (place version 10). Name and description are live. The new icon and thumbnail are on the game page. The old thumbnail was deleted.
 
 ## Manual checks still needed
 
