@@ -29,13 +29,53 @@ for _, id in { "Compact", "Medium", "LargerMedium" } do
 	if #layout.hiderSpawns < players - 1 then
 		table.insert(problems, `{id}: too few Hider spawns`)
 	end
+	-- What the Wallbreaker may remove. The outer shell, floors, stairs and the Beast's room never go.
+	local byId = {}
+	for _, room in layout.rooms do
+		byId[room.id] = room
+	end
+	local groups, drawn = {}, {}
+	for _, box in layout.boxes do
+		if box.group then
+			groups[box.group] = true
+			if box.kind ~= "prop" and box.kind ~= "wall" and box.kind ~= "trim" then
+				table.insert(problems, `{id}: a {box.kind} can be broken ({box.group})`)
+			end
+		end
+	end
+	for _, edge in layout.edges do
+		if edge.group then
+			drawn[edge.group] = true
+			if not groups[edge.group] then
+				table.insert(problems, `{id}: outline of {edge.group} has nothing behind it`)
+			end
+		end
+	end
+	for group in groups do
+		if not drawn[group] then
+			table.insert(problems, `{id}: {group} has no outline`)
+		end
+	end
+	for _, panel in layout.panels do
+		local a, b = byId[panel.a], byId[panel.b]
+		if not a or not b or a == b or a.sealed or b.sealed then
+			table.insert(problems, `{id}: {panel.id} does not divide two open rooms`)
+		end
+		local low, high = if panel.axis == "x" then z0 else x0, if panel.axis == "x" then z1 else x1
+		if panel.line <= low + 1 or panel.line >= high - 1 then
+			table.insert(problems, `{id}: {panel.id} is in the outer wall`)
+		end
+	end
+	if #layout.panels == 0 then
+		table.insert(problems, `{id}: nothing to break`)
+	end
 	sizes[id] = (x1 - x0) * (z1 - z0)
 	local levels = 0
 	for _ in floors do
 		levels += 1
 	end
 	print(
-		`{id}: {x1 - x0} x {z1 - z0} studs, {levels} floor(s), {rooms} rooms, {#layout.boxes} parts, {#layout.edges} outlines, {report.stats.skippedProps} props left out, {report.stats.walkableCells} walkable cells`
+		`{id}: {x1 - x0} x {z1 - z0} studs, {levels} floor(s), {rooms} rooms, {#layout.boxes} parts, {#layout.edges} outlines, {report.stats.skippedProps} props left out, {report.stats.walkableCells} walkable cells, {#layout.panels} breakable walls`
 	)
 end
 if not (sizes.Compact < sizes.Medium and sizes.Medium < sizes.LargerMedium) then

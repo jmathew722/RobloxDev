@@ -6,7 +6,14 @@ local RoundMachine = require("../src/server/Logic/RoundMachine")
 local WeaponRules = require("../src/server/Logic/WeaponRules")
 local ScanRules = require("../src/server/Logic/ScanRules")
 local ProximityRules = require("../src/server/Logic/ProximityRules")
-local ProfileRules = require("../src/server/Logic/ProfileRules")
+local ProfileRules = require("../src/shared/ProfileRules")
+local Catalog = require("../src/shared/Catalog")
+local WheelRules = require("../src/shared/WheelRules")
+local ActorRules = require("../src/shared/ActorRules")
+local MovementRules = require("../src/server/Logic/MovementRules")
+local CircleRules = require("../src/server/Logic/CircleRules")
+local ContactRules = require("../src/server/Logic/ContactRules")
+local BotRules = require("../src/server/Logic/BotRules")
 local SpectatorRules = require("../src/server/Logic/SpectatorRules")
 local RoomRules = require("../src/shared/RoomRules")
 local MapLayout = require("../src/shared/MapLayout")
@@ -30,15 +37,42 @@ local function eq(actual, expected, label)
 end
 
 local function world(seekerIndex)
-	local w = { time = 100, ready = {}, log = {}, awards = {}, prepareOk = true, releaseOk = true, ids = 0 }
+	local w = {
+		time = 100,
+		ready = {},
+		log = {},
+		awards = {},
+		prepareOk = true,
+		releaseOk = true,
+		ids = 0,
+		draws = 0,
+		drawn = 1,
+		mode = "Qualifying",
+	}
 	w.machine = RoundMachine.new({
 		config = Config,
-		rules = RoundRules,
+		rules = {
+			canStart = RoundRules.canStart,
+			isExpired = RoundRules.isExpired,
+			outcome = RoundRules.outcome,
+			isWheelRound = WheelRules.isWheelRound,
+			multiplier = WheelRules.multiplier,
+			isHuman = function(id) -- here people are numbers and bots are strings
+				return type(id) == "number"
+			end,
+		},
+		draw = function()
+			w.draws += 1
+			return w.drawn
+		end,
+		mode = function()
+			return w.mode
+		end,
 		now = function()
 			return w.time
 		end,
-		pick = function(n)
-			eq(n, math.min(#w.ready, 5), "pick range")
+		pick = function(roster)
+			eq(#roster, math.min(#w.ready, 5), "pick range")
 			return seekerIndex or 1
 		end,
 		newId = function()
@@ -101,7 +135,7 @@ local function world(seekerIndex)
 		local ids = {}
 		for _, batch in w.awards do
 			for _, award in batch.list do
-				table.insert(ids, award.userId)
+				table.insert(ids, award.id)
 			end
 		end
 		table.sort(ids)
@@ -203,7 +237,7 @@ test("hide phase lasts 20s and rejects tags", function()
 	eq(w.machine.phase, "HuntPhase")
 	eq(w.count("hunt"), 1)
 end)
-test("balance numbers match the V2 specification", function()
+test("balance numbers match the specification", function()
 	for key, value in
 		{
 			MinPlayers = 3,
@@ -215,7 +249,11 @@ test("balance numbers match the V2 specification", function()
 			ScanCooldownSeconds = 20,
 			ScanRevealSeconds = 3,
 			ProximityRadius = 20,
-			ScytheUnlockWins = 3,
+			CircleSpeed = 1.25,
+			FreezeSeconds = 2,
+			WallbreakerSpeed = 2,
+			WheelEvery = 3,
+			IcePassPrice = 10,
 			SweepCooldownSeconds = 40,
 		}
 	do
@@ -407,37 +445,279 @@ test("scan: 20s cooldown, 3s reveal, never past the deadline", function()
 	eq(ScanRules.expiresAt(50, 3, 999), 53)
 	eq(ScanRules.expiresAt(998, 3, 999), 999)
 end)
-test("profile: a win counts once per round, however often it is retried", function()
+test("profile: a round pays out once, by the amount drawn, however often it is retried", function()
 	local profile = ProfileRules.fresh()
-	profile = ProfileRules.award(profile, "r1", 100, 100)
-	profile = ProfileRules.award(profile, "r1", 100, 110)
-	eq(profile.wins, 1)
-	profile = ProfileRules.award(profile, "r2", 200, 200)
-	eq(profile.wins, 2)
-	profile = ProfileRules.award(
-		profile,
-		"r3",
-		100 + ProfileRules.RECEIPT_KEEP_SECONDS,
-		100 + ProfileRules.RECEIPT_KEEP_SECONDS
-	)
-	eq(profile.receipts.r1, nil, "old receipt pruned")
+	profile = ProfileRules.award(profile, "r1", 5, 100, 100)
+	profile = ProfileRules.award(profile, "r1", 5, 100, 110)
+	eq(profile.lifetimeWins, 5)
+	eq(profile.winCredits, 5)
+	profile = ProfileRules.award(profile, "r2", 1, 200, 200)
+	eq(profile.lifetimeWins, 6)
+	local late = 100 + ProfileRules.RECEIPT_KEEP_SECONDS
+	profile = ProfileRules.award(profile, "r3", 1, late, late)
+	eq(profile.awardReceipts.r1, nil, "old receipt pruned")
 	eq(ProfileRules.RETRY_LIMIT_SECONDS < ProfileRules.RECEIPT_KEEP_SECONDS, true)
+	for _, bad in { 0, 6, 1.5, -1 } do
+		eq(pcall(ProfileRules.award, profile, "bad", bad, 1, 1), false, `award of {bad}`)
+	end
 end)
-test("profile: the Scythe needs three wins and bad data is never overwritten", function()
-	local profile = ProfileRules.fresh()
-	eq(ProfileRules.prefer(profile, "Scythe", 3), nil)
-	eq(ProfileRules.prefer(profile, "Bazooka", 3), nil)
-	profile.wins = 3
-	local chosen = ProfileRules.prefer(profile, "Scythe", 3)
-	eq(chosen.preferredWeapon, "Scythe")
-	eq(ProfileRules.weaponFor(chosen, 3), "Scythe")
-	chosen.wins = 2
-	eq(ProfileRules.weaponFor(chosen, 3), "Gun", "locked preference falls back")
-	eq(ProfileRules.read(nil).wins, 0)
+test("profile: V2 saves migrate once and keep their history", function()
+	local old = { schemaVersion = 2, wins = 8, preferredWeapon = "Scythe", receipts = { r1 = 100 } }
+	local profile = ProfileRules.read(old)
+	eq(profile.schemaVersion, 3)
+	eq(profile.lifetimeWins, 8)
+	eq(profile.winCredits, 8)
+	eq(profile.preferences.weapon, "Scythe")
+	eq(profile.preferences.circle, "Boost")
+	eq(ProfileRules.award(profile, "r1", 1, 100, 200).lifetimeWins, 8, "an old receipt is not paid again")
+	eq(old.wins, 8, "the stored value is not touched")
+	-- Spending everything and loading again must not hand the credits back.
+	profile.lifetimeWins, profile.winCredits = 10, 10
+	local bought = ProfileRules.buyFire(profile, "op", 1)
+	local again = ProfileRules.read(ProfileRules.read(bought))
+	eq(again.winCredits, 0)
+	eq(again.lifetimeWins, 10)
+	eq(again.ownedSkins.Fire, true)
+	eq(again.awardReceipts.r1.completedAt, 100)
+end)
+test("profile: unreadable data is refused, never replaced", function()
+	eq(ProfileRules.read(nil).lifetimeWins, 0)
 	eq(ProfileRules.read("junk"), nil)
-	eq(ProfileRules.read({ schemaVersion = 3, wins = 1 }), nil)
+	eq(ProfileRules.read({ schemaVersion = 4, lifetimeWins = 1, winCredits = 1 }), nil)
 	eq(ProfileRules.read({ schemaVersion = 2, wins = 0 / 0 }), nil)
-	eq(ProfileRules.read({ schemaVersion = 2, wins = 4, preferredWeapon = "Laser" }).preferredWeapon, "Gun")
+	eq(ProfileRules.read({ schemaVersion = 2, wins = -1 }), nil)
+	eq(ProfileRules.read({ schemaVersion = 3, lifetimeWins = 5 }), nil, "credits missing")
+	eq(
+		ProfileRules.read({ schemaVersion = 2, wins = 4, preferredWeapon = "Laser" }).preferences.weapon,
+		"Gun"
+	)
+end)
+test("shop: Fire costs exactly ten credits, once, and never lifetime wins", function()
+	local profile = ProfileRules.fresh()
+	profile.lifetimeWins, profile.winCredits = 12, 9
+	local none, why = ProfileRules.buyFire(profile, "op1", 1)
+	eq(none, nil)
+	eq(why, "Insufficient")
+	profile.winCredits = 12
+	local bought, status = ProfileRules.buyFire(profile, "op1", 1)
+	eq(status, "Bought")
+	eq(bought.winCredits, 2)
+	eq(bought.lifetimeWins, 12)
+	eq(profile.winCredits, 12, "pure")
+	local twice, second = ProfileRules.buyFire(bought, "op1", 2)
+	eq(twice, nil)
+	eq(second, "Owned")
+	-- A win saved between the click and the write is kept.
+	local merged = ProfileRules.buyFire(ProfileRules.award(profile, "r", 3, 1, 1), "op2", 1)
+	eq(merged.winCredits, 5)
+	eq(merged.lifetimeWins, 15)
+end)
+test("free unlocks at 3, 5, 7 and 10 lifetime wins", function()
+	local function has(wins)
+		local owned = { wins = wins, fire = false, ice = false, preview = false }
+		local list = {}
+		for _, spec in
+			{
+				{ "weapon", "Scythe" },
+				{ "circle", "Freeze" },
+				{ "ability", "Wallbreaker" },
+				{ "weapon", "Fist" },
+			}
+		do
+			table.insert(list, if Catalog.isOwned(spec[1], spec[2], owned) then "1" else "0")
+		end
+		return table.concat(list)
+	end
+	for wins, expected in
+		{
+			[0] = "0000",
+			[2] = "0000",
+			[3] = "1000",
+			[4] = "1000",
+			[5] = "1100",
+			[6] = "1100",
+			[7] = "1110",
+			[9] = "1110",
+			[10] = "1111",
+		}
+	do
+		eq(has(wins), expected, `{wins} wins`)
+	end
+	local names = {}
+	for _, item in Catalog.unlockedBetween(2, 7) do
+		table.insert(names, item.id)
+	end
+	eq(table.concat(names, " "), "Scythe Freeze Wallbreaker")
+	eq(#Catalog.unlockedBetween(7, 7), 0)
+end)
+test("loadout: one item per slot, only what is owned, wrong slots refused", function()
+	local profile = ProfileRules.fresh()
+	profile.lifetimeWins = 7
+	local owned = ProfileRules.owned(profile, false, false)
+	eq(ProfileRules.prefer(profile, "weapon", "Fist", owned), nil)
+	eq(ProfileRules.prefer(profile, "weapon", "Freeze", owned), nil, "wrong slot")
+	eq(ProfileRules.prefer(profile, "lifetimeWins", 99, owned), nil, "not a slot")
+	eq(ProfileRules.prefer(profile, "skin", "Ice", owned), nil)
+	eq(ProfileRules.prefer(profile, "skin", "Fire", owned), nil)
+	local chosen = ProfileRules.prefer(profile, "circle", "Freeze", owned)
+	eq(chosen.preferences.circle, "Freeze")
+	eq(profile.preferences.circle, "Boost", "pure")
+	-- A saved Ice choice survives a failed ownership check but is not worn.
+	chosen.preferences.skin = "Ice"
+	eq(Catalog.resolve(chosen.preferences, owned).skin, "Default")
+	eq(chosen.preferences.skin, "Ice")
+	eq(Catalog.resolve(chosen.preferences, ProfileRules.owned(profile, true, false)).skin, "Ice")
+	-- A developer preview opens everything without changing the profile.
+	eq(Catalog.isOwned("weapon", "Fist", ProfileRules.owned(profile, false, true)), true)
+end)
+test("wheel: exact odds and boundaries", function()
+	local counts = { 0, 0, 0, 0, 0 }
+	for draw = 1, 100 do
+		counts[WheelRules.multiplier(draw)] += 1
+	end
+	eq(table.concat(counts, " "), "60 25 9 5 1")
+	for draw, multiplier in
+		{ [60] = 1, [61] = 2, [85] = 2, [86] = 3, [94] = 3, [95] = 4, [99] = 4, [100] = 5 }
+	do
+		eq(WheelRules.multiplier(draw), multiplier, `draw {draw}`)
+	end
+end)
+test("wheel: rounds 3 and 6 spin; aborted and practice rounds do not count", function()
+	local w = world()
+	w.drawn = 100
+	local spins = {}
+	local function play(mode, abort)
+		w.mode = mode
+		w.toHunt(3)
+		if abort then
+			w.machine:playerLeft(w.machine.seekerId)
+		else
+			w.time = w.machine.deadline
+			w.machine:step()
+		end
+		table.insert(spins, if w.machine.summary.wheel then tostring(w.machine.summary.multiplier) else "-")
+		w.advance(Config.ResultsSeconds)
+	end
+	play("Qualifying")
+	play("Practice")
+	play("Qualifying")
+	play("Qualifying", true)
+	play("Practice")
+	play("Qualifying") -- the third that counts
+	play("Practice") -- the third practice
+	play("Qualifying")
+	play("Qualifying")
+	play("Qualifying") -- the sixth
+	eq(table.concat(spins, " "), "- - - - - 5 5 - - 5")
+	eq(w.draws, 3, "one draw per spin")
+	local amounts = {}
+	for _, batch in w.awards do
+		for _, award in batch.list do
+			table.insert(amounts, award.amount)
+		end
+	end
+	eq(table.concat(amounts, " "), "1 1 1 1 5 5 1 1 1 1 5 5", "both survivors each time, practice never")
+end)
+test("practice: bots win and lose like anyone, and nobody is paid", function()
+	local w = world(3)
+	w.mode = "Practice"
+	w.ready = { 1, "B:1", "B:2" }
+	w.machine:step()
+	w.advance(15)
+	w.advance(20)
+	eq(w.machine.seekerId, "B:2")
+	eq(w.machine:tag(w.machine.roundId, "B:2", 1), true)
+	eq(w.machine:tag(w.machine.roundId, "B:2", "B:1"), true)
+	eq(w.machine.summary.outcome, "SeekerWins")
+	eq(w.machine.summary.winners["B:2"], 1)
+	eq(#w.awards, 0)
+end)
+test("bot slots: people first, never more than five, never without a person", function()
+	eq(ActorRules.trimBots(4, 1, 5), 4)
+	eq(ActorRules.trimBots(4, 2, 5), 3)
+	eq(ActorRules.trimBots(2, 5, 5), 0)
+	eq(ActorRules.trimBots(2, 6, 5), 0)
+	eq(ActorRules.canAddBot("WaitingForPlayers", 0, 1, 5), true)
+	eq(ActorRules.canAddBot("Intermission", 3, 1, 5), true)
+	eq(ActorRules.canAddBot("Intermission", 4, 1, 5), false, "full")
+	eq(ActorRules.canAddBot("HuntPhase", 0, 1, 5), false, "running")
+	eq(ActorRules.canAddBot("WaitingForPlayers", 0, 0, 5), false, "nobody here")
+	eq(ActorRules.userId(ActorRules.humanKey(-3)), -3)
+	eq(ActorRules.userId(ActorRules.botKey(1)), nil)
+	eq(ActorRules.isHuman(ActorRules.botKey(1)), false)
+end)
+test("speed: the strongest state wins and nothing stacks", function()
+	local speed = function(...)
+		return MovementRules.speed(Config, 17, ...)
+	end
+	eq(speed(false, false, false), 17)
+	eq(speed(false, false, true), 21.25)
+	eq(speed(false, true, true), 34, "not 42.5")
+	eq(speed(false, true, false), 34)
+	eq(speed(true, true, true), 0)
+end)
+test("freeze: two seconds, then six of immunity, and only on a new entry", function()
+	local hold = CircleRules.enter(nil, 100, 2, 6)
+	eq(hold.frozenUntil, 102)
+	eq(CircleRules.enter(hold, 101, 2, 6), nil, "already frozen")
+	eq(CircleRules.enter(hold, 107.9, 2, 6), nil, "immune")
+	eq(CircleRules.enter(hold, 108, 2, 6).frozenUntil, 110)
+end)
+test("Fist: bodies must really touch", function()
+	local body = function(x, z, yaw, y)
+		return { x = x, y = y or 0, z = z, yaw = yaw or 0 }
+	end
+	local touch = function(a, b)
+		return ContactRules.touching(a, b, Config.ContactTolerance)
+	end
+	eq(touch(body(0, 0), body(0, 1.1)), true, "face to face")
+	eq(touch(body(0, 0), body(0, 1.2)), false, "a gap between them")
+	eq(touch(body(0, 0), body(4.1, 0)), true, "shoulder to shoulder")
+	eq(touch(body(0, 0), body(4.2, 0)), false)
+	eq(touch(body(0, 0), body(0, 2.4, math.pi / 2)), true, "side on")
+	eq(touch(body(0, 0), body(0, 2.8, math.pi / 2)), false)
+	eq(touch(body(0, 0), body(0, 0, 0, 16)), false, "the floor above")
+	-- Running past at full Wallbreaker speed between two samples.
+	local step = ContactRules.swept(body(0, -3), body(0, 3), body(0, 0), body(0, 0), 0.15, 8)
+	eq(step ~= nil, true, "not tunnelled")
+	eq(
+		ContactRules.swept(body(0, -30), body(0, 30), body(0, 0), body(0, 0), 0.15, 8),
+		nil,
+		"a teleport does not count"
+	)
+end)
+test("bots: a Hider flees danger it can sense and stays put otherwise", function()
+	local think = BotRules.hider
+	eq(
+		think({ frozen = true, sees = true, tier = 2, hidden = true, waited = 0, patience = 30, roll = 0 }),
+		"Wait"
+	)
+	eq(
+		think({ frozen = false, sees = true, tier = 0, hidden = true, waited = 0, patience = 30, roll = 0.9 }),
+		"Flee"
+	)
+	eq(
+		think({ frozen = false, sees = false, tier = 2, hidden = true, waited = 0, patience = 30, roll = 0.1 }),
+		"Flee"
+	)
+	eq(
+		think({ frozen = false, sees = false, tier = 1, hidden = true, waited = 0, patience = 30, roll = 0.9 }),
+		"Wait"
+	)
+	eq(
+		think({ frozen = false, sees = false, tier = 0, hidden = false, waited = 0, patience = 30, roll = 0 }),
+		"Hide"
+	)
+	eq(
+		think({ frozen = false, sees = false, tier = 0, hidden = true, waited = 31, patience = 30, roll = 0 }),
+		"Move"
+	)
+end)
+test("bots: the Beast only chases what a scan showed it", function()
+	eq(BotRules.beast({ revealed = true, memory = true, near = true }), "Chase")
+	eq(BotRules.beast({ revealed = false, memory = true, near = false }), "Recall")
+	eq(BotRules.beast({ revealed = false, memory = false, near = true }), "Search")
+	eq(BotRules.beast({ revealed = false, memory = false, near = false }), "Patrol")
 end)
 test("spectating: who may, and the order of targets", function()
 	eq(SpectatorRules.eligible("HuntPhase", "Active"), false)

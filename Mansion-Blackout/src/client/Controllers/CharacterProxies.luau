@@ -47,7 +47,7 @@ local EDGE = 0.1
 local WHITE = Color3.new(1, 1, 1)
 
 function CharacterProxies.new(world: WorldModel)
-	return setmetatable({ world = world, figures = {} :: { [Player]: Figure } }, CharacterProxies)
+	return setmetatable({ world = world, figures = {} :: { [Model]: Figure } }, CharacterProxies)
 end
 export type CharacterProxies = typeof(CharacterProxies.new(nil :: any))
 
@@ -99,24 +99,24 @@ local function firstPart(character: Model, names: { string }): BasePart?
 	return nil
 end
 
--- Matches the figures to the revealed players who are still alive.
-function CharacterProxies.refresh(self: CharacterProxies, targets: { Player })
-	local listed: { [Player]: boolean } = {}
-	for _, player in targets do
-		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+-- Matches the figures to the revealed avatars who are still alive.
+function CharacterProxies.refresh(self: CharacterProxies, targets: { Model })
+	local listed: { [Model]: boolean } = {}
+	for _, character in targets do
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if humanoid and humanoid.Health > 0 then
-			listed[player] = true
-			if not self.figures[player] then
+			listed[character] = true
+			if not self.figures[character] then
 				local figure = buildFigure()
 				figure.model.Parent = self.world
-				self.figures[player] = figure
+				self.figures[character] = figure
 			end
 		end
 	end
-	for player, figure in self.figures do
-		if not listed[player] then
+	for character, figure in self.figures do
+		if not listed[character] then
 			figure.model:Destroy()
-			self.figures[player] = nil
+			self.figures[character] = nil
 		end
 	end
 end
@@ -124,11 +124,7 @@ end
 -- Fast pass: follow the avatars. Runs every frame.
 function CharacterProxies.move(self: CharacterProxies)
 	local parts: { BasePart }, frames: { CFrame } = {}, {}
-	for player, figure in self.figures do
-		local character = player.Character
-		if not character then
-			continue
-		end
+	for character, figure in self.figures do
 		for _, spec in LIMBS do
 			local a, b = firstPart(character, spec.from), firstPart(character, spec.to)
 			if not a or not b then

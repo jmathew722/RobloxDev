@@ -31,7 +31,9 @@ local FITTING = {
 	{ "brass", 1.1, 0.25, 0.45 }, -- cap
 }
 
-function MansionBuilder.build(layout: MapLayout.Layout): Model
+-- Also returns the parts of every breakable group.
+function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { BasePart } })
+	local groups: { [string]: { BasePart } } = {}
 	local mansion = Instance.new("Model")
 	mansion.Name = "Mansion"
 	local folders: { [string]: Folder } = {}
@@ -77,6 +79,11 @@ function MansionBuilder.build(layout: MapLayout.Layout): Model
 			part:SetAttribute("ProxyKind", box.kind)
 			CollectionService:AddTag(part, "VisionGeometry")
 			CollectionService:AddTag(part, "VisionOccluder")
+		end
+		if box.group then
+			part:SetAttribute("BreakableGroupId", box.group)
+			groups[box.group] = groups[box.group] or {}
+			table.insert(groups[box.group], part)
 		end
 		part.Parent = folderFor(box.room or "Walls")
 	end
@@ -147,7 +154,7 @@ function MansionBuilder.build(layout: MapLayout.Layout): Model
 
 	mansion:SetAttribute("Variant", layout.variant)
 	mansion.Parent = workspace
-	return mansion
+	return mansion, groups
 end
 
 return MansionBuilder

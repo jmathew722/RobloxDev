@@ -12,16 +12,54 @@ local MapService = {}
 MapService.layout = MapLayout.build("Compact")
 
 local current: Model? = nil
+local groups: { [string]: { BasePart } } = {}
+local broken: { [string]: { { part: BasePart, parent: Instance } } } = {}
 
--- Builds the variant (or reuses it). False means it failed its checks and the round must not start.
+-- Puts back everything the Wallbreaker removed, exactly as it was.
+function MapService.restore()
+	for _, pieces in broken do
+		for _, piece in pieces do
+			piece.part.Parent = piece.parent
+		end
+	end
+	broken = {}
+end
+
+-- Removes one panel or piece of furniture for the rest of the round. False if it cannot be broken.
+function MapService.breakGroup(id: any): boolean
+	if type(id) ~= "string" or not groups[id] or broken[id] then
+		return false
+	end
+	local pieces = {}
+	for _, part in groups[id] do
+		if part.Parent then
+			table.insert(pieces, { part = part, parent = part.Parent :: Instance })
+			part.Parent = nil
+		end
+	end
+	broken[id] = pieces
+	return true
+end
+
+function MapService.brokenGroups(): { string }
+	local list = {}
+	for id in broken do
+		table.insert(list, id)
+	end
+	table.sort(list)
+	return list
+end
+
+-- Builds the variant, or reuses it with everything put back. False means it failed its checks and the round must not start.
 function MapService.load(variant: string): boolean
+	MapService.restore()
 	if current and current:GetAttribute("Variant") == variant then
 		return true
 	end
 	local ok, result = pcall(function()
 		local layout = MapLayout.build(variant)
 		MapService.clear()
-		current = MansionBuilder.build(layout)
+		current, groups = MansionBuilder.build(layout)
 		MapService.layout = layout
 		return layout
 	end)
@@ -41,6 +79,12 @@ function MapService.load(variant: string): boolean
 end
 
 function MapService.clear()
+	for _, pieces in broken do
+		for _, piece in pieces do
+			piece.part:Destroy()
+		end
+	end
+	broken, groups = {}, {}
 	if current then
 		current:Destroy()
 		current = nil

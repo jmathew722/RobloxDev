@@ -1,5 +1,5 @@
 --!strict
--- Hunter and spectator controls through the Input Action System.
+-- Beast and spectator controls through the Input Action System.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -11,6 +11,8 @@ export type Handlers = {
 	attack: () -> (),
 	sweep: () -> (),
 	scan: () -> (),
+	ability: () -> (),
+	toggleHud: () -> (),
 	spectate: (step: number) -> (),
 }
 
@@ -49,7 +51,7 @@ local function action(
 end
 
 function InputController.init(
-	buttons: { fire: GuiButton, scan: GuiButton, sweep: GuiButton },
+	buttons: { fire: GuiButton, scan: GuiButton, sweep: GuiButton, ability: GuiButton },
 	handlers: Handlers
 )
 	local hunter = context("HunterContext")
@@ -57,6 +59,13 @@ function InputController.init(
 		action(hunter, "Attack", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, buttons.fire)
 	local sweep = action(hunter, "Sweep", { Enum.KeyCode.E, Enum.KeyCode.ButtonR1 }, buttons.sweep)
 	local scan = action(hunter, "Scan", { Enum.KeyCode.Q, Enum.KeyCode.ButtonL1 }, buttons.scan)
+
+	local ability = action(hunter, "Ability", { Enum.KeyCode.R, Enum.KeyCode.ButtonY }, buttons.ability)
+	ability.Pressed:Connect(handlers.ability)
+
+	local always = context("HudContext")
+	always.Enabled = true
+	action(always, "ToggleHud", { Enum.KeyCode.H, Enum.KeyCode.DPadUp }).Pressed:Connect(handlers.toggleHud)
 
 	-- Holding the attack repeats it; it stops on release, lost focus, or the end of the hunt.
 	local holding = false

@@ -18,7 +18,7 @@ function SpectatorController.init()
 		if state.roundId ~= ClientState.snapshot.roundId then
 			return
 		end
-		ClientState.setSpectating(if state.targetId then state else nil)
+		ClientState.setSpectating(if state.targetKey then state else nil)
 	end)
 	-- A tagged Hider starts watching by themselves after a moment.
 	remote(NetNames.EliminationNotice).OnClientEvent:Connect(function(notice)

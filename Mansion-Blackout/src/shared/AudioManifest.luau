@@ -28,6 +28,8 @@ Manifest.cues = {
 	FinalSeconds = { id = SONAR, volume = 0.55, speed = 0.62 },
 	Slash = { id = 9119421596, volume = 0.6, speed = 2.4 },
 	SweepCharge = { id = 9119421599, volume = 0.7, speed = 0.8 },
+	Smash = { id = 9119421599, volume = 0.75, speed = 1.7 }, -- the Wallbreaker breaks something
+	Freeze = { id = SONAR, volume = 0.5, speed = 2.2 },
 	Countdown = { id = 136924498052589, volume = 0.3, stop = 2.9 }, -- beeps at 0, 1 and 2 s
 	Release = { id = 1839895012, volume = 0.6 },
 	Tagged = { id = 1837950656, volume = 0.6 },

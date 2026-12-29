@@ -2,6 +2,7 @@
 -- The latest server snapshot, profile and spectator choice, plus a change signal.
 -- Controllers read this; none of them decide anything.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Catalog = require(ReplicatedStorage.Shared.Catalog)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local ClientState = {}
@@ -13,23 +14,31 @@ ClientState.snapshot = {
 	deadline = 0,
 	readyCount = 0,
 	minPlayers = 3,
+	maxPlayers = 5,
+	humans = 1,
+	bots = 0,
+	mode = "Qualifying",
 	rosterSize = 0,
 	mapId = "Compact",
-	hunterId = 0,
+	hunterKey = "",
 	hidersActive = 0,
 	hidersTotal = 0,
 	role = "None",
 	status = "Lobby",
-	weapon = "Gun",
+	loadout = table.clone(Catalog.default),
+	rolePreference = "Auto",
+	broken = {},
 	summary = nil,
 } :: Types.Snapshot
 
 ClientState.profile = {
 	state = "Loading",
-	wins = 0,
-	weapon = "Gun",
-	unlocked = false,
+	lifetimeWins = 0,
+	winCredits = 0,
+	owned = { wins = 0, fire = false, ice = false, preview = false },
+	loadout = table.clone(Catalog.default),
 	saving = false,
+	ice = { status = "Unknown" },
 } :: Types.Profile
 
 ClientState.spectating = nil :: Types.Spectating?

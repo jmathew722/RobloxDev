@@ -26,7 +26,6 @@ return {
 	HitboxMaxRadius = 2.5,
 	AimAssistLateral = 2,
 
-	ScytheUnlockWins = 3,
 	MeleeCooldownSeconds = 0.85,
 	MeleeRange = 8,
 	MeleeArcDegrees = 100,
@@ -34,6 +33,28 @@ return {
 	SweepWindupSeconds = 0.75,
 	SweepFirstDelaySeconds = 10,
 	AttackRecoverySeconds = 0.25,
+
+	-- The Beast's circle classes. Boost: faster while anyone is inside. Freeze: whoever enters is held.
+	CircleSpeed = 1.25,
+	FreezeSeconds = 2,
+	FreezeImmunitySeconds = 6, -- after thawing; a new freeze also needs a new entry
+
+	ContactChecksPerSecond = 20, -- the Fist
+	ContactTolerance = 0.15,
+
+	WallbreakerSpeed = 2, -- replaces the circle's speed, never multiplies it
+	WallbreakerSeconds = 5,
+	WallbreakerCooldownSeconds = 45,
+	WallbreakerFirstDelaySeconds = 10,
+	WallbreakerMaxBreaks = 24,
+	WallbreakerReach = 3,
+
+	WheelEvery = 3, -- completed rounds between free wheel spins
+	WheelSpinSeconds = 3,
+
+	-- The Ice Beast game pass (10 Robux). 0 means "not set up yet": the shop shows it as unavailable.
+	IcePassId = 0,
+	IcePassPrice = 10,
 
 	VisionDistance = 65,
 	HiderWalkSpeed = 16,

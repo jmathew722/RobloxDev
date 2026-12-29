@@ -5,6 +5,7 @@ local Theme = {
 	ivory = Color3.fromRGB(240, 234, 220),
 	muted = Color3.fromRGB(178, 174, 166),
 	brass = Color3.fromRGB(202, 164, 96),
+	ice = Color3.fromRGB(150, 220, 240),
 	blue = Color3.fromRGB(132, 158, 204),
 	title = Enum.Font.Bodoni,
 	body = Enum.Font.GothamMedium,

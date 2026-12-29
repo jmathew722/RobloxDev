@@ -1,13 +1,16 @@
 --!strict
 -- Builds the screen elements. HUDController decides what they say.
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Config = require(ReplicatedStorage.Shared.Config)
+local Store = require(script.Parent.Store)
 local Theme = require(script.Parent.Theme)
+local Wheel = require(script.Parent.Wheel)
 
 local HUD = {}
 
--- The tallest panel. The HUD scale keeps it on screen.
-HUD.LobbyHeight = 254
+HUD.BarSize = Vector2.new(500, 44)
+HUD.StatusHeight = 26
+HUD.StoreSize = Vector2.new(600, 270) -- the largest thing that drops down
+HUD.DockHeight = 34
+HUD.Menus = { "Loadout", "Shop", "Bots", "Spectate", "Options" }
 
 function HUD.build(playerGui: Instance)
 	local gui = Theme.make("ScreenGui", {
@@ -30,7 +33,7 @@ function HUD.build(playerGui: Instance)
 		Parent = playerGui,
 	}) :: ScreenGui
 
-	-- A soft red edge for a Hider inside the Hunter's circle.
+	-- A soft red edge for a Hider inside the Beast's circle.
 	local danger = Theme.make("Frame", {
 		Name = "Danger",
 		Position = UDim2.fromOffset(14, 14),
@@ -45,42 +48,84 @@ function HUD.build(playerGui: Instance)
 		Parent = danger,
 	}) :: UIStroke
 
+	-- The dock: one slim strip at the top with everything there is to know during a round.
 	local top = Theme.frame(gui, {
-		Name = "Top",
+		Name = "Dock",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(220, 66),
+		Position = UDim2.new(0.5, 0, 0, 4),
+		Size = UDim2.fromOffset(0, HUD.DockHeight),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 0.25,
 	})
-	local timer = Theme.label(
-		top,
-		"0:00",
-		32,
-		{ Font = Theme.title, Size = UDim2.new(1, 0, 0, 38), Position = UDim2.fromOffset(0, 4) }
-	)
-	local count = Theme.label(
-		top,
-		"",
-		14,
-		{ Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 42), TextColor3 = Theme.muted }
-	)
+	Theme.make("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 12),
+		Parent = top,
+	})
+	Theme.make("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = top })
+	local order = 0
+	local function chip(name: string, textSize: number, color: Color3?): TextLabel
+		order += 1
+		return Theme.label(top, "", textSize, {
+			Name = name,
+			LayoutOrder = order,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromScale(0, 1),
+			TextWrapped = false,
+			TextColor3 = color or Theme.ivory,
+			Font = Enum.Font.GothamBold,
+		})
+	end
+	local timer = chip("Timer", 20)
+	local count = chip("Hiders", 13, Theme.muted)
+	-- A chip with a thin bar that fills as the thing recharges.
+	local function meter(name: string)
+		local label = chip(name, 13)
+		local fill = Theme.make("Frame", {
+			Name = "Fill",
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, -3),
+			Size = UDim2.new(1, 0, 0, 2),
+			BackgroundColor3 = Theme.ivory,
+			BorderSizePixel = 0,
+			Parent = label,
+		}) :: Frame
+		return { box = label, label = label, fill = fill }
+	end
+	local attack, sweep, scan, ability = meter("Attack"), meter("Sweep"), meter("Scan"), meter("Ability")
 
-	local notice = Theme.label(gui, "", 18, {
+	local notice = Theme.label(gui, "", 17, {
 		Name = "Notice",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 84),
-		Size = UDim2.new(0.9, 0, 0, 26),
-		TextStrokeTransparency = 0.5,
+		Position = UDim2.new(0.5, 0, 0, 44),
+		Size = UDim2.new(),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		BackgroundColor3 = Theme.ink,
+		BackgroundTransparency = 0.2,
+		Visible = false,
+		ZIndex = 7,
+	})
+	Theme.make("UISizeConstraint", { MaxSize = Vector2.new(560, 80), Parent = notice })
+	Theme.make("UICorner", { CornerRadius = UDim.new(0, 4), Parent = notice })
+	Theme.make("UIPadding", {
+		PaddingLeft = UDim.new(0, 12),
+		PaddingRight = UDim.new(0, 12),
+		PaddingTop = UDim.new(0, 5),
+		PaddingBottom = UDim.new(0, 5),
+		Parent = notice,
 	})
 	local alert = Theme.label(gui, "", 22, {
 		Name = "Alert",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 114),
+		Position = UDim2.new(0.5, 0, 0, 72),
 		Size = UDim2.new(0.9, 0, 0, 28),
 		Font = Enum.Font.GothamBold,
 		TextStrokeTransparency = 0.3,
 	})
 
-	-- Hunter: crosshair and feedback.
+	-- Beast: crosshair and feedback.
 	local crosshair = Theme.make("Frame", {
 		Name = "Crosshair",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -107,48 +152,6 @@ function HUD.build(playerGui: Instance)
 		TextStrokeTransparency = 0.4,
 	})
 
-	local function meter(parent: Instance, name: string)
-		local box = Theme.frame(parent, { Name = name, Size = UDim2.fromOffset(150, 50) })
-		local label = Theme.label(box, "", 14, {
-			Size = UDim2.new(1, -16, 0, 26),
-			Position = UDim2.fromOffset(8, 6),
-			TextXAlignment = Enum.TextXAlignment.Left,
-		})
-		local track = Theme.make("Frame", {
-			Position = UDim2.new(0, 8, 1, -14),
-			Size = UDim2.new(1, -16, 0, 4),
-			BackgroundColor3 = Theme.ink,
-			BorderSizePixel = 0,
-			Parent = box,
-		})
-		local fill = Theme.make("Frame", {
-			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = Theme.ivory,
-			BorderSizePixel = 0,
-			Parent = track,
-		}) :: Frame
-		return { box = box, label = label, fill = fill }
-	end
-	local meters = Theme.make("Frame", {
-		Name = "Meters",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -14),
-		Size = UDim2.fromOffset(470, 50),
-		BackgroundTransparency = 1,
-		Parent = gui,
-	}) :: Frame
-	Theme.make("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 10),
-		Parent = meters,
-	})
-	local attack = meter(meters, "Attack")
-	local sweep = meter(meters, "Sweep")
-	local scan = meter(meters, "Scan")
-	attack.box.LayoutOrder, sweep.box.LayoutOrder, scan.box.LayoutOrder = 1, 2, 3
-
 	-- Touch: placed clear of the thumbstick (left) and jump button (bottom right).
 	local function round(name: string, text: string, x: number, y: number): TextButton
 		local item = Theme.button(gui, text, {
@@ -168,97 +171,124 @@ function HUD.build(playerGui: Instance)
 	local fireButton = round("FireButton", "FIRE", -210, -62)
 	local scanButton = round("ScanButton", "SCAN", -64, -200)
 	local sweepButton = round("SweepButton", "SWEEP", -176, -164)
+	local abilityButton = round("AbilityButton", "BREAK", -290, -150)
 
-	-- Lobby: status, wins, weapon choice, spectating and options.
-	local lobby = Theme.frame(gui, {
-		Name = "Lobby",
+	-- Lobby: one row of menus. Each opens its own panel straight underneath, one at a time.
+	local bar = Theme.make("Frame", {
+		Name = "MenuBar",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(340, HUD.LobbyHeight),
-	})
-	Theme.label(
-		lobby,
-		Config.GameName,
-		28,
-		{ Font = Theme.title, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 8) }
-	)
-	local lobbyStatus = Theme.label(
-		lobby,
-		"",
-		16,
-		{ Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, 44), TextColor3 = Theme.brass }
-	)
-	local pips = Theme.make("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 72),
-		Size = UDim2.fromOffset(150, 10),
+		Position = UDim2.new(0.5, 0, 0, 4),
+		Size = UDim2.fromOffset(HUD.BarSize.X, HUD.BarSize.Y),
 		BackgroundTransparency = 1,
-		Parent = lobby,
-	})
-	Theme.make("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		Padding = UDim.new(0, 8),
-		Parent = pips,
-	})
-	local pipList: { Frame } = {}
-	for index = 1, Config.MaxPlayers do
-		local pip = Theme.make("Frame", {
-			Size = UDim2.fromOffset(18, 10),
-			BackgroundColor3 = Theme.brass,
-			BorderSizePixel = 0,
-			Parent = pips,
-		}) :: Frame
-		Theme.make("UIStroke", { Color = Theme.ivory, Transparency = 0.4, Parent = pip })
-		pipList[index] = pip
-	end
-	local wins = Theme.label(
-		lobby,
-		"",
-		14,
-		{ Size = UDim2.new(1, -16, 0, 20), Position = UDim2.fromOffset(8, 90), TextColor3 = Theme.muted }
-	)
-	local function weapon(name: string, x: number): TextButton
-		return Theme.button(lobby, "", {
+		Parent = gui,
+	}) :: Frame
+	local menuButtons: { [string]: TextButton } = {}
+	for index, name in HUD.Menus do
+		menuButtons[name] = Theme.button(bar, name, {
 			Name = name,
-			Position = UDim2.fromOffset(x, 114),
-			Size = UDim2.fromOffset(155, 80),
-			TextSize = 13,
-			TextWrapped = true,
-		})
-	end
-	local gun, scythe = weapon("Gun", 10), weapon("Scythe", 175)
-	local function small(name: string, text: string, x: number): TextButton
-		return Theme.button(lobby, text, {
-			Name = name,
-			Position = UDim2.fromOffset(x, 202),
-			Size = UDim2.fromOffset(155, 44),
+			Position = UDim2.fromOffset((index - 1) * 101, 0),
+			Size = UDim2.fromOffset(96, 44),
 			TextSize = 14,
+			Font = Enum.Font.GothamBold,
 		})
 	end
-	local spectate, options = small("Spectate", "Spectate", 10), small("Options", "Options", 175)
-
-	local settings = Theme.frame(gui, {
-		Name = "Options",
+	-- One line of status, out of the way while a menu is open.
+	local status = Theme.label(gui, "", 14, {
+		Name = "Status",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(340, HUD.LobbyHeight),
-		Visible = false,
-		ZIndex = 3,
+		Size = UDim2.fromOffset(HUD.BarSize.X - 4, HUD.StatusHeight),
+		BackgroundColor3 = Theme.ink,
+		BackgroundTransparency = 0.35,
+		TextColor3 = Theme.brass,
+		Font = Enum.Font.GothamBold,
 	})
+	Theme.make("UICorner", { CornerRadius = UDim.new(0, 4), Parent = status })
+
+	local function drop(name: string, width: number, height: number): Frame
+		return Theme.frame(gui, {
+			Name = `{name}Menu`,
+			AnchorPoint = Vector2.new(0.5, 0),
+			Size = UDim2.fromOffset(width, height),
+			BackgroundTransparency = 0.04,
+			Active = true,
+			Visible = false,
+			ZIndex = 4,
+		})
+	end
+
+	local bots = drop("Bots", 340, 196)
+	local botsText = Theme.label(bots, "", 14, {
+		Name = "People",
+		Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.new(1, -24, 0, 54),
+	})
+	local addBot = Theme.button(bots, "+  Add a bot", {
+		Name = "AddBot",
+		Position = UDim2.fromOffset(10, 68),
+		Size = UDim2.fromOffset(156, 48),
+	})
+	local removeBot = Theme.button(bots, "-  Remove a bot", {
+		Name = "RemoveBot",
+		Position = UDim2.fromOffset(174, 68),
+		Size = UDim2.fromOffset(156, 48),
+	})
+	-- Only for one person with at least one bot: which side to play.
+	local roleButton = Theme.button(bots, "", {
+		Name = "Role",
+		Position = UDim2.fromOffset(10, 130),
+		Size = UDim2.new(1, -20, 0, 48),
+		TextSize = 14,
+	})
+
+	local spectate = drop("Spectate", 340, 124)
+	local spectateText = Theme.label(spectate, "", 14, {
+		Name = "Info",
+		Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.new(1, -24, 0, 48),
+	})
+	local watchButton = Theme.button(spectate, "Watch the round", {
+		Name = "WatchRound",
+		Position = UDim2.fromOffset(10, 64),
+		Size = UDim2.new(1, -20, 0, 48),
+	})
+
+	local settings = drop("Options", 340, 212)
 	local settingButtons: { [string]: TextButton } = {}
 	for index, name in { "Sound", "Lines", "Flashes", "Size" } do
 		settingButtons[name] = Theme.button(settings, name, {
-			Position = UDim2.fromOffset(10, 6 + (index - 1) * 49),
+			Name = name,
+			Position = UDim2.fromOffset(10, 9 + (index - 1) * 50),
 			Size = UDim2.new(1, -20, 0, 44),
 			TextSize = 15,
 		})
 	end
-	local back = Theme.button(settings, "Back", {
-		Name = "Back",
-		Position = UDim2.fromOffset(10, 6 + 4 * 49),
-		Size = UDim2.new(1, -20, 0, 44),
-		TextSize = 15,
+
+	-- Always on screen, and always in the same corner.
+	local hide = Theme.button(gui, "Hide UI", {
+		Name = "HideUI",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -6, 0, 4),
+		Size = UDim2.fromOffset(66, 46),
+		TextSize = 13,
+		BackgroundTransparency = 0.35,
+	})
+	-- During a round the only menu is this one: your role, your loadout and the rules, on request.
+	local info = Theme.button(gui, "Info", {
+		Name = "Info",
+		AnchorPoint = Vector2.new(1, 0),
+		Size = UDim2.fromOffset(66, 46),
+		TextSize = 13,
+		BackgroundTransparency = 0.35,
+		Visible = false,
+	})
+	local infoPanel = drop("Info", 300, 236)
+	infoPanel.AnchorPoint = Vector2.new(1, 0)
+	local infoText = Theme.label(infoPanel, "", 14, {
+		Name = "Text",
+		Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.new(1, -24, 1, -16),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
 	})
 
 	-- Watching someone: previous, name, next, leave.
@@ -284,40 +314,68 @@ function HUD.build(playerGui: Instance)
 		nav("Next", "Next >", 119, 105),
 		nav("Leave", "Back to lobby", 230, 102)
 
-	-- Role reveal, eliminated and results share one centred card.
+	-- Role reveal, eliminated and results share one small card, only as tall as its text.
 	local card = Theme.frame(gui, {
 		Name = "Card",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.42),
-		Size = UDim2.new(0.9, 0, 0, 210),
-		BackgroundTransparency = 0.04,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.2),
+		Size = UDim2.fromOffset(400, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 0.1,
 		Visible = false,
 		ZIndex = 5,
 	})
-	Theme.make("UISizeConstraint", { MaxSize = Vector2.new(500, 210), Parent = card })
-	local cardTitle = Theme.label(
-		card,
-		"",
-		34,
-		{ Font = Theme.title, Size = UDim2.new(1, -20, 0, 44), Position = UDim2.fromOffset(10, 12) }
-	)
-	local cardBody = Theme.label(card, "", 16, {
-		Size = UDim2.new(1, -36, 1, -68),
-		Position = UDim2.fromOffset(18, 58),
-		TextYAlignment = Enum.TextYAlignment.Top,
+	Theme.make("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 4),
+		Parent = card,
 	})
+	Theme.make("UIPadding", {
+		PaddingLeft = UDim.new(0, 16),
+		PaddingRight = UDim.new(0, 16),
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 12),
+		Parent = card,
+	})
+	local cardTitle =
+		Theme.label(card, "", 26, { Font = Theme.title, Size = UDim2.new(1, 0, 0, 32), LayoutOrder = 1 })
+	local cardBody = Theme.label(card, "", 15, {
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 2,
+	})
+
+	local store = Store.build(gui, HUD.StoreSize)
+	local wheel = Wheel.build(gui)
 
 	-- Scale everything together on small screens.
 	local scales: { UIScale } = {}
 	for _, item in
-		{ top, meters, lobby, settings, watch, card, fireButton, scanButton, sweepButton } :: { Instance }
+		{
+			top,
+			bar,
+			status,
+			bots,
+			spectate,
+			settings,
+			info,
+			infoPanel,
+			watch,
+			card,
+			hide,
+			store.panel,
+			wheel.panel,
+			fireButton,
+			scanButton,
+			sweepButton,
+			abilityButton,
+		} :: { Instance }
 	do
 		table.insert(scales, Theme.make("UIScale", { Parent = item }) :: UIScale)
 	end
 
 	return {
 		gui = gui,
-		back = back,
 		dangerStroke = dangerStroke,
 		top = top,
 		timer = timer,
@@ -326,22 +384,37 @@ function HUD.build(playerGui: Instance)
 		alert = alert,
 		crosshair = crosshair,
 		feedback = feedback,
-		meters = meters,
 		attack = attack,
 		sweep = sweep,
 		scan = scan,
+		ability = ability,
 		fireButton = fireButton,
 		scanButton = scanButton,
 		sweepButton = sweepButton,
-		lobby = lobby,
-		lobbyStatus = lobbyStatus,
-		pips = pipList,
-		wins = wins,
-		gun = gun,
-		scythe = scythe,
-		spectate = spectate,
-		options = options,
-		settings = settings,
+		abilityButton = abilityButton,
+		bar = bar,
+		menuButtons = menuButtons,
+		-- Loadout and Shop share the store panel, which shows a different shelf for each.
+		menus = {
+			Loadout = store.panel,
+			Shop = store.panel,
+			Bots = bots,
+			Spectate = spectate,
+			Options = settings,
+			Info = infoPanel,
+		} :: { [string]: Frame },
+		status = status,
+		botsText = botsText,
+		addBot = addBot,
+		removeBot = removeBot,
+		roleButton = roleButton,
+		spectateText = spectateText,
+		watchButton = watchButton,
+		info = info,
+		infoText = infoText,
+		hide = hide,
+		store = store,
+		wheel = wheel,
 		settingButtons = settingButtons,
 		watch = watch,
 		watching = watching,

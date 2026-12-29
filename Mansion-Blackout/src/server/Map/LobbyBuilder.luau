@@ -8,13 +8,13 @@ local Palette = require(script.Parent.Palette)
 
 local LobbyBuilder = {}
 
-local RULES = [[3 to 5 players. One is the Hunter. Everyone else hides.
+local RULES = [[3 to 5 players. One is the Beast. Everyone else hides. Short of people? Add bots to practise.
 
-HUNTER: you see only white outlines in the dark. Tag every Hider before time runs out. Scan every 20 seconds to reveal them.
+BEAST: you see only white outlines in the dark. Tag every Hider before time runs out. Scan every 20 seconds to reveal them.
 
-HIDERS: you have 20 seconds to hide, then 3 minutes to survive. Stay out of the Hunter's circle.
+HIDERS: you have 20 seconds to hide, then 3 minutes to survive. Stay out of the Beast's circle.
 
-WIN 3 ROUNDS to unlock the Scythe. Free.]]
+WINS UNLOCK, FREE: Scythe 3, Freeze B Circle 5, Wallbreaker 7, Fist 10. Every third round spins the wheel for extra wins. Rounds with bots are practice and save nothing.]]
 
 function LobbyBuilder.build(): Model
 	local lobby = Instance.new("Model")
@@ -129,7 +129,7 @@ function LobbyBuilder.build(): Model
 		item.Parent = gui
 	end
 	label(Config.GameName, UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.92, 0.26), 96, Enum.Font.Bodoni)
-	label(RULES, UDim2.fromScale(0.06, 0.32), UDim2.fromScale(0.88, 0.64), 29, Enum.Font.GothamMedium)
+	label(RULES, UDim2.fromScale(0.06, 0.32), UDim2.fromScale(0.88, 0.64), 25, Enum.Font.GothamMedium)
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "LobbySpawn"

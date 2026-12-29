@@ -1,4 +1,5 @@
 --!strict
+local Catalog = require(script.Parent.Catalog)
 
 export type Phase =
 	"WaitingForPlayers"
@@ -13,7 +14,7 @@ export type PlayerRole = "None" | "Seeker" | "Hider"
 export type PlayerStatus = "Lobby" | "Active" | "Eliminated" | "Forfeited"
 -- "SeekerWins" is shown to players as the Hunter winning.
 export type Outcome = "SeekerWins" | "HidersSurvive" | "NoContest" | "Aborted"
-export type Weapon = "Gun" | "Scythe"
+export type Mode = "Qualifying" | "Practice"
 
 export type Summary = {
 	outcome: Outcome,
@@ -22,37 +23,49 @@ export type Summary = {
 	forfeits: number,
 	survivors: number,
 	elapsed: number,
-	winners: { [string]: boolean }, -- keyed by tostring(userId)
+	winners: { [string]: number }, -- actor key -> how many wins this round was worth to them
+	mode: Mode,
+	wheel: boolean, -- the free wheel spun this round
+	multiplier: number,
+	completed: number,
 }
 
--- Sent to each client separately: "role", "status" and "weapon" are that client's own.
+-- Sent to each client separately: "role", "status", "loadout" and "rolePreference" are that client's own.
 export type Snapshot = {
 	revision: number,
 	phase: Phase,
 	roundId: string,
 	deadline: number,
-	readyCount: number,
+	readyCount: number, -- people and bots
 	minPlayers: number,
+	maxPlayers: number,
+	humans: number,
+	bots: number,
+	mode: Mode, -- of the running round, or of the next one while waiting
 	rosterSize: number,
 	mapId: string,
-	hunterId: number,
+	hunterKey: string,
 	hidersActive: number,
 	hidersTotal: number,
 	role: PlayerRole,
 	status: PlayerStatus,
-	weapon: Weapon,
+	loadout: Catalog.Loadout,
+	rolePreference: string,
+	broken: { string },
 	summary: Summary?,
 }
 
 export type Profile = {
 	state: "Loading" | "Ready" | "Unavailable",
-	wins: number,
-	weapon: Weapon,
-	unlocked: boolean,
+	lifetimeWins: number,
+	winCredits: number,
+	owned: Catalog.Owned,
+	loadout: Catalog.Loadout,
 	saving: boolean,
+	ice: { status: "Unavailable" | "Unknown" | "NotOwned" | "Owned", price: number? },
 }
 
-export type ScanTarget = { userId: number, floorId: string? }
+export type ScanTarget = { key: string, floorId: string? }
 export type ScanStart = {
 	roundId: string,
 	sequence: number,
@@ -61,7 +74,7 @@ export type ScanStart = {
 	targets: { ScanTarget },
 }
 
-export type AttackId = "Fire" | "Melee" | "RoomSweep"
+export type AttackId = "Fire" | "Melee" | "RoomSweep" | "Contact"
 export type AttackFeedback = {
 	roundId: string,
 	sequence: number,
@@ -73,6 +86,14 @@ export type AttackFeedback = {
 	nextSweepAt: number,
 }
 
-export type Spectating = { roundId: string, targetId: number?, role: PlayerRole?, name: string? }
+export type Spectating = { roundId: string, targetKey: string?, role: PlayerRole?, name: string? }
+
+export type AbilityState = {
+	roundId: string,
+	activeUntil: number,
+	nextAt: number,
+	broken: number, -- this activation
+	limit: number,
+}
 
 return nil

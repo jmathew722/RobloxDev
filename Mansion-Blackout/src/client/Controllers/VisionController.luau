@@ -24,6 +24,7 @@ local built: { [string]: Registry.Registry } = {} -- one per map variant
 local building = false
 local active = false
 local lineScale = 1
+local broken: { [string]: boolean } = {} -- in the real map, this round
 local bubblesWereEnabled = true
 
 local function setBubbles(enabled: boolean)
@@ -62,6 +63,7 @@ local function build()
 		registry = ready
 	end
 	ready:setWidth(lineScale)
+	ready:setBroken(broken)
 end
 
 local sinceUpdate = math.huge
@@ -119,18 +121,25 @@ local function stop()
 	setBubbles(true)
 end
 
--- A short white streak for a shot seen from the Hunter's side.
-function VisionController.beam(from: Vector3, to: Vector3)
-	local length = (to - from).Magnitude
-	if not active or length < 0.5 then
-		return
+-- How many wall and furniture pieces are gone from the outline view.
+function VisionController.brokenCount(): number
+	local count = 0
+	for _ in broken do
+		count += 1
 	end
-	local part = Registry.newPart(Vector3.new(0.07, 0.07, length), Vector3.zero, Color3.new(1, 1, 1))
-	part.CFrame = CFrame.lookAt((from + to) / 2, to)
-	part.Parent = world
-	task.delay(0.09, function()
-		part:Destroy()
-	end)
+	return count
+end
+
+-- The Wallbreaker removed these for the rest of the round.
+function VisionController.breakGroups(groups: { string })
+	local set = table.clone(broken)
+	for _, id in groups do
+		set[id] = true
+	end
+	broken = set
+	if registry then
+		registry:setBroken(set)
+	end
 end
 
 function VisionController.setLineScale(scale: number)
@@ -196,6 +205,11 @@ function VisionController.init()
 	task.spawn(build)
 
 	ClientState.onChange(function(new, old)
+		-- Snapshots carry the whole list, which also covers late joiners and the start of a new round.
+		if new ~= old then
+			broken = {}
+			VisionController.breakGroups(new.broken)
+		end
 		if new.mapId ~= old.mapId then
 			task.spawn(build)
 		end

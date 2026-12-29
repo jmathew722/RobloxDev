@@ -23,7 +23,10 @@ function WeaponController.request()
 	if not camera or not ClientState.isHunting() then
 		return
 	end
-	if ClientState.snapshot.weapon == "Scythe" then
+	local weapon = ClientState.snapshot.loadout.weapon
+	if weapon == "Fist" then
+		return -- nothing to press: touching a Hider is enough
+	elseif weapon == "Scythe" then
 		if ClientState.now() >= WeaponController.nextMeleeAt then
 			WeaponController.nextMeleeAt = ClientState.now() + Config.MeleeCooldownSeconds
 			send("Melee")
@@ -37,7 +40,7 @@ end
 function WeaponController.sweep()
 	if
 		ClientState.isHunting()
-		and ClientState.snapshot.weapon == "Scythe"
+		and ClientState.snapshot.loadout.weapon == "Scythe"
 		and ClientState.now() >= WeaponController.nextSweepAt
 	then
 		WeaponController.nextSweepAt = ClientState.now() + 0.5 -- the server's answer sets the real time

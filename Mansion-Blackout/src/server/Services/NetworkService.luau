@@ -12,7 +12,12 @@ local INCOMING = {
 	[NetNames.RequestSnapshot] = { rate = 1, burst = 3, args = 0 },
 	[NetNames.RequestAttack] = { rate = 8, burst = 8, args = 3 },
 	[NetNames.RequestScan] = { rate = 3, burst = 4, args = 1 },
-	[NetNames.RequestWeapon] = { rate = 2, burst = 4, args = 1 },
+	[NetNames.RequestLoadout] = { rate = 3, burst = 6, args = 2 },
+	[NetNames.RequestBuyFire] = { rate = 0.5, burst = 2, args = 0 },
+	[NetNames.RequestIce] = { rate = 0.5, burst = 3, args = 1 },
+	[NetNames.RequestBots] = { rate = 4, burst = 5, args = 1 },
+	[NetNames.RequestRole] = { rate = 3, burst = 5, args = 1 },
+	[NetNames.RequestAbility] = { rate = 3, burst = 4, args = 2 },
 	[NetNames.RequestSpectate] = { rate = 5, burst = 8, args = 2 },
 }
 
@@ -45,8 +50,9 @@ function NetworkService.on(name: string, handler: (Player, ...any) -> ())
 	end)
 end
 
-function NetworkService.send(name: string, player: Player, payload: any)
-	if player.Parent == Players then
+-- A nil player is a bot: there is nobody to tell.
+function NetworkService.send(name: string, player: Player?, payload: any)
+	if player and player.Parent == Players then
 		remotes[name]:FireClient(player, payload)
 	end
 end

@@ -9,7 +9,7 @@ function SpectatorRules.eligible(phase: string, status: string?): boolean
 end
 
 -- `targets` is in display order (Hunter first). step is 1 or -1; 0 keeps the current one if still there.
-function SpectatorRules.pick(targets: { number }, current: number?, step: number): number?
+function SpectatorRules.pick(targets: { string }, current: string?, step: number): string?
 	if #targets == 0 then
 		return nil
 	end

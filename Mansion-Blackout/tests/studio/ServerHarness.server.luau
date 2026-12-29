@@ -84,8 +84,11 @@ local function startRound(size, hunterName)
 		`{phase()} with {alive()} hiders`
 	)
 	task.wait(1.5)
-	local hunter = Round.hunter()
-	local hiders = Round.activeHiders()
+	local hunter = Round.hunter().player
+	local hiders = {}
+	for _, actor in Round.activeHiders() do
+		table.insert(hiders, actor.player)
+	end
 	table.sort(hiders, function(a, b)
 		return a.UserId < b.UserId
 	end)
@@ -222,6 +225,408 @@ local function walk()
 	end
 end
 
+-- Everyone is the same blocky figure; `beast` wears a costume and nobody has clothes of their own.
+local function plainFigure(character)
+	for _, item in character:GetDescendants() do
+		if item:IsA("Accessory") or item:IsA("Clothing") or item:IsA("ShirtGraphic") then
+			return false
+		end
+	end
+	return character:FindFirstChild("Torso") ~= nil
+		and character.Torso.Color == Color3.fromRGB(39, 85, 188)
+		and character:FindFirstChild("Outfit") == nil
+end
+
+-- One person with bots: practice mode, the shop, the new circle, the Fist, the Wallbreaker and /dev.
+local function solo()
+	local Bots = require(Services.BotService)
+	local Movement = require(Services.MovementService)
+	local Map = require(Services.MapService)
+	local Dev = require(Services.DevService)
+	settings.HuntSeconds, settings.WheelEvery = 200, 1
+	settings.IntermissionSeconds = 30 -- the shop checks all happen before the round locks
+	Settings.forcedDraw = 86 -- 3x
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(2)
+	local me = Players:GetPlayers()[1]
+	check("lobby avatar is the plain blocky figure", plainFigure(me.Character))
+	check("alone, nothing starts", phase() == "WaitingForPlayers")
+
+	-- Bots in the lobby
+	tell(me, "bots", 1)
+	task.wait(0.5)
+	check("one click adds one bot", Bots.count() == 1 and state(me).bots == 1, Bots.count())
+	for _ = 1, 6 do
+		tell(me, "bots", 1)
+		task.wait(0.3)
+	end
+	check("never more than five in total", Bots.count() == 4 and state(me).ready == 5, Bots.count())
+	tell(me, "rawBots", "many")
+	tell(me, "bots", -1)
+	task.wait(0.3)
+	tell(me, "bots", -1)
+	task.wait(0.5)
+	check("remove takes one at a time", Bots.count() == 2, Bots.count())
+	check("bots are the same figure", plainFigure(Bots.list()[1].model))
+	check("the lobby says practice", state(me).mode == "Practice")
+
+	-- Shop and loadout
+	Profiles.testSetWins(me, 9, 9)
+	task.wait(0.3)
+	tell(me, "loadout", { "weapon", "Fist" })
+	tell(me, "buyFire")
+	task.wait(1)
+	local s = state(me)
+	check(
+		"Fist locked at 9 wins, Fire refused at 9 credits",
+		s.preferred == "Gun" and s.credits == 9 and not s.fire
+	)
+	Profiles.testSetWins(me, 12, 12)
+	task.wait(1)
+	tell(me, "buyFire")
+	tell(me, "buyFire")
+	task.wait(2.5)
+	s = state(me)
+	check(
+		"Fire costs ten credits once and no lifetime wins",
+		s.credits == 2 and s.wins == 12 and s.fire and Profiles.testStored(me).winCredits == 2,
+		`{s.wins}/{s.credits}`
+	)
+	for _, choice in
+		{
+			{ "weapon", "Fist" },
+			{ "circle", "Freeze" },
+			{ "ability", "Wallbreaker" },
+			{ "skin", "Fire" },
+			{ "skin", "Ice" },
+			{ "lifetimeWins", 99 },
+		}
+	do
+		tell(me, "loadout", choice)
+		task.wait(0.4)
+	end
+	s = state(me)
+	check(
+		"one item per slot, and Ice stays locked",
+		s.loadout.weapon == "Fist"
+			and s.loadout.circle == "Freeze"
+			and s.loadout.ability == "Wallbreaker"
+			and s.loadout.skin == "Fire"
+	)
+	check(
+		"Ice is honestly unavailable without a pass",
+		s.ice == "Unavailable" or settings.IcePassId > 0,
+		s.ice
+	)
+	tell(me, "role", "Beast")
+
+	-- Round one: the player is the Beast
+	check(
+		"practice round starts with one person and two bots",
+		waitFor(60, function()
+			return phase() == "HidePhase"
+		end)
+	)
+	local bots = Round.activeHiders()
+	local from = {}
+	for index, bot in bots do
+		from[index] = bot.model.HumanoidRootPart.Position
+	end
+	task.wait(1)
+	s = state(me)
+	check(
+		"chosen role is honoured and the round is practice",
+		s.role == "Seeker" and s.mode == "Practice",
+		s.role
+	)
+	local outfit = me.Character:FindFirstChild("Outfit")
+	check("the Beast wears the Fire costume", outfit ~= nil and outfit:GetAttribute("Skin") == "Fire")
+	local solid = false
+	for _, item in outfit and outfit:GetDescendants() or {} do
+		solid = solid or (item:IsA("BasePart") and (item.CanCollide or item.CanQuery or not item.Massless))
+	end
+	check("the costume cannot block or be hit", not solid)
+	check("bot Hiders are plain figures", plainFigure(bots[1].model) and plainFigure(bots[2].model))
+	waitFor(20, function()
+		return phase() == "HuntPhase"
+	end)
+	task.wait(1)
+	local moved = 0
+	for index, bot in bots do
+		moved = math.max(moved, (bot.model.HumanoidRootPart.Position - from[index]).Magnitude)
+	end
+	check("bots walk to hiding places", moved > 4, string.format("%.1f studs", moved))
+	Bots.stop() -- from here the test places them by hand
+
+	local function putBot(bot, x, y, z)
+		bot.model.Humanoid:MoveTo(Vector3.new(x, y + 3, z))
+		bot.model:PivotTo(CFrame.new(x, y + 3.05, z))
+	end
+	local a, b = bots[1], bots[2]
+	putBot(a, 30, 0, -1)
+	putBot(b, -28, 0, -20)
+	put(me, -20, 0, -1, 30, -1)
+	task.wait(1)
+	check("base speeds", me.Character.Humanoid.WalkSpeed == 17 and a.model.Humanoid.WalkSpeed == 16)
+	putBot(a, -6, 0, -1)
+	task.wait(0.4)
+	local human = a.model.Humanoid
+	check(
+		"entering the Freeze B Circle holds a Hider",
+		human.WalkSpeed == 0 and human.JumpPower == 0 and a.model.HumanoidRootPart.Anchored
+	)
+	check("no speed boost from the freeze circle", me.Character.Humanoid.WalkSpeed == 17)
+	task.wait(1.2)
+	check("still frozen at 1.6 s", Movement.isFrozen(a.key))
+	task.wait(0.9)
+	check(
+		"free after two seconds",
+		human.WalkSpeed == 16 and human.JumpPower > 0 and not a.model.HumanoidRootPart.Anchored
+	)
+	putBot(a, 30, 0, -1)
+	task.wait(0.5)
+	putBot(a, -6, 0, -1)
+	task.wait(0.4)
+	check("immune right after thawing", not Movement.isFrozen(a.key))
+	task.wait(6)
+	check("staying inside never freezes again", not Movement.isFrozen(a.key))
+	putBot(a, 30, 0, -1)
+	task.wait(0.5)
+	putBot(a, -6, 0, -1)
+	task.wait(0.4)
+	check("a new entry after immunity freezes again", Movement.isFrozen(a.key))
+	putBot(a, 30, 0, -1)
+
+	-- Wallbreaker: stand in front of an inner wall and walk through it
+	local layout = MapLayout.build("Compact")
+	local params = OverlapParams.new()
+	local panel, side
+	for _, item in layout.panels do
+		if item.hi - item.lo > 4 then
+			local middle = (item.lo + item.hi) / 2
+			for _, sign in { -1, 1 } do
+				local clear = true
+				for _, distance in { 2.5, 4.5, 6.5 } do
+					local x, z = middle, item.line + sign * distance
+					if item.axis == "z" then
+						x, z = z, x
+					end
+					for _, part in
+						workspace:GetPartBoundsInBox(
+							CFrame.new(x, item.y + 3, z),
+							Vector3.new(3.4, 4.5, 3.4),
+							params
+						)
+					do
+						clear = clear and not part:GetAttribute("ProxyKind")
+					end
+				end
+				if clear and not panel then
+					panel, side = item, sign
+				end
+			end
+		end
+	end
+	check("found an inner wall to break", panel ~= nil)
+	local middle = (panel.lo + panel.hi) / 2
+	local x0, z0, x1, z1 = middle, panel.line + side * 7, middle, panel.line - side * 5
+	if panel.axis == "z" then
+		x0, z0, x1, z1 = z0, x0, z1, x1
+	end
+	local function wallParts()
+		local count = 0
+		for _, item in mansions()[1]:GetDescendants() do
+			if item:IsA("BasePart") then
+				count += 1
+			end
+		end
+		return count
+	end
+	local whole = wallParts()
+	put(me, x0, 0, z0, x1, z1)
+	task.wait(0.5)
+	root(me).Anchored = false
+	tell(me, "walk", Vector3.new(x1, 3, z1))
+	task.wait(1.2)
+	check("walls hold without the ability", wallParts() == whole)
+	put(me, x0, 0, z0, x1, z1)
+	task.wait(0.4)
+	root(me).Anchored = false
+	tell(me, "ability")
+	task.wait(0.4)
+	check(
+		"Wallbreaker doubles the speed",
+		me.Character.Humanoid.WalkSpeed == 34,
+		me.Character.Humanoid.WalkSpeed
+	)
+	tell(me, "walk", Vector3.new(x1, 3, z1))
+	task.wait(1.5)
+	local broken = Map.brokenGroups()
+	check("it breaks the wall in the way", table.find(broken, panel.id) ~= nil, table.concat(broken, " "))
+	local at = root(me).Position
+	local passed = if panel.axis == "x"
+		then (at.Z - panel.line) * side < 0
+		else (at.X - panel.line) * side < 0
+	check("and the Beast runs through the hole", passed, tostring(at))
+	check(
+		"the outline view loses the same pieces",
+		state(me).broken == #broken,
+		`{state(me).broken}/{#broken}`
+	)
+	local protected = true
+	for _, id in broken do
+		protected = protected and (string.sub(id, 1, 1) == "W" or string.sub(id, 1, 1) == "P")
+	end
+	check("only marked pieces break", protected and not Map.breakGroup("floor") and #broken <= 24)
+	task.wait(4)
+	check(
+		"speed returns to normal after five seconds",
+		me.Character.Humanoid.WalkSpeed == 17,
+		me.Character.Humanoid.WalkSpeed
+	)
+	tell(me, "rawAbility", "Wallbreaker")
+	tell(me, "rawAbility", "Everything")
+	task.wait(0.4)
+	check("the cooldown holds", me.Character.Humanoid.WalkSpeed == 17)
+
+	-- Fist
+	putBot(b, -28, 0, -20)
+	putBot(a, 8, 0, -1)
+	put(me, 4, 0, -1, 30, -1)
+	tell(me, "raw", { "Fire", Vector3.xAxis })
+	task.wait(1)
+	check("the Fist needs contact and cannot shoot", alive() == 2 and state(me).shots == 0)
+	root(me).Anchored = false
+	tell(me, "walk", Vector3.new(9, 3, -1))
+	check(
+		"touching a Hider tags them",
+		waitFor(3, function()
+			return alive() == 1
+		end)
+	)
+	putBot(b, 8, 0, -1)
+	put(me, 8, 0, -1.6, 30, -1.6)
+	check(
+		"the last touch ends the round",
+		waitFor(4, function()
+			return phase() == "RoundEnd"
+		end)
+	)
+	task.wait(1)
+	s = state(me)
+	check(
+		"practice wins are shown but never saved",
+		s.outcome == "SeekerWins" and s.wins == 12 and s.credits == 2 and s.multiplier == 3,
+		`{s.outcome} {s.wins}`
+	)
+	settings.IntermissionSeconds = 12
+	tell(me, "role", "Hider")
+	check(
+		"the next round begins with everything put back",
+		waitFor(40, function()
+			return phase() == "Intermission" and #Map.brokenGroups() == 0 and wallParts() == whole
+		end)
+	)
+	check(
+		"the Beast is a plain figure again",
+		waitFor(5, function()
+			return root(me) and plainFigure(me.Character)
+		end)
+	)
+
+	-- Developer preview
+	Settings.openPreview = false
+	check("a stranger cannot use /dev", Dev.toggle({ UserId = 5 }, function()
+		return true
+	end) == "Not authorized.")
+	Settings.openPreview = true
+	tell(me, "chat", "/dev")
+	local typed = waitFor(3, function()
+		return Dev.isPreviewing(me)
+	end)
+	if typed then
+		check("/dev in chat opens the preview", true)
+	else
+		print("[HARNESS] NOT TESTED: typed /dev needs a published place; toggled directly instead")
+		Dev.toggle(me, function()
+			return true
+		end)
+	end
+	tell(me, "loadout", { "skin", "Ice" })
+	tell(me, "buyFire")
+	task.wait(0.8)
+	s = state(me)
+	check(
+		"preview equips anything and saves nothing",
+		s.loadout.skin == "Ice" and s.credits == 2 and Profiles.testStored(me).preferences.skin == "Fire",
+		s.loadout.skin
+	)
+	Dev.toggle(me, function()
+		return true
+	end)
+
+	-- Round two: a bot is the Beast and plays by itself
+	settings.HuntSeconds = 90
+	waitFor(40, function()
+		return phase() == "HidePhase"
+	end)
+	task.wait(1)
+	local beast = Round.hunter()
+	check("a bot can be the Beast", beast ~= nil and beast.player == nil and state(me).role == "Hider")
+	check("a bot Beast has the starting loadout", beast.model.Outfit:GetAttribute("Skin") == "Default")
+	waitFor(20, function()
+		return phase() == "HuntPhase"
+	end)
+	local start, far, scanned, boosted = beast.model.HumanoidRootPart.Position, 0, false, false
+	local still, stillest, last = 0, 0, start
+	local stop = os.clock() + 80
+	while phase() == "HuntPhase" and os.clock() < stop do
+		local body = beast.model and beast.model:FindFirstChild("HumanoidRootPart")
+		if body then
+			far = math.max(far, (body.Position - start).Magnitude)
+			boosted = boosted or beast.model.Humanoid.WalkSpeed == 21.25
+			if (body.Position - last).Magnitude < 1 then
+				still += 0.1
+				stillest = math.max(stillest, still)
+			else
+				still, last = 0, body.Position
+			end
+		end
+		scanned = scanned or state(me).warnings > 0
+		task.wait(0.1)
+	end
+	check(
+		"the bot Beast explores",
+		far > 25,
+		string.format("%.0f studs, longest pause %.1f s", far, stillest)
+	)
+	check("the bot Beast is never stuck for long", stillest < 8, stillest)
+	check("the bot Beast scans", scanned)
+	print(`[HARNESS] boost seen: {boosted}, hiders left: {alive()}, phase: {phase()}`)
+	check("someone in the circle speeds the Beast up 1.25x", boosted)
+	s = state(me)
+	if s.status == "Eliminated" and phase() == "HuntPhase" then
+		check(
+			"a tagged player can watch bots",
+			waitFor(6, function()
+				return string.sub(state(me).watching or "", 1, 2) == "B:"
+			end)
+		)
+	end
+	waitFor(100, function()
+		return phase() == "RoundEnd"
+	end)
+	s = state(me)
+	check("still nothing saved", s.wins == 12 and s.credits == 2)
+	check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+end
+
 local function run()
 	check("two players do not start a round", waitFor(60, function()
 		return #Players:GetPlayers() == 2
@@ -238,9 +643,9 @@ local function run()
 		end)
 	)
 	local first = Players:GetPlayers()[1]
-	tell(first, "weapon", "Scythe")
+	tell(first, "loadout", { "weapon", "Scythe" })
 	task.wait(1)
-	check("locked Scythe cannot be chosen", state(first).preferred == "Gun" and not state(first).unlocked)
+	check("locked Scythe cannot be chosen", state(first).preferred == "Gun")
 
 	local hunter, hiders = startRound(3, first.Name)
 	commonStart(3, "Compact", hunter, hiders)
@@ -360,7 +765,7 @@ local function run()
 	local w = state(a)
 	check(
 		"Hunter first: dark follow view",
-		w.watching == hunter.UserId
+		w.watching == `H:{hunter.UserId}`
 			and w.watchingRole == "Seeker"
 			and w.vision
 			and w.cameraType == "Scriptable"
@@ -372,7 +777,7 @@ local function run()
 	w = state(a)
 	check(
 		"next goes to the living Hider, normal view",
-		w.watching == b.UserId and not w.vision and w.subject == b.Character.Name,
+		w.watching == `H:{b.UserId}` and not w.vision and w.subject == b.Character.Name,
 		w.subject
 	)
 	tell(a, "spectate", 2)
@@ -410,7 +815,7 @@ local function run()
 	task.wait(1.5)
 	h = state(hunter)
 	check(
-		"Hunter wins and gets exactly one win",
+		"Beast wins and gets exactly one win",
 		h.outcome == "SeekerWins" and h.wins == 1 and state(b).wins == 0,
 		`{h.outcome} {h.wins}`
 	)
@@ -420,11 +825,11 @@ local function run()
 	StudioTestService:AddPlayers(1)
 	Profiles.testSetWins(first, 3)
 	task.wait(0.5)
-	tell(first, "weapon", "Scythe")
+	tell(first, "loadout", { "weapon", "Scythe" })
 	hunter, hiders = startRound(4, first.Name)
 	commonStart(4, "Medium", hunter, hiders)
 	check("Scythe locked in for the round", state(hunter).weapon == "Scythe")
-	tell(hunter, "weapon", "Gun")
+	tell(hunter, "loadout", { "weapon", "Gun" })
 	release(4)
 	check(
 		"Hunter holds only the Scythe",
@@ -477,7 +882,7 @@ local function run()
 			and heard(e, "SweepCharge") == warned
 	)
 	task.wait(1)
-	check("sweep tags only the Hunter's room", alive() == 1 and Round.activeHiders()[1] == e, alive())
+	check("sweep tags only the Hunter's room", alive() == 1 and Round.activeHiders()[1].player == e, alive())
 	tell(hunter, "raw", { "RoomSweep", false })
 	put(hunter, 20, 0, -10, 24, -10)
 	task.wait(1.2)
@@ -495,9 +900,10 @@ local function run()
 	-- ================= five players: two floors, timer, forfeits =================
 	StudioTestService:AddPlayers(1)
 	settings.HuntSeconds = 75
+	Settings.forcedDraw = 100 -- this is the third round: the wheel spins, and lands on 5x
 	hunter, hiders = startRound(5, first.Name)
 	commonStart(5, "LargerMedium", hunter, hiders)
-	tell(hunter, "weapon", "Gun")
+	tell(hunter, "loadout", { "weapon", "Gun" })
 	local late = hiders[4]
 	release(5)
 	c, d, e = hiders[1], hiders[2], hiders[3]
@@ -548,8 +954,12 @@ local function run()
 	)
 	task.wait(1.5)
 	check(
-		"survivors each get one win",
-		state(e).outcome == "HidersSurvive" and state(e).wins == 1 and state(late).wins == 1,
+		"the third round spins the wheel; survivors each get five wins and credits",
+		state(e).outcome == "HidersSurvive"
+			and state(e).wins == 5
+			and state(e).credits == 5
+			and state(late).wins == 5
+			and state(e).wheel,
 		`{state(e).wins}/{state(late).wins}`
 	)
 	check("Hunter and forfeit get none", state(hunter).wins == 4 and state(c).wins == 0)
@@ -600,7 +1010,7 @@ local function full()
 		local audio = ask:InvokeClient(player, "audio")
 		check(
 			`{player.Name}: every sound loads`,
-			audio.total >= 19 and #audio.missing == 0,
+			audio.total >= 21 and #audio.missing == 0,
 			`{audio.total}, missing: {table.concat(audio.missing, " ")}`
 		)
 	end
@@ -634,11 +1044,16 @@ local function full()
 end
 
 task.spawn(function()
+	-- This script can run before the game's own server script has started the round machine.
+	while not pcall(Round.context) do
+		task.wait()
+	end
 	local ok, err = xpcall(
 		if args.mode == "walk"
 			then walk
 			elseif args.mode == "full" then full
 			elseif args.mode == "hud" then hud
+			elseif args.mode == "solo" then solo
 			else run,
 		debug.traceback
 	)

@@ -3,8 +3,11 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage.Shared
+local ActorRules = require(Shared.ActorRules)
+local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
 local NetNames = require(Shared.NetNames)
 local TimeFormat = require(Shared.TimeFormat)
@@ -13,6 +16,7 @@ local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
 local HUD = require(script.Parent.Parent.UI.HUD)
 local Theme = require(script.Parent.Parent.UI.Theme)
+local AbilityController = require(script.Parent.AbilityController)
 local EffectsController = require(script.Parent.EffectsController)
 local ScanController = require(script.Parent.ScanController)
 local SpectatorController = require(script.Parent.SpectatorController)
@@ -23,7 +27,7 @@ local WeaponController = require(script.Parent.WeaponController)
 local HUDController = {}
 
 local OUTCOMES: { [string]: string } = {
-	SeekerWins = "HUNTER WINS",
+	SeekerWins = "BEAST WINS",
 	HidersSurvive = "HIDERS SURVIVE",
 	NoContest = "NO CONTEST",
 	Aborted = "ROUND ABORTED",
@@ -32,8 +36,11 @@ local cardUntil = 0
 local noticeUntil = 0
 local feedbackUntil = 0
 local uiScale = 1
-local lobbyAllowed = true
-local wasUnlocked: boolean? = nil
+local collapsed = false -- the one Hide UI switch
+local menu: string? = nil -- the one open drop-down
+local storeTab = "weapon"
+local knownWins: number? = nil -- lifetime wins last seen, to announce new unlocks once
+local buying = false
 
 HUDController.ui = nil :: any
 
@@ -50,11 +57,31 @@ local function showNotice(text: string, seconds: number)
 	noticeUntil = os.clock() + seconds
 end
 
+local function myKey(): string
+	return ActorRules.humanKey(Players.LocalPlayer.UserId)
+end
+
+local function rewardText(summary: Types.Summary, role: string): string
+	if role == "None" then
+		return ""
+	end
+	local amount = summary.winners[myKey()]
+	if summary.mode == "Practice" then
+		return if amount
+			then "You won this practice round. Practice wins are not saved."
+			else "Practice round: nothing is saved."
+	elseif not amount then
+		return "No win this round."
+	end
+	return `+{amount} {if amount == 1 then "win" else "wins"} and +{amount} {if amount == 1
+		then "credit"
+		else "credits"}`
+end
+
 local function resultText(summary: Types.Summary, role: string, status: string): string
-	local me = tostring(Players.LocalPlayer.UserId)
 	local you = "You watched this one from the lobby."
 	if role == "Seeker" then
-		you = `You were the Hunter and tagged {summary.tags}.`
+		you = `You were the Beast and tagged {summary.tags}.`
 	elseif role == "Hider" then
 		you = if status == "Eliminated"
 			then "You were found."
@@ -62,220 +89,449 @@ local function resultText(summary: Types.Summary, role: string, status: string):
 			elseif summary.outcome == "Aborted" then "You were a Hider."
 			else "You survived."
 	end
-	local reward = ""
-	if role ~= "None" then
-		reward = if summary.winners[me] then "\n+1 WIN" else "\nNo win this round."
-	end
-	return `{summary.reason} {you}\n\nTagged {summary.tags}   Forfeited {summary.forfeits}   Survived {summary.survivors}   Hunt time {TimeFormat.clock(
+	return `{summary.reason} {you}\nTagged {summary.tags}   Forfeited {summary.forfeits}   Survived {summary.survivors}   Hunt time {TimeFormat.clock(
 		summary.elapsed
-	)}{reward}`
+	)}\n{rewardText(summary, role)}`
+end
+
+local WEAPON_HELP: { [string]: string } = {
+	Gun = "Hold to fire your light blaster.",
+	Scythe = "Slash with your Scythe, and sweep a whole room with E, RB or SWEEP.",
+	Fist = "Your fists need no button: touch a Hider to tag them.",
+}
+
+local ABILITY_HELP = "Wallbreaker (R, Y or BREAK) smashes inner walls for 5 seconds."
+local FREEZE_HELP = "Hiders who enter your circle freeze for 2 seconds."
+
+local function infoText(s: Types.Snapshot): string
+	local lines = {}
+	if s.mode == "Practice" then
+		table.insert(lines, "Practice round: wins are not saved.")
+	end
+	if s.role == "Seeker" and not ClientState.spectating then
+		table.insert(lines, "You are the BEAST. Tag every Hider.")
+		for _, slot in Catalog.slots do
+			local item = Catalog.find(slot, (s.loadout :: any)[slot])
+			if item then
+				table.insert(lines, `{(Catalog.titles :: any)[slot]}: {item.name}`)
+			end
+		end
+		table.insert(lines, WEAPON_HELP[s.loadout.weapon])
+		if s.loadout.circle == "Freeze" then
+			table.insert(lines, FREEZE_HELP)
+		end
+		if s.loadout.ability == "Wallbreaker" then
+			table.insert(lines, ABILITY_HELP)
+		end
+	elseif s.role == "Hider" and s.status == "Active" then
+		table.insert(lines, "You are a HIDER. Survive until time runs out.")
+		table.insert(lines, "Stay behind something solid and out of the Beast's circle.")
+		table.insert(lines, "The Beast can scan every 20 seconds: move after each one.")
+	else
+		table.insert(lines, "You are watching. The next round starts by itself.")
+	end
+	return table.concat(lines, "\n")
+end
+
+-- Shows and hides whole panels. Everything that decides this lives here.
+local function layout()
+	local ui, s = HUDController.ui, ClientState.snapshot
+	local playing = s.status == "Active" and (s.phase == "HidePhase" or s.phase == "HuntPhase")
+	local inRound = playing or ClientState.spectating ~= nil
+	local lobby = not inRound and s.phase ~= "RoundEnd"
+	if collapsed or (menu == "Info" and not inRound) or (menu ~= "Info" and not lobby) then
+		menu = nil
+	end
+	ui.top.Visible = inRound
+	ui.watch.Visible = ClientState.spectating ~= nil and not collapsed
+	ui.bar.Visible = lobby and not collapsed
+	ui.status.Visible = ui.bar.Visible and menu == nil
+	ui.info.Visible = inRound and not collapsed
+	local open = if menu then ui.menus[menu] else nil
+	for _, panel in ui.menus do
+		panel.Visible = panel == open
+	end
+	if not ui.store.panel.Visible then
+		ui.store.confirm.Visible = false
+	end
+	-- An arrow on every menu says it opens; the open one is lit and its arrow turns over.
+	local function header(button: TextButton, name: string, text: string)
+		button.Text = `{text} {if menu == name then "▲" else "▼"}`
+		button.BackgroundColor3 = if menu == name then Theme.blue:Lerp(Theme.ink, 0.45) else Theme.panel
+	end
+	for name, button in ui.menuButtons do
+		header(button, name, if name == "Bots" and s.bots > 0 then `Bots: {s.bots}` else name)
+	end
+	header(ui.info, "Info", "Info")
+	ui.infoText.Text = infoText(s)
+	ui.hide.Text = if collapsed then "Show UI" else "Hide UI"
+end
+
+function HUDController.toggle()
+	collapsed = not collapsed
+	layout()
+end
+
+-- Opens one drop-down (closing any other); the same name again, or nil, closes it.
+function HUDController.openMenu(name: string?)
+	menu = if name == menu then nil else name
+	HUDController.ui.store.confirm.Visible = false
+	if menu == "Shop" then
+		storeTab = "skin"
+	elseif menu == "Loadout" then
+		storeTab = "weapon"
+	end
+	layout()
+	HUDController.refreshStore()
+end
+
+-- What each item card says, from the server's view of what is owned and equipped.
+function HUDController.refreshStore()
+	local ui, profile = HUDController.ui, ClientState.profile
+	local store = ui.store
+	store.money.Text = if profile.owned.preview
+		then "Developer Preview"
+		elseif
+			profile.state == "Ready"
+		then `Lifetime wins: {profile.lifetimeWins}\nCredits: {profile.winCredits}{if profile.saving
+			then " (saving)"
+			else ""}`
+		elseif profile.state == "Loading" then "Loading your wins..."
+		else "Your wins can't be loaded.\nPractice only."
+	for slot, tab in store.tabs do
+		tab.Visible = menu ~= "Shop"
+		tab.BackgroundColor3 = if slot == storeTab then Theme.blue:Lerp(Theme.ink, 0.5) else Theme.panel
+	end
+	store.heading.Visible = menu == "Shop"
+	for _, card in store.cards do
+		card.frame.Visible = card.slot == storeTab
+		local item: Catalog.Item = card.item
+		local owned = Catalog.isOwned(card.slot, item.id, profile.owned)
+		local equipped = (profile.loadout :: any)[card.slot] == item.id
+		local state, action, enabled = "", "", true
+		if equipped then
+			state, action, enabled = "", "EQUIPPED", false
+		elseif owned then
+			state, action = if item.wins or item.credits or item.pass then "Unlocked" else "Free", "Equip"
+		elseif item.wins then
+			state = `Free at {item.wins} lifetime wins`
+			action, enabled = `Locked: {math.min(profile.lifetimeWins, item.wins)}/{item.wins}`, false
+		elseif item.credits then
+			local short = profile.winCredits < item.credits
+			state = `{item.credits} win credits, once`
+			enabled = profile.state == "Ready" and not short and not buying
+			action = if buying
+				then "Working..."
+				elseif short then `{profile.winCredits}/{item.credits} credits`
+				else "Unlock"
+		elseif item.pass then
+			local ice = profile.ice
+			if ice.status == "NotOwned" and ice.price then
+				state, action = "Roblox game pass", `Buy: {ice.price} Robux`
+			elseif ice.status == "Unknown" then
+				state, action = "Could not check ownership", "Check again"
+			else
+				state, action, enabled = "Roblox game pass", "Unavailable", false
+			end
+		end
+		card.state.Text = state
+		card.button.Text = action
+		card.button.Active, card.button.AutoButtonColor = enabled, enabled
+		card.button.TextTransparency = if enabled or equipped then 0 else 0.4
+		card.button.BackgroundColor3 = if equipped then Theme.blue:Lerp(Theme.ink, 0.5) else Theme.panel
+		card.enabled = enabled
+	end
+end
+
+local function pressCard(card: any)
+	if not card.enabled then
+		return
+	end
+	local item: Catalog.Item, profile = card.item, ClientState.profile
+	if Catalog.isOwned(card.slot, item.id, profile.owned) then
+		remote(NetNames.RequestLoadout):FireServer(card.slot, item.id)
+	elseif item.credits then
+		local store = HUDController.ui.store
+		store.question.Text =
+			`Unlock {item.name} for {item.credits} win credits?\nYou have {profile.winCredits}. Your lifetime wins and free unlocks do not change.`
+		store.confirm.Visible = true
+	elseif item.pass then
+		remote(NetNames.RequestIce):FireServer(if profile.ice.status == "NotOwned" then "Buy" else "Refresh")
+	end
+end
+
+local function showResults(new: Types.Snapshot)
+	local summary = new.summary :: Types.Summary
+	local function card()
+		showCard(
+			OUTCOMES[summary.outcome],
+			resultText(summary, new.role, new.status),
+			math.max(1, new.deadline - ClientState.now())
+		)
+	end
+	if not summary.wheel then
+		card()
+		return
+	end
+	cardUntil = 0
+	local wheel = HUDController.ui.wheel
+	local reward = if new.role == "None"
+		then "Winners this round get this many wins."
+		else rewardText(summary, new.role)
+	wheel.spin(summary.multiplier, reward, Theme.reducedFlashes, function()
+		task.delay(2.2, function()
+			wheel.hide()
+			if ClientState.snapshot.phase == "RoundEnd" and ClientState.snapshot.roundId == new.roundId then
+				card()
+			end
+		end)
+	end)
 end
 
 local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 	local ui = HUDController.ui
+	local practice = if new.mode == "Practice" then "Practice: wins are not saved.\n" else ""
 	local revealed = new.phase == "HidePhase" and (old.phase ~= "HidePhase" or old.roundId ~= new.roundId)
 	if revealed and new.role == "Seeker" then
-		local weapon = if new.weapon == "Scythe"
-			then "Slash with your Scythe, and sweep a whole room with E, RB or SWEEP."
-			else "Hold to fire your light blaster."
 		showCard(
-			"YOU ARE THE HUNTER",
-			`You see only white outlines. Tag all {new.hidersTotal} Hiders. {weapon} Scan every {Config.ScanCooldownSeconds} seconds to reveal them. You are released when the countdown ends.`,
-			9
+			"YOU ARE THE BEAST",
+			`{practice}Tag all {new.hidersTotal} Hiders. {WEAPON_HELP[new.loadout.weapon]}`,
+			6
 		)
 	elseif revealed and new.role == "Hider" then
 		showCard(
 			"YOU ARE A HIDER",
-			"Get behind something solid before the Hunter is released. Survive until time runs out. Stay out of the Hunter's circle, and move when a scan goes off.",
-			8
+			practice
+				.. "Get behind something solid. Stay out of the Beast's circle, and move after each scan.",
+			6
 		)
 	elseif new.phase == "HuntPhase" and old.phase == "HidePhase" and new.role ~= "None" then
 		cardUntil = 0
 		showNotice(
-			if new.role == "Seeker" then "The hunt is on. Your scan is ready." else "The Hunter is loose.",
+			if new.role == "Seeker" then "The hunt is on. Your scan is ready." else "The Beast is loose.",
 			4
 		)
 	elseif new.phase == "RoundEnd" and old.phase ~= "RoundEnd" and new.summary then
-		showCard(
-			OUTCOMES[new.summary.outcome],
-			resultText(new.summary, new.role, new.status),
-			math.max(1, new.deadline - ClientState.now())
-		)
+		showResults(new)
 	elseif new.phase == "WaitingForPlayers" and old.phase ~= "WaitingForPlayers" then
 		cardUntil = 0
+		ui.wheel.hide()
 	end
 
-	local playing = new.status == "Active" and (new.phase == "HidePhase" or new.phase == "HuntPhase")
 	local spectating = ClientState.spectating
-	lobbyAllowed = not playing and not spectating and new.phase ~= "RoundEnd"
-	ui.top.Visible = playing or spectating ~= nil
-	ui.watch.Visible = spectating ~= nil
 	if spectating then
-		local who = if spectating.role == "Seeker" then "Hunter" else "Hider"
+		local who = if spectating.role == "Seeker" then "Beast" else "Hider"
 		ui.watching.Text = `Watching {spectating.name} ({who})`
 	end
-	if not lobbyAllowed then
-		ui.settings.Visible = false
+	local live = new.phase == "HidePhase" or new.phase == "HuntPhase"
+	local waiting = new.phase == "WaitingForPlayers" or new.phase == "Intermission"
+	local function dim(button: TextButton, on: boolean)
+		button.TextTransparency = if on then 0 else 0.5
 	end
-	ui.lobby.Visible = lobbyAllowed and not ui.settings.Visible
-	ui.spectate.Visible = not playing and (new.phase == "HidePhase" or new.phase == "HuntPhase")
-	for index, pip in ui.pips do
-		pip.BackgroundTransparency = if index <= new.readyCount then 0 else 0.85
-	end
-
-	local profile = ClientState.profile
-	local free = not (playing or new.phase == "AssignRoles")
-	if profile.state == "Ready" then
-		ui.wins.Text = `Lifetime wins: {profile.wins}{if profile.saving then "   saving..." else "   saved"}`
-	elseif profile.state == "Loading" then
-		ui.wins.Text = "Loading your wins..."
-	else
-		ui.wins.Text = "Your wins can't be loaded. Retrying..."
-	end
-	local needed = Config.ScytheUnlockWins
-	ui.gun.Text =
-		`LIGHT BLASTER\nHold to fire\n{if profile.weapon == "Gun" then "EQUIPPED" else "Tap to equip"}`
-	ui.scythe.Text = `SCYTHE (free)\nSlash and room sweep\n{if profile.weapon == "Scythe"
-		then "EQUIPPED"
-		elseif profile.unlocked then "Tap to equip"
-		else `Locked: {math.min(profile.wins, needed)}/{needed} wins`}`
-	ui.scythe.TextTransparency = if profile.unlocked then 0 else 0.45
-	ui.gun.BackgroundColor3 = if profile.weapon == "Gun" then Theme.blue:Lerp(Theme.ink, 0.6) else Theme.panel
-	ui.scythe.BackgroundColor3 = if profile.weapon == "Scythe"
-		then Theme.blue:Lerp(Theme.ink, 0.6)
-		else Theme.panel
-	ui.gun.Active, ui.scythe.Active = free, free and profile.unlocked
+	dim(ui.watchButton, live)
+	ui.spectateText.Text = if live
+		then `A round is on: {new.hidersActive} of {new.hidersTotal} Hiders left. Follow the Beast or any Hider.`
+		else "No active round. You can watch as soon as one starts."
+	dim(ui.addBot, waiting and new.humans + new.bots < new.maxPlayers)
+	dim(ui.removeBot, waiting and new.bots > 0)
+	local choice = waiting and new.humans == 1 and new.bots > 0
+	dim(ui.roleButton, choice)
+	ui.roleButton.Text = if not choice
+		then "Play as: random (you can choose when alone with bots)"
+		else `Play as: {if new.rolePreference == "Beast"
+			then "the Beast"
+			elseif new.rolePreference == "Hider" then "a Hider"
+			else "random"}  (tap to change)`
+	ui.botsText.Text =
+		`Humans {new.humans} + Bots {new.bots} = {new.humans + new.bots}/{new.maxPlayers}\nRounds need {new.minPlayers}. Rounds with bots are practice: wins are not saved.`
+	layout()
+	HUDController.refreshStore()
 end
 
 local function onProfile(profile: Types.Profile)
 	ClientState.profile = profile
 	if profile.state == "Ready" then
-		if wasUnlocked == false and profile.unlocked then
-			showNotice("Scythe unlocked. Choose it in the lobby.", 6)
+		if knownWins and profile.lifetimeWins > knownWins then
+			local names = {}
+			for _, item in Catalog.unlockedBetween(knownWins, profile.lifetimeWins) do
+				table.insert(names, item.name)
+			end
+			if #names > 0 then
+				showNotice(`Unlocked: {table.concat(names, ", ")}. Equip it under Loadout.`, 7)
+			end
 		end
-		wasUnlocked = profile.unlocked
+		knownWins = profile.lifetimeWins
 	end
 	onSnapshot(ClientState.snapshot, ClientState.snapshot)
 end
 
+-- One dock chip: ready in white, recharging in grey with the seconds left.
 local function setMeter(meter: any, ready: string, waiting: string, nextAt: number, length: number)
 	local left = nextAt - ClientState.now()
 	if left > 0 then
-		meter.label.Text = `{waiting} {string.format("%.1f", left)}`
+		meter.label.Text = `{waiting} {string.format(if left < 1 then "%.1f" else "%.0f", left)}`
 		meter.label.TextColor3 = Theme.muted
-		meter.fill.Size = UDim2.fromScale(math.clamp(1 - left / length, 0, 1), 1)
+		meter.fill.Size = UDim2.new(math.clamp(1 - left / length, 0, 1), 0, 0, 2)
 	else
 		meter.label.Text = ready
 		meter.label.TextColor3 = Theme.ivory
-		meter.fill.Size = UDim2.fromScale(1, 1)
+		meter.fill.Size = UDim2.new(1, 0, 0, 2)
 	end
+end
+
+local function setButton(button: TextButton, name: string, nextAt: number)
+	local wait = nextAt - ClientState.now()
+	button.Text = if wait > 0 then tostring(math.ceil(wait)) else name
+	button.TextTransparency = if wait > 0 then 0.4 else 0
 end
 
 local function render()
 	local ui, s = HUDController.ui, ClientState.snapshot
-	local left = s.deadline - ClientState.now()
+	local serverNow = ClientState.now()
+	local left = s.deadline - serverNow
 	local clock = os.clock()
 
-	if s.phase == "HidePhase" then
-		ui.timer.Text = TimeFormat.clock(left)
-		ui.timer.TextColor3 = Theme.ivory
-		ui.count.Text = if s.role == "Seeker"
-			then "until you are released"
-			else "until the Hunter is released"
-	elseif s.phase == "HuntPhase" then
-		ui.timer.Text = TimeFormat.clock(left)
-		ui.timer.TextColor3 = if left <= 60 then Color3.fromRGB(255, 150, 130) else Theme.ivory
-		ui.count.Text = `Hiders left: {s.hidersActive}/{s.hidersTotal}`
-	end
+	ui.timer.Text = TimeFormat.clock(left)
+	ui.timer.TextColor3 = if s.phase == "HuntPhase" and left <= 60
+		then Color3.fromRGB(255, 150, 130)
+		else Theme.ivory
+	ui.count.Text = if s.phase == "HidePhase"
+		then (if s.role == "Seeker" then "until your release" else "until the Beast is out")
+		else `Hiders {s.hidersActive}/{s.hidersTotal}`
 
 	if s.phase == "WaitingForPlayers" then
-		ui.lobbyStatus.Text = `Waiting for players: {s.readyCount} / {s.minPlayers} needed`
+		ui.status.Text = `Waiting for players: {s.readyCount} of {s.minPlayers}. Add bots to start now.`
 	elseif s.phase == "Intermission" then
-		ui.lobbyStatus.Text = `Round starts in {math.max(0, math.ceil(left))} with {s.readyCount} players`
+		ui.status.Text = `Round starts in {math.max(0, math.ceil(left))} with {s.readyCount} players{if s.mode
+				== "Practice"
+			then ". Practice: wins not saved"
+			else ""}`
 	elseif s.phase == "HuntPhase" then
-		ui.lobbyStatus.Text =
+		ui.status.Text =
 			`{if s.status == "Eliminated" then "You were found" else "Round in progress"}: {TimeFormat.clock(
 				left
 			)}, {s.hidersActive}/{s.hidersTotal} hiding`
 	else
-		ui.lobbyStatus.Text = "Round in progress"
+		ui.status.Text = "Round in progress"
 	end
 
-	local noticeY = 84
-	if ui.lobby.Visible or ui.settings.Visible then
-		noticeY = math.min(12 + HUD.LobbyHeight * ui.scales[1].Scale, ui.gui.AbsoluteSize.Y - 28)
+	-- Panels hang under the row that opened them; messages sit under whatever is open.
+	local scale = ui.scales[1].Scale
+	local below = 8 + HUD.BarSize.Y * scale
+	ui.status.Position = UDim2.new(0.5, 0, 0, below)
+	for name, panel in ui.menus do
+		panel.Position = if name == "Info"
+			then UDim2.new(1, -6, 0, 8 + 46 * scale)
+			else UDim2.new(0.5, 0, 0, below)
 	end
+	ui.info.Position = UDim2.new(1, -12 - 66 * scale, 0, 4)
+	local under = if ui.top.Visible then 10 + HUD.DockHeight * scale else 6
+	if ui.status.Visible then
+		under = below + (HUD.StatusHeight + 6) * scale
+	elseif menu and menu ~= "Info" then
+		under = below + (ui.menus[menu].Size.Y.Offset + 4) * scale
+	end
+	local noticeY = math.min(under, ui.gui.AbsoluteSize.Y - 32)
 	ui.notice.Position = UDim2.new(0.5, 0, 0, noticeY)
+	ui.notice.Visible = clock < noticeUntil
+	ui.alert.Position = UDim2.new(0.5, 0, 0, noticeY + 32)
 
-	-- A card never covers the countdown: while the timer is up it sits underneath it.
-	local under = ui.top.Visible
-	ui.card.AnchorPoint = Vector2.new(0.5, if under then 0 else 0.5)
-	ui.card.Position = if under
-		then UDim2.new(0.5, 0, 0, 14 + 66 * ui.scales[1].Scale)
-		else UDim2.fromScale(0.5, 0.42)
+	ui.card.Position =
+		UDim2.new(0.5, 0, 0, if ui.top.Visible then 10 + HUD.DockHeight * scale else 60 * scale)
 
 	local hunting = ClientState.isHunting()
-	local scythe = s.weapon == "Scythe"
+	local weapon, breaker = s.loadout.weapon, s.loadout.ability == "Wallbreaker"
 	local input = UserInputService.PreferredInput
 	local touch, pad = input == Enum.PreferredInput.Touch, input == Enum.PreferredInput.Gamepad
-	ui.crosshair.Visible = hunting
-	ui.meters.Visible = hunting and not touch
-	ui.fireButton.Visible = hunting and touch
+	local function key(keyboard: string, gamepad: string): string
+		return if touch then "" elseif pad then `[{gamepad}] ` else `[{keyboard}] `
+	end
+	local chips = hunting and not collapsed
+	ui.crosshair.Visible = hunting and weapon ~= "Fist"
+	ui.fireButton.Visible = hunting and touch and weapon ~= "Fist"
 	ui.scanButton.Visible = hunting and touch
-	ui.sweepButton.Visible = hunting and touch and scythe
-	ui.sweep.box.Visible = scythe
+	ui.sweepButton.Visible = hunting and touch and weapon == "Scythe"
+	ui.abilityButton.Visible = hunting and touch and breaker
+	-- On touch the round buttons already count down, so the dock stays short.
+	ui.attack.box.Visible = chips and (not touch or weapon == "Fist")
+	ui.sweep.box.Visible = chips and not touch and weapon == "Scythe"
+	ui.scan.box.Visible = chips and not touch
+	ui.ability.box.Visible = chips and breaker
 	if hunting then
-		if scythe then
+		if weapon == "Fist" then
+			ui.attack.label.Text = "FIST: touch to tag"
+			ui.attack.label.TextColor3 = Theme.ivory
+			ui.attack.fill.Size = UDim2.new(1, 0, 0, 2)
+		elseif weapon == "Scythe" then
 			setMeter(
 				ui.attack,
-				if pad then "[RT] SLASH" else "[Click] SLASH",
-				"RECOVERING",
+				key("Click", "RT") .. "SLASH",
+				"SLASH",
 				WeaponController.nextMeleeAt,
 				Config.MeleeCooldownSeconds
 			)
 			setMeter(
 				ui.sweep,
-				if pad then "[RB] SWEEP ROOM" else "[E] SWEEP ROOM",
-				"SWEEP IN",
+				key("E", "RB") .. "SWEEP",
+				"SWEEP",
 				WeaponController.nextSweepAt,
 				Config.SweepCooldownSeconds
 			)
 		else
 			setMeter(
 				ui.attack,
-				if pad then "[RT] FIRE" else "[Hold click] FIRE",
-				"CHARGING",
+				key("Hold click", "RT") .. "FIRE",
+				"FIRE",
 				WeaponController.nextShotAt,
 				Config.GunCooldownSeconds
 			)
 		end
 		setMeter(
 			ui.scan,
-			if pad then "[LB] SCAN READY" else "[Q] SCAN READY",
-			"SCAN IN",
+			key("Q", "LB") .. "SCAN",
+			"SCAN",
 			ScanController.nextScanAt,
 			Config.ScanCooldownSeconds
 		)
-		local wait = ScanController.nextScanAt - ClientState.now()
-		ui.scanButton.Text = if wait > 0 then tostring(math.ceil(wait)) else "SCAN"
-		ui.scanButton.TextTransparency = if wait > 0 then 0.4 else 0
-		local sweepWait = WeaponController.nextSweepAt - ClientState.now()
-		ui.sweepButton.Text = if sweepWait > 0 then tostring(math.ceil(sweepWait)) else "SWEEP"
-		ui.sweepButton.TextTransparency = if sweepWait > 0 then 0.4 else 0
-		ui.fireButton.Text = if scythe then "SLASH" else "FIRE"
+		local breaking = AbilityController.activeUntil - serverNow
+		if breaking > 0 then
+			ui.ability.label.Text = if AbilityController.broken >= AbilityController.limit
+				then "BREAK LIMIT REACHED"
+				else `BREAKING {string.format("%.1f", breaking)}  {AbilityController.broken}/{AbilityController.limit}`
+			ui.ability.label.TextColor3 = Theme.brass
+			ui.ability.fill.Size = UDim2.new(math.clamp(breaking / Config.WallbreakerSeconds, 0, 1), 0, 0, 2)
+			ui.abilityButton.Text = string.format("%.1f", breaking)
+			ui.abilityButton.TextTransparency = 0
+		else
+			setMeter(
+				ui.ability,
+				key("R", "Y") .. "BREAK",
+				"BREAK",
+				AbilityController.nextAt,
+				Config.WallbreakerCooldownSeconds
+			)
+			setButton(ui.abilityButton, "BREAK", AbilityController.nextAt)
+		end
+		setButton(ui.scanButton, "SCAN", ScanController.nextScanAt)
+		setButton(ui.sweepButton, "SWEEP", WeaponController.nextSweepAt)
+		ui.fireButton.Text = if weapon == "Scythe" then "SLASH" else "FIRE"
 	end
 
 	-- The circle.
 	local tier = EffectsController.tier()
 	local sweeping = clock < EffectsController.warningUntil
-	if sweeping then
+	local frozen = EffectsController.frozenUntil - serverNow
+	if frozen > 0 then
+		ui.alert.Text = `FROZEN • {string.format("%.1f", frozen)}s`
+		ui.alert.TextColor3 = Theme.ice
+	elseif sweeping then
 		ui.alert.Text = "ROOM SWEEP: GET OUT OF THIS ROOM"
 		ui.alert.TextColor3 = Color3.fromRGB(255, 110, 110)
 	elseif tier > 0 and s.role == "Seeker" then
 		ui.alert.Text = "SOMEONE IS NEAR"
 		ui.alert.TextColor3 = Color3.new(1, 1, 1)
 	elseif tier > 0 then
-		ui.alert.Text = if tier >= 2 then "THE HUNTER IS CLOSE" else "THE HUNTER IS NEAR"
+		ui.alert.Text = if tier >= 2 then "THE BEAST IS CLOSE" else "THE BEAST IS NEAR"
 		ui.alert.TextColor3 = Color3.fromRGB(255, 140, 140)
 	else
 		ui.alert.Text = ""
@@ -285,13 +541,14 @@ local function render()
 		local pulse = if Theme.reducedFlashes then 0 else math.sin(clock * 6) * 0.1
 		edge = (if tier >= 2 or sweeping then 0.45 else 0.68) + pulse
 	end
+	if frozen > 0 then
+		edge = 0.4
+	end
+	ui.dangerStroke.Color = if frozen > 0 then Theme.ice else Color3.fromRGB(190, 40, 60)
 	ui.dangerStroke.Transparency = edge
 
 	if ui.card.Visible and clock >= cardUntil then
 		ui.card.Visible = false
-	end
-	if clock >= noticeUntil then
-		ui.notice.Text = ""
 	end
 	if clock >= feedbackUntil then
 		ui.feedback.Text = ""
@@ -307,7 +564,11 @@ local function rescale()
 		return
 	end
 	local fit = math.clamp(math.min(size.X / 640, size.Y / 320), 0.7, 1.15)
-	local scale = math.min(fit * uiScale, (size.X - 16) / 344, (size.Y - 16) / HUD.LobbyHeight)
+	local scale = math.min(
+		fit * uiScale,
+		(size.X - 12) / HUD.StoreSize.X,
+		(size.Y - 14) / (HUD.BarSize.Y + HUD.StoreSize.Y)
+	)
 	for _, item in ui.scales do
 		item.Scale = scale
 	end
@@ -317,6 +578,7 @@ local function rescale()
 	local tablet = math.min(size.X, size.Y) > 500
 	ui.fireButton.Position = if tablet then UDim2.new(1, -250, 1, -90) else UDim2.new(1, -210, 1, -62)
 	ui.sweepButton.Position = if tablet then UDim2.new(1, -240, 1, -210) else UDim2.new(1, -176, 1, -164)
+	ui.abilityButton.Position = if tablet then UDim2.new(1, -360, 1, -150) else UDim2.new(1, -290, 1, -150)
 	ui.scanButton.Position = if tablet then UDim2.new(1, -110, 1, -300) else UDim2.new(1, -64, 1, -200)
 end
 
@@ -326,7 +588,7 @@ local function connectOptions()
 	local buttons = ui.settingButtons
 	local function refresh()
 		buttons.Sound.Text = `Sound: {if SoundController.isEnabled() then "on" else "off"}`
-		buttons.Lines.Text = `Hunter outlines: {if thick then "thick" else "normal"}`
+		buttons.Lines.Text = `Beast outlines: {if thick then "thick" else "normal"}`
 		buttons.Flashes.Text = `Pulsing effects: {if Theme.reducedFlashes then "off" else "on"}`
 		buttons.Size.Text = `Text and panels: {if large then "large" else "normal"}`
 	end
@@ -334,16 +596,6 @@ local function connectOptions()
 	buttons.Sound.Activated:Connect(function()
 		SoundController.setEnabled(not SoundController.isEnabled())
 		refresh()
-	end)
-	local function showOptions(open: boolean)
-		ui.settings.Visible = open
-		ui.lobby.Visible = lobbyAllowed and not open
-	end
-	ui.options.Activated:Connect(function()
-		showOptions(true)
-	end)
-	ui.back.Activated:Connect(function()
-		showOptions(false)
 	end)
 	buttons.Lines.Activated:Connect(function()
 		thick = not thick
@@ -365,6 +617,8 @@ end
 function HUDController.init()
 	local ui = HUD.build(Players.LocalPlayer:WaitForChild("PlayerGui"))
 	HUDController.ui = ui
+	-- Roblox's player list opens over the top-right buttons. It is still in the Esc menu.
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
 	connectOptions()
 	rescale()
 	ui.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
@@ -384,14 +638,88 @@ function HUDController.init()
 		ui.feedback.TextColor3 = if data.result == "Hit" then Color3.new(1, 1, 1) else Theme.muted
 		feedbackUntil = os.clock() + (if data.result == "Hit" or data.result == "NoRoom" then 1.6 else 0.7)
 	end
-	ui.gun.Activated:Connect(function()
-		remote(NetNames.RequestWeapon):FireServer("Gun")
+	ui.hide.Activated:Connect(HUDController.toggle)
+	for name, button in ui.menuButtons do
+		button.Activated:Connect(function()
+			HUDController.openMenu(name)
+		end)
+	end
+	ui.info.Activated:Connect(function()
+		HUDController.openMenu("Info")
 	end)
-	ui.scythe.Activated:Connect(function()
-		remote(NetNames.RequestWeapon):FireServer("Scythe")
+	ui.addBot.Activated:Connect(function()
+		local s = ClientState.snapshot
+		if s.phase ~= "WaitingForPlayers" and s.phase ~= "Intermission" then
+			showNotice("Bots can be added between rounds.", 3)
+		elseif s.humans + s.bots >= s.maxPlayers then
+			showNotice("The round is full.", 3)
+		else
+			remote(NetNames.RequestBots):FireServer(1)
+		end
 	end)
-	ui.spectate.Activated:Connect(function()
-		SpectatorController.request(0)
+	ui.removeBot.Activated:Connect(function()
+		if ClientState.snapshot.bots > 0 then
+			remote(NetNames.RequestBots):FireServer(-1)
+		else
+			showNotice("There are no bots to remove.", 3)
+		end
+	end)
+	ui.watchButton.Activated:Connect(function()
+		local phase = ClientState.snapshot.phase
+		if phase == "HidePhase" or phase == "HuntPhase" then
+			SpectatorController.request(0)
+		else
+			showNotice("No active round to watch.", 3)
+		end
+	end)
+	ui.roleButton.Activated:Connect(function()
+		local following = { Auto = "Beast", Beast = "Hider", Hider = "Auto" }
+		remote(NetNames.RequestRole):FireServer(following[ClientState.snapshot.rolePreference])
+	end)
+	local store = ui.store
+	for slot, tab in store.tabs do
+		tab.Activated:Connect(function()
+			storeTab = slot
+			store.confirm.Visible = false
+			HUDController.refreshStore()
+		end)
+	end
+	for _, card in store.cards do
+		card.button.Activated:Connect(function()
+			pressCard(card)
+		end)
+	end
+	store.no.Activated:Connect(function()
+		store.confirm.Visible = false
+	end)
+	store.yes.Activated:Connect(function()
+		store.confirm.Visible = false
+		if not buying then
+			buying = true
+			HUDController.refreshStore()
+			remote(NetNames.RequestBuyFire):FireServer()
+			-- An answer always comes; this only stops a lost one locking the button.
+			task.delay(15, function()
+				buying = false
+			end)
+		end
+	end)
+	local SHOP: { [string]: string } = {
+		Bought = "Fire Beast unlocked. Equip it whenever you like.",
+		Owned = "You already own Fire Beast.",
+		Insufficient = "Not enough win credits yet.",
+		Busy = "Still working on that...",
+		Preview = "Purchases are off in Developer Preview.",
+		Unavailable = "Your save is not loaded, so nothing was spent.",
+		Failed = "That did not save. Check your credits before trying again.",
+	}
+	remote(NetNames.ShopFeedback).OnClientEvent:Connect(function(data)
+		buying = data.result == "Busy"
+		showNotice(SHOP[data.result] or "", 5)
+		HUDController.refreshStore()
+	end)
+	remote(NetNames.DevStatus).OnClientEvent:Connect(function(data)
+		showNotice(data.text, 5)
 	end)
 	ui.previous.Activated:Connect(function()
 		SpectatorController.request(-1)
@@ -411,7 +739,7 @@ function HUDController.init()
 	remote(NetNames.EliminationNotice).OnClientEvent:Connect(function(notice)
 		if notice.roundId == ClientState.snapshot.roundId then
 			if notice.status == "Eliminated" then
-				showCard("YOU WERE FOUND", "The Hunter tagged you. You can watch the rest of the round.", 3)
+				showCard("YOU WERE FOUND", "The Beast tagged you. You can watch the rest of the round.", 3)
 			else
 				showCard("YOU ARE OUT", "You left play, so this round counts as a forfeit.", 5)
 			end

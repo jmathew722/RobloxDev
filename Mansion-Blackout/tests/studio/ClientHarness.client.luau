@@ -52,16 +52,27 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 			else "HuntPhase",
 		roundId = if name == "reveal" then "hud-reveal" else "hud",
 		deadline = workspace:GetServerTimeNow() + 600,
-		readyCount = 1,
+		readyCount = 3,
 		minPlayers = 3,
+		maxPlayers = 5,
+		humans = 1,
+		bots = 2,
+		mode = "Practice",
+		rolePreference = "Auto",
+		broken = {},
 		rosterSize = 5,
 		mapId = "Compact",
-		hunterId = if hunter then player.UserId else 0,
+		hunterKey = if hunter then `H:{player.UserId}` else "",
 		hidersActive = 4,
 		hidersTotal = 4,
 		role = if hunter then "Seeker" elseif playing or name == "results" then "Hider" else "None",
 		status = if playing then "Active" else "Lobby",
-		weapon = "Scythe",
+		loadout = {
+			weapon = workspace:GetAttribute("HudWeapon") or "Scythe",
+			circle = "Freeze",
+			ability = "Wallbreaker",
+			skin = "Default",
+		},
 		summary = if name == "results"
 			then {
 				outcome = "HidersSurvive",
@@ -70,18 +81,25 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 				forfeits = 0,
 				survivors = 2,
 				elapsed = 180,
-				winners = { [tostring(player.UserId)] = true },
+				winners = { [`H:{player.UserId}`] = 3 },
+				mode = "Qualifying",
+				wheel = workspace:GetAttribute("HudWheel") == true,
+				multiplier = 3,
+				completed = 3,
 			}
 			else nil,
 	})
 	if name == "watch" then
 		ClientState.setSpectating({
 			roundId = "hud",
-			targetId = player.UserId,
+			targetKey = `H:{player.UserId}`,
 			role = "Hider",
 			name = player.DisplayName,
 		})
 	end
+	local HUDController = require(Client.Controllers.HUDController)
+	HUDController.openMenu(nil)
+	HUDController.openMenu(workspace:GetAttribute("HudMenu"))
 end)
 
 local Controllers = Client:WaitForChild("Controllers")
@@ -113,7 +131,13 @@ ask.OnClientInvoke = function(command, value)
 			status = snapshot.status,
 			phase = snapshot.phase,
 			mapId = snapshot.mapId,
-			weapon = snapshot.weapon,
+			weapon = snapshot.loadout.weapon,
+			mode = snapshot.mode,
+			bots = snapshot.bots,
+			ready = snapshot.readyCount,
+			broken = vision.brokenCount(),
+			wheel = snapshot.summary and snapshot.summary.wheel,
+			multiplier = snapshot.summary and snapshot.summary.multiplier,
 			outcome = snapshot.summary and snapshot.summary.outcome,
 			vision = vision.isActive() and player.PlayerGui.SeekerVision.Enabled,
 			firstPerson = player.CameraMode == Enum.CameraMode.LockFirstPerson,
@@ -128,11 +152,14 @@ ask.OnClientInvoke = function(command, value)
 			ringWorld = workspace:FindFirstChild("HunterCircle") ~= nil,
 			tier = require(Controllers.EffectsController).tier(),
 			music = require(Controllers.SoundController).state,
-			watching = watching and watching.targetId,
+			watching = watching and watching.targetKey,
 			watchingRole = watching and watching.role,
-			wins = profile.wins,
-			unlocked = profile.unlocked,
-			preferred = profile.weapon,
+			wins = profile.lifetimeWins,
+			credits = profile.winCredits,
+			fire = profile.owned.fire,
+			ice = profile.ice.status,
+			loadout = profile.loadout,
+			preferred = profile.loadout.weapon,
 			scans = seen.scans,
 			warnings = seen.warnings,
 			shots = seen.shots,
@@ -173,8 +200,29 @@ ask.OnClientInvoke = function(command, value)
 		action:Fire(true)
 		task.wait(value)
 		action:Fire(false)
-	elseif command == "weapon" then
-		remotes.RequestWeapon:FireServer(value)
+	elseif command == "loadout" then
+		remotes.RequestLoadout:FireServer(value[1], value[2])
+	elseif command == "buyFire" then
+		remotes.RequestBuyFire:FireServer()
+	elseif command == "bots" or command == "rawBots" then
+		remotes.RequestBots:FireServer(value)
+	elseif command == "role" then
+		remotes.RequestRole:FireServer(value)
+	elseif command == "ability" then
+		require(Controllers.AbilityController).request()
+	elseif command == "rawAbility" then
+		remotes.RequestAbility:FireServer(ClientState.snapshot.roundId, value)
+	elseif command == "walk" then
+		player.Character.Humanoid:MoveTo(value)
+	elseif command == "chat" then
+		-- Never answers in an unpublished local file, where Roblox's chat service refuses to run.
+		task.spawn(function()
+			local channels = game:GetService("TextChatService"):WaitForChild("TextChannels", 5)
+			local general = channels and channels:WaitForChild("RBXGeneral", 5)
+			if general then
+				general:SendAsync(value)
+			end
+		end)
 	elseif command == "spectate" then
 		remotes.RequestSpectate:FireServer(ClientState.snapshot.roundId, value)
 	elseif command == "leave" then

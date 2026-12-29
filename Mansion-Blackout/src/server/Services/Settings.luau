@@ -5,13 +5,19 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local settings: { [string]: any } = table.clone(Config) :: any
-local forcedSeeker: string? = nil
+local forcedSeeker: string? = nil -- a player name, or a bot key such as "B:1"
+local forcedDraw: number? = nil -- what the wheel draws, 1 to 100
+local openPreview = false -- lets any tester use /dev
 
 if RunService:IsStudio() and Config.AllowStudioOverrides then
 	for name, value in workspace:GetAttributes() do
 		local key = string.match(name, "^Test_(%a+)$")
 		if key == "ForceSeeker" and type(value) == "string" and value ~= "" then
 			forcedSeeker = value
+		elseif key == "WheelDraw" and type(value) == "number" then
+			forcedDraw = value
+		elseif key == "OpenPreview" then
+			openPreview = value == true
 		elseif key and type(value) == "number" and type(settings[key]) == "number" then
 			warn(`[Settings] Studio test override: {key} = {value}`)
 			settings[key] = value
@@ -19,4 +25,9 @@ if RunService:IsStudio() and Config.AllowStudioOverrides then
 	end
 end
 
-return { values = settings, forcedSeeker = forcedSeeker }
+return {
+	values = settings,
+	forcedSeeker = forcedSeeker,
+	forcedDraw = forcedDraw,
+	openPreview = openPreview,
+}

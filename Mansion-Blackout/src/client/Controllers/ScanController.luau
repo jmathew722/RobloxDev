@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
 local Theme = require(script.Parent.Parent.UI.Theme)
@@ -19,7 +20,7 @@ local gui: ScreenGui
 local camera: Camera
 local figures: CharacterProxies.CharacterProxies
 local current: Types.ScanStart? = nil
-local labels: { [number]: TextLabel } = {}
+local labels: { [string]: TextLabel } = {}
 local connection: RBXScriptConnection? = nil
 local lastSequence = 0
 ScanController.nextScanAt = 0
@@ -38,8 +39,8 @@ local function clear()
 	gui.Enabled = false
 end
 
-local function label(userId: number): TextLabel
-	local item = labels[userId]
+local function label(key: string): TextLabel
+	local item = labels[key]
 	if not item then
 		item = Theme.label(gui, "", 14, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -49,7 +50,7 @@ local function label(userId: number): TextLabel
 			BackgroundTransparency = 0.15,
 			BackgroundColor3 = Theme.ink,
 		})
-		labels[userId] = item
+		labels[key] = item
 	end
 	return item :: TextLabel
 end
@@ -70,35 +71,34 @@ local function draw()
 	camera.CFrame = view.CFrame
 	camera.FieldOfView = view.FieldOfView
 
-	local targets: { Player } = {}
-	local floors: { [Player]: string } = {}
-	local shown: { [number]: boolean } = {}
+	local bodies: { Model } = {}
+	local shown: { [string]: boolean } = {}
 	for _, target in reveal.targets do
-		local player = Players:GetPlayerByUserId(target.userId)
-		if player then
-			table.insert(targets, player)
-			floors[player] = string.upper(target.floorId or "")
+		local character = Actors.character(target.key)
+		if character then
+			table.insert(bodies, character)
 		end
 	end
-	figures:refresh(targets)
+	figures:refresh(bodies)
 	figures:move()
 
 	-- Floor and distance beside each one; off screen it sits at the edge in that direction.
 	local size = gui.AbsoluteSize
 	local eye = view.CFrame
-	for _, player in targets do
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if not root or not root:IsA("BasePart") then
+	for _, target in reveal.targets do
+		local root = Actors.root(target.key)
+		if not root then
 			continue
 		end
+		local floor = string.upper(target.floorId or "")
 		local above = root.Position + Vector3.new(0, 3.6, 0)
 		local point, onScreen = view:WorldToViewportPoint(above)
 		local distance = math.floor((root.Position - eye.Position).Magnitude + 0.5)
-		local text = label(player.UserId)
-		shown[player.UserId] = true
+		local text = label(target.key)
+		shown[target.key] = true
 		if onScreen and point.X > 0 and point.X < size.X and point.Y > 0 and point.Y < size.Y then
 			text.Position = UDim2.fromOffset(point.X, point.Y)
-			text.Text = ` {floors[player]}  {distance} `
+			text.Text = ` {floor}  {distance} `
 		else
 			local offset = eye:PointToObjectSpace(root.Position)
 			local direction = Vector2.new(offset.X, -offset.Y)
@@ -116,11 +116,11 @@ local function draw()
 			local arrow = if math.abs(direction.X) > math.abs(direction.Y)
 				then (if direction.X > 0 then ">" else "<")
 				else (if direction.Y > 0 then "v" else "^")
-			text.Text = ` {arrow}  {floors[player]}  {distance} `
+			text.Text = ` {arrow}  {floor}  {distance} `
 		end
 	end
-	for userId, item in labels do
-		item.Visible = shown[userId] == true
+	for key, item in labels do
+		item.Visible = shown[key] == true
 	end
 end
 
@@ -177,7 +177,7 @@ function ScanController.init()
 		local reveal = current
 		if reveal and data.roundId == reveal.roundId then
 			for index, target in reveal.targets do
-				if target.userId == data.userId then
+				if target.key == data.key then
 					table.remove(reveal.targets, index)
 					break
 				end

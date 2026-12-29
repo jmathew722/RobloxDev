@@ -10,6 +10,7 @@ end
 
 local ClientState = require(root.ClientState)
 local Controllers = root.Controllers
+local AbilityController = require(Controllers.AbilityController)
 local CameraController = require(Controllers.CameraController)
 local EffectsController = require(Controllers.EffectsController)
 local HUDController = require(Controllers.HUDController)
@@ -27,16 +28,20 @@ EffectsController.init()
 SoundController.init()
 ScanController.init()
 WeaponController.init()
+AbilityController.init()
 SpectatorController.init()
 HUDController.init()
 InputController.init({
 	fire = HUDController.ui.fireButton,
 	scan = HUDController.ui.scanButton,
 	sweep = HUDController.ui.sweepButton,
+	ability = HUDController.ui.abilityButton,
 }, {
 	attack = WeaponController.request,
 	sweep = WeaponController.sweep,
 	scan = ScanController.request,
+	ability = AbilityController.request,
+	toggleHud = HUDController.toggle,
 	spectate = SpectatorController.request,
 });
 

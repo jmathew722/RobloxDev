@@ -62,7 +62,10 @@
     "StarterPlayer": {
       "$properties": {
         "CameraMaxZoomDistance": 12,
-        "CharacterWalkSpeed": 16
+        "CharacterWalkSpeed": 16,
+        "LoadCharacterAppearance": false,
+        "CharacterUseJumpPower": true,
+        "CharacterJumpPower": 50
       },
       "StarterPlayerScripts": {
         "Client": {
@@ -71,6 +74,12 @@
         "Harness": {
           "$path": "tests/studio/ClientHarness.client.luau"
         }
+      }
+    },
+    "TextChatService": {
+      "$className": "TextChatService",
+      "$properties": {
+        "ChatVersion": "TextChatService"
       }
     }
   }

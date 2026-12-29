@@ -211,6 +211,12 @@ function SoundController.init()
 			SoundController.play("Tagged")
 		end
 	end)
+	onRound(NetNames.DestructionDelta, function()
+		SoundController.play("Smash")
+	end)
+	onRound(NetNames.FreezeState, function()
+		SoundController.play("Freeze")
+	end)
 	onRound(NetNames.CombatCue, function(data)
 		if data.kind == "Slash" then
 			SoundController.play("Slash")

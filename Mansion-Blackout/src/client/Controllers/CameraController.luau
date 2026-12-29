@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 
 local CameraController = {}
@@ -23,8 +24,8 @@ local function setReset(enabled: boolean)
 	end
 end
 
-local function humanoidOf(player: Player?): Humanoid?
-	return player and player.Character and player.Character:FindFirstChildOfClass("Humanoid") or nil
+local function humanoidOf(character: Model?): Humanoid?
+	return if character then character:FindFirstChildOfClass("Humanoid") else nil
 end
 
 local function follow(on: boolean)
@@ -43,8 +44,7 @@ local function follow(on: boolean)
 	-- Runs before the Hunter's view copies the camera.
 	RunService:BindToRenderStep(FOLLOW, Enum.RenderPriority.Camera.Value, function()
 		local camera = workspace.CurrentCamera
-		local target = Players:GetPlayerByUserId(ClientState.snapshot.hunterId)
-		local character = target and target.Character
+		local character = Actors.character(ClientState.snapshot.hunterKey)
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local head = character and character:FindFirstChild("Head")
 		if camera and root and root:IsA("BasePart") and head and head:IsA("BasePart") then
@@ -62,7 +62,7 @@ local function spectate()
 	end
 	follow(state ~= nil and state.role == "Seeker")
 	if state and state.role == "Hider" then
-		local humanoid = humanoidOf(Players:GetPlayerByUserId(state.targetId :: number))
+		local humanoid = humanoidOf(Actors.character(state.targetKey))
 		if humanoid then
 			camera.CameraSubject = humanoid
 		end
@@ -71,7 +71,7 @@ local function spectate()
 		watched = true
 	elseif watched then
 		watched = false
-		local humanoid = humanoidOf(Players.LocalPlayer)
+		local humanoid = humanoidOf(Players.LocalPlayer.Character)
 		if humanoid then
 			camera.CameraSubject = humanoid
 		end

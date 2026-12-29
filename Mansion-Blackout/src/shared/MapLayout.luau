@@ -44,10 +44,36 @@ export type Box = {
 	outlined: boolean,
 	prefab: string?,
 	shape: string?, -- nil = block; see BoxShape
+	group: string?, -- what the Wallbreaker removes together; nil can never be broken
 }
 -- yaw turns an "x" edge around the vertical; only the short segments of round outlines use it.
-export type Edge =
-	{ x: number, y: number, z: number, length: number, axis: string, room: string, yaw: number? }
+-- An edge with a group goes when the group is broken. A jamb is the raw end of a wall beside a hole: it
+-- shows while exactly one of its two groups is broken.
+export type Edge = {
+	x: number,
+	y: number,
+	z: number,
+	length: number,
+	axis: string,
+	room: string,
+	yaw: number?,
+	group: string?,
+	jamb: { string }?,
+}
+-- A breakable stretch of wall between rooms a and b. Broken, it works like a doorway.
+export type Panel = {
+	id: string,
+	floor: string,
+	axis: string,
+	line: number,
+	lo: number,
+	hi: number,
+	y: number,
+	a: string,
+	b: string,
+}
+-- A place to stand beside tall furniture.
+export type Cover = { x: number, y: number, z: number, room: string }
 export type Door = {
 	a: string,
 	b: string,
@@ -83,6 +109,8 @@ export type Layout = {
 	hiderSpawns: { Spot },
 	seekerSpawn: Spot,
 	holdingSpawn: Spot,
+	panels: { Panel },
+	cover: { Cover },
 	skippedProps: number,
 }
 
@@ -92,6 +120,9 @@ local Variants = require("./MapVariants")
 MapLayout.variants = Variants
 
 local STEPS = 16
+local PANEL = 6 -- about how wide one breakable wall panel is
+local STAIR_MARGIN = 2 -- walls this close to a staircase hold it up and never break
+local PROTECTED_PROPS: { [string]: boolean } = { pillar = true }
 
 -- What each kind of room is floored with.
 local FLOORS: { [string]: string } = {
@@ -194,6 +225,8 @@ function MapLayout.build(variantId: string?): Layout
 		byId[room.id] = room
 	end
 
+	local group: string? = nil -- stamped on everything made while it is set
+	local jamb: { string }? = nil
 	local function box(
 		x: number,
 		y: number,
@@ -223,6 +256,7 @@ function MapLayout.build(variantId: string?): Layout
 			outlined = outlined == true,
 			prefab = prefab,
 			shape = shape,
+			group = group,
 		})
 	end
 	-- An outline segment from lo to hi along one axis; long ones are split so distance fading is local.
@@ -243,7 +277,10 @@ function MapLayout.build(variantId: string?): Layout
 			else
 				x, y, z = u, v, mid
 			end
-			table.insert(edges, { x = x, y = y, z = z, length = size, axis = axis, room = room })
+			table.insert(
+				edges,
+				{ x = x, y = y, z = z, length = size, axis = axis, room = room, group = group, jamb = jamb }
+			)
 		end
 	end
 	local function outline(x: number, y: number, z: number, sx: number, sy: number, sz: number, room: string)
@@ -273,6 +310,7 @@ function MapLayout.build(variantId: string?): Layout
 					axis = "x",
 					room = room,
 					yaw = math.atan2(-math.cos(angle), -math.sin(angle)),
+					group = group,
 				})
 			end
 			if index % 2 == 0 then
@@ -374,6 +412,43 @@ function MapLayout.build(variantId: string?): Layout
 	-- Walls: merge every room side into runs, then cut the door openings.
 	local runs: { [string]: { floor: string, axis: string, line: number, spans: { { number } } } } = {}
 	local order: { string } = {}
+	local panels: { Panel } = {}
+	local panelsOn: { [string]: { Panel } } = {} -- by run key, in order
+	local function roomBeside(floor: string, axis: string, along: number, across: number): Room?
+		local x, z = if axis == "x" then along else across, if axis == "x" then across else along
+		for _, room in rooms do
+			if room.floor == floor and x > room.x0 and x < room.x1 and z > room.z0 and z < room.z1 then
+				return room
+			end
+		end
+		return nil
+	end
+	-- The two rooms a stretch of wall separates, or nil if it must stay: outside walls, the sealed room
+	-- and anything beside a staircase.
+	local function separates(
+		floor: string,
+		axis: string,
+		coordinate: number,
+		lo: number,
+		hi: number
+	): (Room?, Room?)
+		local middle = (lo + hi) / 2
+		local a = roomBeside(floor, axis, middle, coordinate - 1.5)
+		local b = roomBeside(floor, axis, middle, coordinate + 1.5)
+		if not a or not b or a.sealed or b.sealed then
+			return nil, nil
+		end
+		local strip: Rect = if axis == "x"
+			then { x0 = lo, x1 = hi, z0 = coordinate, z1 = coordinate }
+			else { x0 = coordinate, x1 = coordinate, z0 = lo, z1 = hi }
+		local y = FLOOR_Y[floor]
+		for _, stair in STAIRS do
+			if (stair.y == y or stair.y + STORY == y) and overlaps(strip, stairRect(stair), STAIR_MARGIN) then
+				return nil, nil
+			end
+		end
+		return a, b
+	end
 	local function addSide(room: Room, axis: string, coordinate: number, lo: number, hi: number)
 		local key = `{room.floor}|{axis}|{coordinate}`
 		if not runs[key] then
@@ -425,17 +500,73 @@ function MapLayout.build(variantId: string?): Layout
 				box(run.line, middle, mid, WALL, top - bottom, hi - lo, "wall", color, material)
 			end
 		end
+		-- Fills one solid stretch: breakable panels where it divides two rooms, plain wall elsewhere.
+		panelsOn[key] = {}
+		local function stretch(lo: number, hi: number, from: number, to: number)
+			local cutsAt = { from, to }
+			for _, room in rooms do
+				if room.floor == run.floor then
+					local near, far = room.z0, room.z1
+					local ends = { room.x0, room.x1 }
+					if run.axis == "z" then
+						near, far, ends = room.x0, room.x1, { room.z0, room.z1 }
+					end
+					if near == run.line or far == run.line then
+						for _, at in ends do
+							if at > from + 0.05 and at < to - 0.05 and not table.find(cutsAt, at) then
+								table.insert(cutsAt, at)
+							end
+						end
+					end
+				end
+			end
+			table.sort(cutsAt)
+			for index = 1, #cutsAt - 1 do
+				local c0, c1 = cutsAt[index], cutsAt[index + 1]
+				local first, last = index == 1, index == #cutsAt - 1
+				local a, b = separates(run.floor, run.axis, run.line, c0, c1)
+				if not a or not b then
+					wall(if first then lo else c0, if last then hi else c1, 0, CEILING)
+					continue
+				end
+				local count = math.max(1, math.floor((c1 - c0) / PANEL + 0.5))
+				for piece = 1, count do
+					local p0, p1 = c0 + (c1 - c0) * (piece - 1) / count, c0 + (c1 - c0) * piece / count
+					local panel: Panel = {
+						id = `W{#panels + 1}`,
+						floor = run.floor,
+						axis = run.axis,
+						line = run.line,
+						lo = p0,
+						hi = p1,
+						y = y,
+						a = a.id,
+						b = b.id,
+					}
+					table.insert(panels, panel)
+					table.insert(panelsOn[key], panel)
+					group = panel.id
+					wall(
+						if first and piece == 1 then lo else p0,
+						if last and piece == count then hi else p1,
+						0,
+						CEILING
+					)
+					group = nil
+				end
+			end
+		end
 		for _, span in merged do
 			local cursor = span[1] - WALL / 2
 			for _, door in cuts do
 				local lo, hi = door.at - door.width / 2, door.at + door.width / 2
 				if lo > span[1] and hi < span[2] then
-					wall(cursor, lo, 0, CEILING)
+					stretch(cursor, lo, math.max(cursor, span[1]), lo)
 					wall(lo, hi, door.height, CEILING)
 					cursor = hi
 				end
 			end
-			wall(cursor, span[2] + WALL / 2, 0, CEILING)
+			stretch(cursor, span[2] + WALL / 2, math.max(cursor, span[1]), span[2])
 		end
 	end
 
@@ -478,7 +609,49 @@ function MapLayout.build(variantId: string?): Layout
 					box(at, y, along, thick, tall, length, "trim", color, material, room.id)
 				end
 			end
-			level(top, lo, hi)
+			local mine: { Panel } = {}
+			for _, panel in panelsOn[`{room.floor}|{side.axis}|{side.line}`] do
+				if panel.hi > side.lo and panel.lo < side.hi then
+					table.insert(mine, panel)
+				end
+			end
+			local function panelEnding(at: number, which: string): string?
+				for _, panel in mine do
+					if math.abs((panel :: any)[which] - at) < 0.01 then
+						return panel.id
+					end
+				end
+				return nil
+			end
+			-- Runs fn over from..to, split so that whatever sits on a panel goes with it.
+			local function perPanel(from: number, to: number, fn: (number, number) -> ())
+				local cursor = from
+				for _, panel in mine do
+					local a, b = math.max(panel.lo, cursor), math.min(panel.hi, to)
+					if b - a > 0.01 then
+						if a - cursor > 0.01 then
+							fn(cursor, a)
+						end
+						group = panel.id
+						fn(a, b)
+						group = nil
+						cursor = b
+					end
+				end
+				if to - cursor > 0.01 then
+					fn(cursor, to)
+				end
+			end
+			local function upright(at: number, y0: number, y1: number)
+				if side.axis == "x" then
+					line("y", y0, y1, at, face, room.id)
+				else
+					line("y", y0, y1, face, at, room.id)
+				end
+			end
+			perPanel(lo, hi, function(from, to)
+				level(top, from, to)
+			end)
 			local openings: { Door } = {}
 			for _, door in doors do
 				if
@@ -493,7 +666,7 @@ function MapLayout.build(variantId: string?): Layout
 				return p.at < q.at
 			end)
 			local cursor = lo
-			local function baseboard(from: number, to: number)
+			local function skirting(from: number, to: number)
 				level(bottom, from, to)
 				if to - from > 0.1 and not room.sealed then
 					local middle, length = (from + to) / 2, to - from
@@ -502,21 +675,46 @@ function MapLayout.build(variantId: string?): Layout
 					fix(middle, room.y + 0.3, 0.115, length, 0.6, 0.23, "darkwood", "Wood")
 				end
 			end
+			local function baseboard(from: number, to: number)
+				perPanel(from, to, skirting)
+			end
+			-- The raw wall ends that appear when a panel is gone.
+			for _, panel in mine do
+				for _, spec in { { panel.lo, "hi" }, { panel.hi, "lo" } } do
+					local at, facing = spec[1] :: number, spec[2] :: string
+					local neighbour = panelEnding(at, facing)
+					local bottomEnd = room.y
+					for _, door in openings do
+						if math.abs(math.abs(door.at - at) - door.width / 2) < 0.01 then
+							bottomEnd = room.y + door.height
+						end
+					end
+					if not neighbour then
+						jamb = { panel.id }
+						upright(at, bottomEnd, top)
+					elseif facing == "lo" then -- shared by two panels: draw it once
+						jamb = { panel.id, neighbour }
+						upright(at, bottomEnd, top)
+					end
+					jamb = nil
+				end
+			end
 			for _, door in openings do
 				local a, b = door.at - door.width / 2, door.at + door.width / 2
 				baseboard(cursor, a)
 				cursor = b
-				for _, edge in { a, b } do
-					if side.axis == "x" then
-						line("y", room.y, room.y + door.height, edge, face, room.id)
-					else
-						line("y", room.y, room.y + door.height, face, edge, room.id)
-					end
+				local before, after = panelEnding(a, "hi"), panelEnding(b, "lo")
+				for index, edge in { a, b } do
+					group = if index == 1 then before else after
+					upright(edge, room.y, room.y + door.height)
 				end
+				group = nil
 				level(room.y + door.height, a, b)
-				for _, edge in { a - 0.35, b + 0.35 } do
+				for index, edge in { a - 0.35, b + 0.35 } do
+					group = if index == 1 then before else after
 					fix(edge, room.y + door.height / 2, 0.15, 0.7, door.height, 0.3, "darkwood", "Wood")
 				end
+				group = nil
 				fix(
 					door.at,
 					room.y + door.height + 0.35,
@@ -711,6 +909,7 @@ function MapLayout.build(variantId: string?): Layout
 	-- Props. GAP keeps every walkway wide enough that an avatar cannot get wedged.
 	local GAP = 3.4
 	local skipped, props = 0, 0
+	local cover: { Cover } = {}
 	for roomIndex, room in rooms do
 		local random = newRandom(7919 * roomIndex + 104729)
 		local placed: { Rect } = {}
@@ -737,6 +936,7 @@ function MapLayout.build(variantId: string?): Layout
 			end
 			table.insert(placed, rect)
 			props += 1
+			group = if PROTECTED_PROPS[name] then nil else `P{props}`
 			local cloth = CLOTH[room.theme]
 			for index, part in prefab.parts do
 				local px, pz = part.x, part.z
@@ -788,6 +988,7 @@ function MapLayout.build(variantId: string?): Layout
 					outline(x + ox, cy, z + oz, sx, part.sy, sz, room.id)
 				end
 			end
+			group = nil
 			return true
 		end
 		local cx, cz = (room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2
@@ -846,6 +1047,33 @@ function MapLayout.build(variantId: string?): Layout
 				end
 			end
 		end
+		-- Standing room beside each piece, for bots to hide in and search.
+		if not room.sealed then
+			for _, rect in placed do
+				local x, z = (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2
+				for _, at in
+					{ { rect.x0 - 2, z }, { rect.x1 + 2, z }, { x, rect.z0 - 2 }, { x, rect.z1 + 2 } }
+				do
+					local spotRect =
+						{ x0 = at[1] - 1.4, x1 = at[1] + 1.4, z0 = at[2] - 1.4, z1 = at[2] + 1.4 }
+					local free = spotRect.x0 > room.x0 + 0.6
+						and spotRect.x1 < room.x1 - 0.6
+						and spotRect.z0 > room.z0 + 0.6
+						and spotRect.z1 < room.z1 - 0.6
+					for _, other in placed do
+						free = free and not overlaps(spotRect, other, 0)
+					end
+					for _, stair in STAIRS do
+						if stair.lower == room.id or stair.upper == room.id then
+							free = free and not overlaps(spotRect, stairRect(stair), 1)
+						end
+					end
+					if free then
+						table.insert(cover, { x = at[1], y = room.y, z = at[2], room = room.id })
+					end
+				end
+			end
+		end
 	end
 
 	-- Warm ceiling lamps on a grid.
@@ -887,6 +1115,8 @@ function MapLayout.build(variantId: string?): Layout
 		hiderSpawns = hiderSpawns,
 		seekerSpawn = seekerSpawn,
 		holdingSpawn = holdingSpawn,
+		panels = panels,
+		cover = cover,
 		skippedProps = skipped,
 	}
 	cache[variantName] = layout

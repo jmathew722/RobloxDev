@@ -4,39 +4,36 @@ local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
+local ActorService = require(script.Parent.ActorService)
+local AvatarService = require(script.Parent.AvatarService)
 local Settings = require(script.Parent.Settings)
 local MapService = require(script.Parent.MapService)
 
 local SpawnService = {}
 
+type Actor = ActorService.Actor
+
 local clientReady: { [Player]: boolean } = {} -- the client has booted and asked for a snapshot
-local inLobby: { [Player]: boolean } = {}
+local inLobby: { [string]: boolean } = {}
 local loading: { [Player]: boolean } = {}
 local random = Random.new()
-local onDied: (Player) -> () = function(_player) end
+local onDied: (Actor) -> () = function(_actor) end
+local botFolder = Instance.new("Folder")
 
-local function livingRoot(player: Player): BasePart?
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if character and humanoid and humanoid.Health > 0 and character:IsDescendantOf(workspace) then
-		return humanoid.RootPart
-	end
-	return nil
-end
-SpawnService.livingRoot = livingRoot
-
-function SpawnService.isReady(player: Player): boolean
-	return clientReady[player] == true and inLobby[player] == true and livingRoot(player) ~= nil
+function SpawnService.isReady(actor: Actor): boolean
+	return (not actor.player or clientReady[actor.player] == true)
+		and inLobby[actor.key] == true
+		and ActorService.root(actor) ~= nil
 end
 
 function SpawnService.markClientReady(player: Player)
 	clientReady[player] = true
 end
 
-local function place(player: Player, position: Vector3): boolean
-	local character = player.Character
-	local root = livingRoot(player)
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local function place(actor: Actor, position: Vector3): boolean
+	local character = ActorService.character(actor)
+	local root = ActorService.root(actor)
+	local humanoid = ActorService.humanoid(actor)
 	if not (character and root and humanoid) then
 		return false
 	end
@@ -62,7 +59,7 @@ local function clearSpot(spot: MapLayout.Spot): boolean
 end
 
 -- Spreads Hiders over different wings where possible.
-function SpawnService.placeHiders(players: { Player }): boolean
+function SpawnService.placeHiders(hiders: { Actor }): boolean
 	local spots = {}
 	for _, spot in MapService.layout.hiderSpawns do
 		if clearSpot(spot) then
@@ -74,60 +71,42 @@ function SpawnService.placeHiders(players: { Player }): boolean
 	random:Shuffle(spots)
 	local chosen, usedWing, used = {}, {}, {}
 	for _, spot in spots do
-		if #chosen < #players and not usedWing[spot.wing] then
+		if #chosen < #hiders and not usedWing[spot.wing] then
 			usedWing[spot.wing], used[spot] = true, true
 			table.insert(chosen, spot)
 		end
 	end
 	for _, spot in spots do
-		if #chosen < #players and not used[spot] then
+		if #chosen < #hiders and not used[spot] then
 			table.insert(chosen, spot)
 		end
 	end
-	for index, player in players do
+	for index, actor in hiders do
 		local spot = chosen[index]
-		if not spot or not place(player, Vector3.new(spot.x, spot.y, spot.z)) then
+		if not spot or not place(actor, Vector3.new(spot.x, spot.y, spot.z)) then
 			return false
 		end
-		inLobby[player] = false
+		inLobby[actor.key] = false
 	end
 	return true
 end
 
-local function placeAt(player: Player, spot: MapLayout.Spot): boolean
-	inLobby[player] = false
-	return place(player, Vector3.new(spot.x, spot.y, spot.z))
+local function placeAt(actor: Actor, spot: MapLayout.Spot): boolean
+	inLobby[actor.key] = false
+	return place(actor, Vector3.new(spot.x, spot.y, spot.z))
 end
 
-function SpawnService.holdSeeker(player: Player): boolean
-	return placeAt(player, MapService.layout.holdingSpawn)
+function SpawnService.holdSeeker(actor: Actor): boolean
+	return placeAt(actor, MapService.layout.holdingSpawn)
 end
 
-function SpawnService.releaseSeeker(player: Player): boolean
-	return placeAt(player, MapService.layout.seekerSpawn)
-end
-
--- Loads a fresh character in the lobby. Yields.
-function SpawnService.toLobby(player: Player)
-	if loading[player] or player.Parent ~= Players then
-		return
-	end
-	loading[player] = true
-	inLobby[player] = false
-	local ok, err = pcall(function()
-		player:LoadCharacterAsync()
-	end)
-	loading[player] = nil
-	if not ok then
-		warn(`[SpawnService] could not load {player.Name}: {err}`)
-	elseif player.Parent == Players then
-		inLobby[player] = true
-	end
+function SpawnService.releaseSeeker(actor: Actor): boolean
+	return placeAt(actor, MapService.layout.seekerSpawn)
 end
 
 local GROUP = "Avatars"
 
--- Players pass through each other, so bumping into an unseen Hider cannot give them away.
+-- Avatars pass through each other, so bumping into an unseen Hider cannot give them away.
 local function ghost(character: Model)
 	local function apply(item: Instance)
 		if item:IsA("BasePart") then
@@ -140,7 +119,7 @@ local function ghost(character: Model)
 	end
 end
 
-local function watchCharacter(player: Player, character: Model)
+local function watchCharacter(actor: Actor, character: Model)
 	ghost(character)
 	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
 	local root = character:WaitForChild("HumanoidRootPart", 10) :: BasePart?
@@ -151,15 +130,15 @@ local function watchCharacter(player: Player, character: Model)
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	local lost = false
 	local function lose()
-		if lost or player.Character ~= character or loading[player] then
+		if lost or ActorService.character(actor) ~= character or (actor.player and loading[actor.player]) then
 			return
 		end
 		lost = true
-		inLobby[player] = false
-		onDied(player)
+		inLobby[actor.key] = false
+		onDied(actor)
 		task.delay(Settings.values.RespawnSeconds, function()
-			if player.Parent == Players and player.Character == character then
-				SpawnService.toLobby(player)
+			if ActorService.get(actor.key) == actor and ActorService.character(actor) == character then
+				SpawnService.toLobby(actor)
 			end
 		end)
 	end
@@ -171,15 +150,99 @@ local function watchCharacter(player: Player, character: Model)
 	end)
 end
 
-function SpawnService.start(diedCallback: (Player) -> ())
+local IDLE, WALK = "rbxassetid://180435571", "rbxassetid://180426354" -- Roblox's own classic animations
+
+local function animate(model: Model)
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator")
+	animator.Parent = humanoid
+	local function track(id: string): AnimationTrack
+		local animation = Instance.new("Animation")
+		animation.AnimationId = id
+		local loaded = (animator :: Animator):LoadAnimation(animation)
+		loaded.Looped = true
+		return loaded
+	end
+	local idle, walk = track(IDLE), track(WALK)
+	idle:Play()
+	humanoid.Running:Connect(function(speed)
+		if speed > 0.5 then
+			if not walk.IsPlaying then
+				walk:Play()
+			end
+			walk:AdjustSpeed(speed / 14.5)
+		else
+			walk:Stop()
+		end
+	end)
+end
+
+-- A bot's body is thrown away and made again, just as a player's character is.
+local function newBody(actor: Actor)
+	local old = actor.model
+	local slot = tonumber(string.match(actor.key, "%d+")) or 1
+	local model = AvatarService.new(actor.key)
+	actor.model = model
+	local lobby = MapLayout.LOBBY
+	model:PivotTo(
+		CFrame.new(lobby.x - 12 + slot * 5, lobby.y + 3.2, lobby.z - 14) * CFrame.Angles(0, math.pi, 0)
+	)
+	model.Parent = botFolder
+	if old then
+		old:Destroy()
+	end
+	watchCharacter(actor, model)
+	animate(model);
+	(model:FindFirstChild("HumanoidRootPart") :: BasePart):SetNetworkOwner(nil)
+	inLobby[actor.key] = true
+end
+
+-- Loads a fresh character in the lobby. Yields.
+function SpawnService.toLobby(actor: Actor)
+	local player = actor.player
+	if not player then
+		if ActorService.get(actor.key) == actor then
+			newBody(actor)
+		end
+		return
+	end
+	if loading[player] or player.Parent ~= Players then
+		return
+	end
+	loading[player] = true
+	inLobby[actor.key] = false
+	local ok, err = pcall(function()
+		player:LoadCharacterAsync()
+	end)
+	loading[player] = nil
+	if not ok then
+		warn(`[SpawnService] could not load {player.Name}: {err}`)
+	elseif player.Parent == Players then
+		inLobby[actor.key] = true
+	end
+end
+
+function SpawnService.removeBot(actor: Actor)
+	ActorService.removeBot(actor.key)
+	inLobby[actor.key] = nil
+	if actor.model then
+		actor.model:Destroy()
+		actor.model = nil
+	end
+end
+
+function SpawnService.start(diedCallback: (Actor) -> ())
 	onDied = diedCallback
+	botFolder.Name = "Bots"
+	botFolder.Parent = workspace
 	PhysicsService:RegisterCollisionGroup(GROUP)
 	PhysicsService:CollisionGroupSetCollidable(GROUP, GROUP, false)
 	local function added(player: Player)
+		local actor = ActorService.ofPlayer(player)
 		player.CharacterAdded:Connect(function(character)
-			watchCharacter(player, character)
+			watchCharacter(actor, character)
 		end)
-		SpawnService.toLobby(player)
+		SpawnService.toLobby(actor)
 	end
 	Players.PlayerAdded:Connect(added)
 	for _, player in Players:GetPlayers() do
@@ -188,7 +251,7 @@ function SpawnService.start(diedCallback: (Player) -> ())
 end
 
 function SpawnService.forget(player: Player)
-	clientReady[player], inLobby[player], loading[player] = nil, nil, nil
+	clientReady[player], inLobby[ActorService.ofPlayer(player).key], loading[player] = nil, nil, nil
 end
 
 return SpawnService

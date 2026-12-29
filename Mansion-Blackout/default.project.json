@@ -59,12 +59,21 @@
     "StarterPlayer": {
       "$properties": {
         "CameraMaxZoomDistance": 12,
-        "CharacterWalkSpeed": 16
+        "CharacterWalkSpeed": 16,
+        "LoadCharacterAppearance": false,
+        "CharacterUseJumpPower": true,
+        "CharacterJumpPower": 50
       },
       "StarterPlayerScripts": {
         "Client": {
           "$path": "src/client"
         }
+      }
+    },
+    "TextChatService": {
+      "$className": "TextChatService",
+      "$properties": {
+        "ChatVersion": "TextChatService"
       }
     }
   }

@@ -1,17 +1,19 @@
 --!strict
 -- The Hunter's gun and Scythe. The client sends only which attack and, for the gun, which way it
 -- looks. Range, walls, timing, rooms and who is tagged are all decided here.
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local RoomRules = require(ReplicatedStorage.Shared.RoomRules)
+local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local WeaponRules = require(script.Parent.Parent.Logic.WeaponRules)
 local MapService = require(script.Parent.MapService)
 local NetworkService = require(script.Parent.NetworkService)
-local SpawnService = require(script.Parent.SpawnService)
+local ActorService = require(script.Parent.ActorService)
 local Settings = require(script.Parent.Settings)
 
 local WeaponService = {}
+
+type Actor = ActorService.Actor
 
 local config = Settings.values
 local equipped = "Gun"
@@ -38,93 +40,22 @@ function WeaponService.clear()
 	recoveryUntil = 0
 end
 
-type Piece = { Vector3 | number | Color3 | Enum.Material }
-
-local function build(hand: BasePart, name: string): (Model, (Vector3, CFrame, Color3, Enum.Material) -> Part)
-	local model = Instance.new("Model")
-	model.Name = name
-	local grip = hand.CFrame * CFrame.new(0, -hand.Size.Y / 2, 0)
-	return model,
-		function(size: Vector3, offset: CFrame, color: Color3, material: Enum.Material): Part
-			local part = Instance.new("Part")
-			part.Size = size
-			part.Color = color
-			part.Material = material
-			part.CanCollide = false
-			part.CanQuery = false
-			part.CanTouch = false
-			part.Massless = true
-			part.CFrame = grip * offset
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = hand
-			weld.Part1 = part
-			weld.Parent = part
-			part.Parent = model
-			return part
-		end
-end
-
 -- Chunky toy-like weapons welded to the hand, so Hiders can see what is coming.
-function WeaponService.equip(player: Player, weapon: string)
+function WeaponService.equip(actor: Actor, weapon: string)
 	WeaponService.clear()
 	equipped = weapon
 	ready.RoomSweep = workspace:GetServerTimeNow() + config.SweepFirstDelaySeconds
-	local character = player.Character
+	local character = ActorService.character(actor)
 	local hand = character
 		and (character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm"))
 	if not character or not hand or not hand:IsA("BasePart") then
 		return
 	end
-	local ivory, black = Color3.fromRGB(232, 228, 218), Color3.fromRGB(24, 22, 28)
-	local plastic = Enum.Material.SmoothPlastic
-	local model, piece = build(hand, if weapon == "Scythe" then "Scythe" else "TagBlaster")
-	if weapon == "Scythe" then
-		piece(Vector3.new(0.28, 0.28, 5.2), CFrame.new(0, 0, -1.2), black, plastic)
-		piece(Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 0, -3.8), ivory, plastic)
-		for index, spec in { { 0.8, 0 }, { 1.7, 0.18 }, { 2.5, 0.55 } } do
-			piece(
-				Vector3.new(1, 0.14, 0.75 - index * 0.14),
-				CFrame.new(spec[1], 0, -3.8 + spec[2]) * CFrame.Angles(0, -math.rad(index * 11), 0),
-				ivory,
-				plastic
-			)
-		end
-		local glow = Instance.new("PointLight")
-		glow.Color = Color3.fromRGB(190, 120, 255)
-		glow.Range = 9
-		glow.Parent =
-			piece(Vector3.new(0.2, 0.2, 0.2), CFrame.new(1.6, 0, -3.6), glow.Color, Enum.Material.Neon)
-	else
-		piece(Vector3.new(0.6, 0.8, 2.2), CFrame.new(0, 0, -0.8), ivory, plastic)
-		piece(Vector3.new(0.9, 0.5, 0.9), CFrame.new(0, 0.4, -0.4), Color3.fromRGB(52, 58, 84), plastic)
-		local tip = piece(
-			Vector3.new(0.8, 0.8, 0.4),
-			CFrame.new(0, 0, -2),
-			Color3.fromRGB(150, 200, 255),
-			Enum.Material.Neon
-		)
-		local glow = Instance.new("PointLight")
-		glow.Color = tip.Color
-		glow.Range = 10
-		glow.Brightness = 1.5
-		glow.Parent = tip
+	local model = WeaponModels.build(hand, weapon)
+	if model then
+		model.Parent = character
 	end
-	model.Parent = character
 	tool = model
-end
-
--- Walls, floors, doors and furniture. No avatar or anything worn by one ever blocks or counts.
-local function worldParams(): RaycastParams
-	local ignore = {}
-	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(ignore, player.Character)
-		end
-	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = ignore
-	return params
 end
 
 local function clearLine(from: Vector3, to: Vector3, params: RaycastParams): boolean
@@ -136,15 +67,15 @@ end
 local function aimAt(
 	origin: Vector3,
 	direction: Vector3,
-	hiders: { Player },
+	hiders: { Actor },
 	params: RaycastParams,
 	blocked: number
-): (Player?, number)
-	local best: Player? = nil
+): (Actor?, number)
+	local best: Actor? = nil
 	local bestDistance = math.huge
 	local hx, hy, hz = WeaponRules.hitHalfExtents(config.HitboxInflation, config.HitboxMaxRadius)
 	for _, hider in hiders do
-		local root = SpawnService.livingRoot(hider)
+		local root = ActorService.root(hider)
 		if not root then
 			continue
 		end
@@ -171,9 +102,9 @@ local function aimAt(
 	return best, bestDistance
 end
 
-local function feedback(player: Player, roundId: string, attack: string, result: string, tagged: number)
+local function feedback(actor: Actor, roundId: string, attack: string, result: string, tagged: number)
 	sequence += 1
-	NetworkService.send(NetNames.AttackFeedback, player, {
+	NetworkService.send(NetNames.AttackFeedback, actor.player, {
 		roundId = roundId,
 		sequence = sequence,
 		attack = attack,
@@ -192,19 +123,22 @@ local function cue(players: { Player }, data: any)
 end
 
 local function audience(round: any): { Player }
-	local list: { Player } = round.activeHiders()
-	for _, player in spectators() do
-		table.insert(list, player)
+	local list: { Player } = spectators()
+	for _, hider in round.activeHiders() :: { Actor } do
+		if hider.player then
+			table.insert(list, hider.player)
+		end
 	end
 	return list
 end
 
-local function fire(player: Player, root: BasePart, roundId: string, aim: any, context: any, round: any)
+local function fire(actor: Actor, root: BasePart, roundId: string, aim: any, context: any, round: any)
 	if typeof(aim) ~= "Vector3" then
 		return
 	end
 	local x, y, z = WeaponRules.normalizeAim(aim.X, aim.Y, aim.Z)
-	local head = player.Character and player.Character:FindFirstChild("Head")
+	local character = ActorService.character(actor)
+	local head = character and character:FindFirstChild("Head")
 	if not (x and y and z) or not head or not head:IsA("BasePart") then
 		return
 	end
@@ -214,10 +148,10 @@ local function fire(player: Player, root: BasePart, roundId: string, aim: any, c
 	ready.Fire = context.now + config.GunCooldownSeconds
 	local direction = Vector3.new(x, y, z)
 	local origin = head.Position
-	local params = worldParams()
+	local params = ActorService.worldParams()
 	local audienceNow = audience(round)
 	local finish = origin + direction * config.MaxShotDistance
-	local target: Player? = nil
+	local target: Actor? = nil
 	-- A head pushed through a wall must not shoot from the far side.
 	if clearLine(root.Position, origin, params) then
 		local wall = workspace:Raycast(origin, direction * config.MaxShotDistance, params)
@@ -231,23 +165,23 @@ local function fire(player: Player, root: BasePart, roundId: string, aim: any, c
 			finish = origin + direction * distance
 		end
 	end
-	local tagged = if target then #round.tagMany(player, { target }) else 0
-	feedback(player, roundId, "Fire", if tagged > 0 then "Hit" else "Miss", tagged)
+	local tagged = if target then #round.tagMany(actor, { target }) else 0
+	feedback(actor, roundId, "Fire", if tagged > 0 then "Hit" else "Miss", tagged)
 	cue(audienceNow, { roundId = roundId, kind = "Shot", from = origin, to = finish })
 end
 
-local function melee(player: Player, root: BasePart, roundId: string, context: any, round: any)
+local function melee(actor: Actor, root: BasePart, roundId: string, context: any, round: any)
 	if context.now < recoveryUntil or not WeaponRules.ready(context.now, ready.Melee, context.deadline) then
 		return
 	end
 	ready.Melee = context.now + config.MeleeCooldownSeconds
 	recoveryUntil = context.now + config.AttackRecoverySeconds
-	local params = worldParams()
+	local params = ActorService.worldParams()
 	local facing = root.CFrame.LookVector
-	local target: Player? = nil
+	local target: Actor? = nil
 	local nearest = math.huge
-	for _, hider in round.activeHiders() :: { Player } do
-		local other = SpawnService.livingRoot(hider)
+	for _, hider in round.activeHiders() :: { Actor } do
+		local other = ActorService.root(hider)
 		if other then
 			local offset = other.Position - root.Position
 			if
@@ -268,12 +202,12 @@ local function melee(player: Player, root: BasePart, roundId: string, context: a
 		end
 	end
 	local audienceNow = audience(round)
-	local tagged = if target then #round.tagMany(player, { target }) else 0
-	feedback(player, roundId, "Melee", if tagged > 0 then "Hit" else "Miss", tagged)
+	local tagged = if target then #round.tagMany(actor, { target }) else 0
+	feedback(actor, roundId, "Melee", if tagged > 0 then "Hit" else "Miss", tagged)
 	cue(audienceNow, { roundId = roundId, kind = "Slash", from = root.Position })
 end
 
-local function sweep(player: Player, root: BasePart, roundId: string, context: any, round: any)
+local function sweep(actor: Actor, root: BasePart, roundId: string, context: any, round: any)
 	if
 		context.now < recoveryUntil or not WeaponRules.ready(context.now, ready.RoomSweep, context.deadline)
 	then
@@ -281,16 +215,16 @@ local function sweep(player: Player, root: BasePart, roundId: string, context: a
 	end
 	local room = MapService.roomAt(root.Position)
 	if not RoomRules.sweepable(room) then
-		feedback(player, roundId, "RoomSweep", "NoRoom", 0) -- costs nothing
+		feedback(actor, roundId, "RoomSweep", "NoRoom", 0) -- costs nothing
 		return
 	end
 	ready.RoomSweep = context.now + config.SweepCooldownSeconds
 	recoveryUntil = context.now + config.SweepWindupSeconds + config.AttackRecoverySeconds
 	local token = generation
-	local function inRoom(): { Player }
+	local function inRoom(): { Actor }
 		local list = {}
-		for _, hider in round.activeHiders() :: { Player } do
-			local other = SpawnService.livingRoot(hider)
+		for _, hider in round.activeHiders() :: { Actor } do
+			local other = ActorService.root(hider)
 			if other then
 				local theirs = MapService.roomAt(other.Position)
 				if theirs and theirs.id == room.id then
@@ -306,47 +240,58 @@ local function sweep(player: Player, root: BasePart, roundId: string, context: a
 		room = { x0 = room.x0, x1 = room.x1, z0 = room.z0, z1 = room.z1, y = room.y },
 		seconds = config.SweepWindupSeconds,
 	}
-	feedback(player, roundId, "RoomSweep", "Windup", 0)
+	feedback(actor, roundId, "RoomSweep", "Windup", 0)
 	-- Only those in the room are warned, and nothing about them goes to the Hunter.
-	local warned = inRoom()
-	for _, spectator in spectators() do
-		table.insert(warned, spectator)
+	local warned = spectators()
+	for _, hider in inRoom() do
+		if hider.player then
+			table.insert(warned, hider.player)
+		end
+	end
+	if actor.player then
+		table.insert(warned, actor.player)
 	end
 	cue(warned, data)
-	cue({ player }, data)
 	task.delay(config.SweepWindupSeconds, function()
 		if token ~= generation then
 			return
 		end
-		local now = SpawnService.livingRoot(player)
+		local now = ActorService.root(actor)
 		local here = now and MapService.roomAt(now.Position)
-		if not round.canAct(player, roundId) or not here or here.id ~= room.id then
-			feedback(player, roundId, "RoomSweep", "Cancelled", 0)
+		if not round.canAct(actor, roundId) or not here or here.id ~= room.id then
+			feedback(actor, roundId, "RoomSweep", "Cancelled", 0)
 			return
 		end
-		local tagged = #round.tagMany(player, inRoom())
-		feedback(player, roundId, "RoomSweep", if tagged > 0 then "Hit" else "Empty", tagged)
+		local tagged = #round.tagMany(actor, inRoom())
+		feedback(actor, roundId, "RoomSweep", if tagged > 0 then "Hit" else "Empty", tagged)
 	end)
+end
+
+-- The one way to attack, for people (through the remote) and bots alike.
+function WeaponService.attack(round: any, actor: Actor, roundId: any, attack: any, aim: any)
+	local root = ActorService.root(actor)
+	if not root or not round.canAct(actor, roundId) then
+		return
+	end
+	local context = round.context()
+	if attack == "Fire" and equipped == "Gun" then
+		fire(actor, root, roundId, aim, context, round)
+	elseif attack == "Melee" and equipped == "Scythe" then
+		melee(actor, root, roundId, context, round)
+	elseif attack == "RoomSweep" and equipped == "Scythe" then
+		sweep(actor, root, roundId, context, round)
+	end
+end
+
+-- Tells a Beast that its fists connected.
+function WeaponService.contact(actor: Actor, roundId: string, tagged: number)
+	feedback(actor, roundId, "Contact", "Hit", tagged)
 end
 
 function WeaponService.start(round: any, watching: () -> { Player })
 	spectators = watching
 	NetworkService.on(NetNames.RequestAttack, function(player: Player, roundId: any, attack: any, aim: any)
-		if not round.canAct(player, roundId) then
-			return
-		end
-		local root = SpawnService.livingRoot(player)
-		if not root then
-			return
-		end
-		local context = round.context()
-		if attack == "Fire" and equipped == "Gun" then
-			fire(player, root, roundId, aim, context, round)
-		elseif attack == "Melee" and equipped == "Scythe" then
-			melee(player, root, roundId, context, round)
-		elseif attack == "RoomSweep" and equipped == "Scythe" then
-			sweep(player, root, roundId, context, round)
-		end
+		WeaponService.attack(round, ActorService.ofPlayer(player), roundId, attack, aim)
 	end)
 end
 
