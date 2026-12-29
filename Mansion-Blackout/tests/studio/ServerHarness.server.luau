@@ -139,12 +139,12 @@ local function commonStart(size, variant, hunter, hiders)
 	check(`{size}p: Hiders keep normal sight`, normal)
 end
 
--- Walks every stair both ways and asks the pathfinder for a route to every room.
 -- Keeps one player in the lobby while the client harness previews HUD states.
 local function hud()
 	coroutine.yield() -- stays up until you press Stop
 end
 
+-- Walks every stair both ways and asks the pathfinder for a route to every room.
 local function walk()
 	local PathfindingService = game:GetService("PathfindingService")
 	check(
