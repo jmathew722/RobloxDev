@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage.Shared
 local ActorRules = require(Shared.ActorRules)
@@ -337,7 +338,7 @@ local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 	local choice = waiting and new.humans == 1 and new.bots > 0
 	dim(ui.roleButton, choice)
 	ui.roleButton.Text = if not choice
-		then "Play as: random (you can choose when alone with bots)"
+		then "Play as: random (choose when alone with bots)"
 		else `Play as: {if new.rolePreference == "Beast"
 			then "the Beast"
 			elseif new.rolePreference == "Hider" then "a Hider"
@@ -614,11 +615,30 @@ local function connectOptions()
 	end)
 end
 
+-- Roblox's chat window opens over the menus and takes their clicks even after it fades.
+-- It starts closed, and with a keyboard it sits in the bottom corner. On touch the thumbstick is there.
+local function placeChat()
+	local window = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+	if window and not UserInputService.TouchEnabled then
+		window.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		window.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	end
+	task.spawn(function()
+		for _ = 1, 20 do -- fails until Roblox's own scripts are ready
+			if pcall(StarterGui.SetCore, StarterGui, "ChatActive", false) then
+				return
+			end
+			task.wait(0.5)
+		end
+	end)
+end
+
 function HUDController.init()
 	local ui = HUD.build(Players.LocalPlayer:WaitForChild("PlayerGui"))
 	HUDController.ui = ui
 	-- Roblox's player list opens over the top-right buttons. It is still in the Esc menu.
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+	placeChat()
 	connectOptions()
 	rescale()
 	ui.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)

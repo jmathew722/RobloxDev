@@ -4,12 +4,18 @@
 |---|---|
 | Baseline | commit `9fbb8c2`, live place version 10 |
 | Source of truth | `src/`, built with Rojo 7.8.1 |
-| Build | `place/Mansion-Blackout.rbxl`, SHA-256 `7998d1932377bf3b02e8adebec0e0a60d97cca436b67d66eb4c0cdb8cbaabbf5` |
+| Build | `place/Mansion-Blackout.rbxl`, SHA-256 `ea25aee5996195524018dc5813ce86dcc5d982b6a90d9590416ec82a7c34fba8` |
 | Repository | `main` of github.com/jmathew722/RobloxDev |
 | Published to | universe 10796476059, place 99136580835216, by its creator's account |
-| Live version | see below once published |
+| Live version | **14**, published 29 December 2026 06:44 UTC, marked Published in Creator Hub |
 | Checks | [V3_TEST_RESULTS.md](V3_TEST_RESULTS.md) |
 | Requirements | [V3_IMPLEMENTATION_STATUS.md](V3_IMPLEMENTATION_STATUS.md) |
+
+## Live check
+
+Joined version 14 with a real client: the lobby loads, the profile loads (0 wins, 0 credits), the chat window is clear of the menus and Loadout opens on a click. A bot round was not played live. Version 13 was live for 12 minutes with the chat window blocking Loadout and Shop on computers.
+
+The 3, 4 and 5-player tests and the real-timer match ran on the build before that last fix. The fix only moves the chat window and shortens one label; the solo test was run again after it.
 
 ## Ice Beast pass
 
