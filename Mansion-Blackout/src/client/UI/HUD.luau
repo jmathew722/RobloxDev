@@ -6,11 +6,26 @@ local Theme = require(script.Parent.Theme)
 
 local HUD = {}
 
+-- The tallest panel. The HUD scale keeps it on screen.
+HUD.LobbyHeight = 254
+
 function HUD.build(playerGui: Instance)
 	local gui = Theme.make("ScreenGui", {
 		Name = "HUD",
 		ResetOnSpawn = false,
 		DisplayOrder = 10,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = playerGui,
+	}) :: ScreenGui
+
+	-- Anything that must line up with the middle of the screen. The main HUD is inset below the top
+	-- bar and away from notches, which would put the crosshair below where shots really go.
+	local centre = Theme.make("ScreenGui", {
+		Name = "HUDCentre",
+		ResetOnSpawn = false,
+		DisplayOrder = 9,
+		ScreenInsets = Enum.ScreenInsets.None,
+		IgnoreGuiInset = true,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		Parent = playerGui,
 	}) :: ScreenGui
@@ -21,7 +36,7 @@ function HUD.build(playerGui: Instance)
 		Position = UDim2.fromOffset(14, 14),
 		Size = UDim2.new(1, -28, 1, -28),
 		BackgroundTransparency = 1,
-		Parent = gui,
+		Parent = centre,
 	}) :: Frame
 	local dangerStroke = Theme.make("UIStroke", {
 		Color = Color3.fromRGB(190, 40, 60),
@@ -72,7 +87,7 @@ function HUD.build(playerGui: Instance)
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(26, 26),
 		BackgroundTransparency = 1,
-		Parent = gui,
+		Parent = centre,
 	}) :: Frame
 	for _, spec in { { 0.5, 0, 2, 8 }, { 0.5, 1, 2, 8 }, { 0, 0.5, 8, 2 }, { 1, 0.5, 8, 2 } } do
 		Theme.make("Frame", {
@@ -84,7 +99,7 @@ function HUD.build(playerGui: Instance)
 			Parent = crosshair,
 		})
 	end
-	local feedback = Theme.label(gui, "", 20, {
+	local feedback = Theme.label(centre, "", 20, {
 		Name = "Feedback",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0.5, 30),
@@ -159,7 +174,7 @@ function HUD.build(playerGui: Instance)
 		Name = "Lobby",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(340, 248),
+		Size = UDim2.fromOffset(340, HUD.LobbyHeight),
 	})
 	Theme.label(
 		lobby,
@@ -216,8 +231,8 @@ function HUD.build(playerGui: Instance)
 	local function small(name: string, text: string, x: number): TextButton
 		return Theme.button(lobby, text, {
 			Name = name,
-			Position = UDim2.fromOffset(x, 204),
-			Size = UDim2.fromOffset(155, 34),
+			Position = UDim2.fromOffset(x, 202),
+			Size = UDim2.fromOffset(155, 44),
 			TextSize = 14,
 		})
 	end
@@ -226,19 +241,25 @@ function HUD.build(playerGui: Instance)
 	local settings = Theme.frame(gui, {
 		Name = "Options",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 264),
-		Size = UDim2.fromOffset(340, 194),
+		Position = UDim2.new(0.5, 0, 0, 8),
+		Size = UDim2.fromOffset(340, HUD.LobbyHeight),
 		Visible = false,
 		ZIndex = 3,
 	})
 	local settingButtons: { [string]: TextButton } = {}
 	for index, name in { "Sound", "Lines", "Flashes", "Size" } do
 		settingButtons[name] = Theme.button(settings, name, {
-			Position = UDim2.fromOffset(10, 8 + (index - 1) * 46),
-			Size = UDim2.new(1, -20, 0, 40),
+			Position = UDim2.fromOffset(10, 6 + (index - 1) * 49),
+			Size = UDim2.new(1, -20, 0, 44),
 			TextSize = 15,
 		})
 	end
+	local back = Theme.button(settings, "Back", {
+		Name = "Back",
+		Position = UDim2.fromOffset(10, 6 + 4 * 49),
+		Size = UDim2.new(1, -20, 0, 44),
+		TextSize = 15,
+	})
 
 	-- Watching someone: previous, name, next, leave.
 	local watch = Theme.frame(gui, {
@@ -296,6 +317,7 @@ function HUD.build(playerGui: Instance)
 
 	return {
 		gui = gui,
+		back = back,
 		dangerStroke = dangerStroke,
 		top = top,
 		timer = timer,

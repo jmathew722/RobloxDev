@@ -140,6 +140,11 @@ local function commonStart(size, variant, hunter, hiders)
 end
 
 -- Walks every stair both ways and asks the pathfinder for a route to every room.
+-- Keeps one player in the lobby while the client harness previews HUD states.
+local function hud()
+	coroutine.yield() -- stays up until you press Stop
+end
+
 local function walk()
 	local PathfindingService = game:GetService("PathfindingService")
 	check(
@@ -630,7 +635,11 @@ end
 
 task.spawn(function()
 	local ok, err = xpcall(
-		if args.mode == "walk" then walk elseif args.mode == "full" then full else run,
+		if args.mode == "walk"
+			then walk
+			elseif args.mode == "full" then full
+			elseif args.mode == "hud" then hud
+			else run,
 		debug.traceback
 	)
 	if not ok then

@@ -32,6 +32,7 @@ local cardUntil = 0
 local noticeUntil = 0
 local feedbackUntil = 0
 local uiScale = 1
+local lobbyAllowed = true
 local wasUnlocked: boolean? = nil
 
 HUDController.ui = nil :: any
@@ -106,16 +107,17 @@ local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 
 	local playing = new.status == "Active" and (new.phase == "HidePhase" or new.phase == "HuntPhase")
 	local spectating = ClientState.spectating
-	ui.lobby.Visible = not playing and not spectating and new.phase ~= "RoundEnd"
+	lobbyAllowed = not playing and not spectating and new.phase ~= "RoundEnd"
 	ui.top.Visible = playing or spectating ~= nil
 	ui.watch.Visible = spectating ~= nil
 	if spectating then
 		local who = if spectating.role == "Seeker" then "Hunter" else "Hider"
 		ui.watching.Text = `Watching {spectating.name} ({who})`
 	end
-	if playing or spectating then
+	if not lobbyAllowed then
 		ui.settings.Visible = false
 	end
+	ui.lobby.Visible = lobbyAllowed and not ui.settings.Visible
 	ui.spectate.Visible = not playing and (new.phase == "HidePhase" or new.phase == "HuntPhase")
 	for index, pip in ui.pips do
 		pip.BackgroundTransparency = if index <= new.readyCount then 0 else 0.85
@@ -198,6 +200,19 @@ local function render()
 	else
 		ui.lobbyStatus.Text = "Round in progress"
 	end
+
+	local noticeY = 84
+	if ui.lobby.Visible or ui.settings.Visible then
+		noticeY = math.min(12 + HUD.LobbyHeight * ui.scales[1].Scale, ui.gui.AbsoluteSize.Y - 28)
+	end
+	ui.notice.Position = UDim2.new(0.5, 0, 0, noticeY)
+
+	-- A card never covers the countdown: while the timer is up it sits underneath it.
+	local under = ui.top.Visible
+	ui.card.AnchorPoint = Vector2.new(0.5, if under then 0 else 0.5)
+	ui.card.Position = if under
+		then UDim2.new(0.5, 0, 0, 14 + 66 * ui.scales[1].Scale)
+		else UDim2.fromScale(0.5, 0.42)
 
 	local hunting = ClientState.isHunting()
 	local scythe = s.weapon == "Scythe"
@@ -283,13 +298,26 @@ local function render()
 	end
 end
 
+-- Sized from the space the HUD really has (below the top bar, inside the notches), so phones stay
+-- readable and tappable and nothing runs off the bottom.
 local function rescale()
-	local camera = workspace.CurrentCamera
-	local size = if camera then camera.ViewportSize else Vector2.new(1280, 720)
-	local fit = math.clamp(math.min(size.X / 720, size.Y / 560), 0.62, 1.15)
-	for _, scale in HUDController.ui.scales do
-		scale.Scale = math.min(fit * uiScale, (size.X - 16) / 344)
+	local ui = HUDController.ui
+	local size = ui.gui.AbsoluteSize
+	if size.X <= 0 or size.Y <= 0 then
+		return
 	end
+	local fit = math.clamp(math.min(size.X / 640, size.Y / 320), 0.7, 1.15)
+	local scale = math.min(fit * uiScale, (size.X - 16) / 344, (size.Y - 16) / HUD.LobbyHeight)
+	for _, item in ui.scales do
+		item.Scale = scale
+	end
+
+	-- Roblox's jump button is bigger and higher on tablets, so the action buttons move out of its way.
+	-- Uses the HUD's own size: the camera's viewport is not final yet when this first runs.
+	local tablet = math.min(size.X, size.Y) > 500
+	ui.fireButton.Position = if tablet then UDim2.new(1, -250, 1, -90) else UDim2.new(1, -210, 1, -62)
+	ui.sweepButton.Position = if tablet then UDim2.new(1, -240, 1, -210) else UDim2.new(1, -176, 1, -164)
+	ui.scanButton.Position = if tablet then UDim2.new(1, -110, 1, -300) else UDim2.new(1, -64, 1, -200)
 end
 
 local function connectOptions()
@@ -307,8 +335,15 @@ local function connectOptions()
 		SoundController.setEnabled(not SoundController.isEnabled())
 		refresh()
 	end)
+	local function showOptions(open: boolean)
+		ui.settings.Visible = open
+		ui.lobby.Visible = lobbyAllowed and not open
+	end
 	ui.options.Activated:Connect(function()
-		ui.settings.Visible = not ui.settings.Visible
+		showOptions(true)
+	end)
+	ui.back.Activated:Connect(function()
+		showOptions(false)
 	end)
 	buttons.Lines.Activated:Connect(function()
 		thick = not thick
@@ -332,10 +367,7 @@ function HUDController.init()
 	HUDController.ui = ui
 	connectOptions()
 	rescale()
-	local camera = workspace.CurrentCamera
-	if camera then
-		camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
-	end
+	ui.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 
 	local FEEDBACK = {
 		Hit = "TAGGED",

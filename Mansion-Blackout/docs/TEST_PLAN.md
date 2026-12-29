@@ -24,6 +24,16 @@ print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(3, { name
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "walk", variant = "LargerMedium" }))
 ```
 
+## Phone and tablet layout
+
+Pick a device in Studio's device emulator, then run:
+
+```lua
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "hud" }))
+```
+
+In the client view, switch screens from the command bar with `workspace:SetAttribute("Hud", "hunter")`. The values are `lobby`, `hunter`, `reveal`, `hider`, `watch` and `results`. Check that nothing overlaps the thumbstick or jump button on a small phone (iPhone 7) and a tablet (iPad).
+
 Studio sometimes fails to open every test client; close it and run again.
 
 Results are in [V2_TEST_RESULTS.md](V2_TEST_RESULTS.md).

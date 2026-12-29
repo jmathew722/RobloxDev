@@ -33,6 +33,57 @@ remotes.AttackFeedback.OnClientEvent:Connect(function(feedback)
 	seen.lastResult = feedback.result
 end)
 
+-- Shows any HUD state without a real round, for checking layouts on emulated devices. Run with
+-- { name = "mansion", mode = "hud" }, then in the command bar:
+-- workspace:SetAttribute("Hud", "hunter")  -- or reveal, hider, results, watch, lobby
+local hudRevision = 1e9
+workspace:GetAttributeChangedSignal("Hud"):Connect(function()
+	local name = workspace:GetAttribute("Hud")
+	hudRevision += 1
+	local hunter = name == "hunter" or name == "reveal"
+	local playing = hunter or name == "hider"
+	ClientState.setSpectating(nil)
+	ClientState.apply({
+		revision = hudRevision,
+		phase = if name == "lobby"
+			then "WaitingForPlayers"
+			elseif name == "reveal" then "HidePhase"
+			elseif name == "results" then "RoundEnd"
+			else "HuntPhase",
+		roundId = if name == "reveal" then "hud-reveal" else "hud",
+		deadline = workspace:GetServerTimeNow() + 600,
+		readyCount = 1,
+		minPlayers = 3,
+		rosterSize = 5,
+		mapId = "Compact",
+		hunterId = if hunter then player.UserId else 0,
+		hidersActive = 4,
+		hidersTotal = 4,
+		role = if hunter then "Seeker" elseif playing or name == "results" then "Hider" else "None",
+		status = if playing then "Active" else "Lobby",
+		weapon = "Scythe",
+		summary = if name == "results"
+			then {
+				outcome = "HidersSurvive",
+				reason = "Time ran out with Hiders still standing.",
+				tags = 2,
+				forfeits = 0,
+				survivors = 2,
+				elapsed = 180,
+				winners = { [tostring(player.UserId)] = true },
+			}
+			else nil,
+	})
+	if name == "watch" then
+		ClientState.setSpectating({
+			roundId = "hud",
+			targetId = player.UserId,
+			role = "Hider",
+			name = player.DisplayName,
+		})
+	end
+end)
+
 local Controllers = Client:WaitForChild("Controllers")
 local function figures(name)
 	local gui = player.PlayerGui:FindFirstChild(name)

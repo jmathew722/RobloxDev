@@ -43,7 +43,7 @@ Published 28 December 2026 as **Mansion Blackout** (place version 7). Name and d
 - [x] Remove the old thumbnail
 - [ ] A real round with friends on the live game
 - [ ] After that round: rejoin and confirm your wins are still there (live DataStore)
-- [ ] Phone: touch buttons, layout, frame rate
+- [ ] Phone: touch buttons, layout, frame rate (layout and button presses checked in Studio's device emulator on iPhone 7, iPhone 17 Pro and iPad; real phone and frame rate NOT RUN)
 - [ ] Gamepad buttons
 - [ ] Listen to the music and cues
 - [ ] With voice chat on, check whether a speaking Hider's voice indicator shows in the Hunter's view. If it does, turn voice chat off
