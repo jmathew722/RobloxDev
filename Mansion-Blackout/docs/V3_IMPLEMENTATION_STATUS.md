@@ -4,7 +4,7 @@ Last updated 29 December 2026. Evidence is in [V3_TEST_RESULTS.md](V3_TEST_RESUL
 
 - Baseline: commit `9fbb8c2` on `main`, live place version 10
 - Saved data: V2 records (`schemaVersion` 2) are upgraded in place to 3
-- Ice Beast pass: **not created**. `Config.IcePassId` is 0, so the shop says "Unavailable" and Ice cannot be bought
+- Ice Beast pass: `2134757201`, 10 Robux, on sale (`Config.IcePassId`)
 
 ## Milestones
 
@@ -15,7 +15,7 @@ Last updated 29 December 2026. Evidence is in [V3_TEST_RESULTS.md](V3_TEST_RESUL
 | V3-2 | Profile upgrade, wins and credits, unlocks, Fire | done |
 | V3-3 | Boost and Freeze circles, one owner of movement | done |
 | V3-4 | Fist, Wallbreaker, real destruction | done |
-| V3-5 | Blocky figures, Beast, Fire and Ice outfits, pass check | done in code; a real pass purchase is BLOCKED until the pass exists |
+| V3-5 | Blocky figures, Beast, Fire and Ice outfits, pass check | done; a purchase by another account is NOT RUN |
 | V3-6 | Bots, `/dev` | done |
 | V3-7 | Compact interface, Hide UI, spectating, wheel | done, then reworked into drop-down menus at the owner's request |
 | V3-8 | Tests and fixes | done; what was not tested is listed in the test results |
@@ -41,6 +41,4 @@ Last updated 29 December 2026. Evidence is in [V3_TEST_RESULTS.md](V3_TEST_RESUL
 
 ## Left for the owner
 
-1. In Creator Hub, create a game pass "Ice Beast" for this experience at 10 Robux and put it on sale.
-2. Put its number in `Config.IcePassId` in `src/shared/Config.luau`, rebuild and publish.
-3. Test the purchase once in the live game. Only a published game can.
+Have a friend buy Ice Beast once in the live game, to confirm it unlocks for a buyer. The owner's account can't test this: it already has the pass.

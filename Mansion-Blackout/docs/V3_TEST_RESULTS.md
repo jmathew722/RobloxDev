@@ -15,13 +15,13 @@
 
 ## What the solo test covers
 
-Adding and removing bots and the cap of five; practice saves nothing; Fire refused at 9 credits and bought once at 10; Ice unavailable; the Fire costume has no collision; Freeze timing, immunity and new entry; Wallbreaker at 34 studs per second, breaking the wall in the way, walking through the hole, and the outline losing the same piece; only marked pieces break; Fist needs contact; the map is whole again next round; a stranger cannot use `/dev`; a bot Beast explores, scans and never gets stuck.
+Adding and removing bots and the cap of five; practice saves nothing; Fire refused at 9 credits and bought once at 10; Ice worn only by an owner of the pass; the Fire costume has no collision; Freeze timing, immunity and new entry; Wallbreaker at 34 studs per second, breaking the wall in the way, walking through the hole, and the outline losing the same piece; only marked pieces break; Fist needs contact; the map is whole again next round; a stranger cannot use `/dev`; a bot Beast explores, scans and never gets stuck.
 
 ## Not tested
 
 | What | Why | Risk |
 |---|---|---|
-| Buying the Ice pass | the pass does not exist yet | none until it does: the shop says "Unavailable" |
+| Another account buying the Ice pass | needs a real purchase; the owner already has the pass | the skin might not unlock right away; it is checked again on joining |
 | Upgrading a real V2 save in the live DataStore | tests must not touch live data. The upgrade rules are tested outside Roblox | a failed load makes rounds practice; it never overwrites |
 | Frame rate on a real phone, especially after many walls break | needs a device; Studio numbers would mislead | unknown |
 | Gamepad | no controller here; the bindings are only checked in code | unknown |

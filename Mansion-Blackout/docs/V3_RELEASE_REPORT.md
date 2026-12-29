@@ -4,7 +4,7 @@
 |---|---|
 | Baseline | commit `9fbb8c2`, live place version 10 |
 | Source of truth | `src/`, built with Rojo 7.8.1 |
-| Build | `place/Mansion-Blackout.rbxl`, SHA-256 `ea25aee5996195524018dc5813ce86dcc5d982b6a90d9590416ec82a7c34fba8` |
+| Build | `place/Mansion-Blackout.rbxl`, SHA-256 `09ec8e56ef97203caa6a1fc3bbe82ddfac91e9d386776afe3f7cb09c452a8af4` |
 | Repository | `main` of github.com/jmathew722/RobloxDev |
 | Published to | universe 10796476059, place 99136580835216, by its creator's account |
 | Live version | **14**, published 29 December 2026 06:44 UTC, marked Published in Creator Hub |
@@ -19,11 +19,11 @@ The 3, 4 and 5-player tests and the real-timer match ran on the build before tha
 
 ## Ice Beast pass
 
-Not created, so no pass ID and no price to verify. No purchase was made. The shop shows "Unavailable". Steps for the owner are at the end of the status page.
+Created 29 December 2026 with the owner's approval: pass `2134757201`, 10 Robux, on sale, no free trial, no regional pricing. Icon: `docs/images/ice-beast.png`. No purchase was made. The owner's account already counts as owning it and can wear the skin; another account buying it has not been tested.
 
 ## Known limits
 
-- Frame rate on real phones, gamepads, the Ice purchase and the first upgrade of a real V2 save have not been tested.
+- Frame rate on real phones, gamepads, an Ice purchase by another account and the first upgrade of a real V2 save have not been tested.
 - Servers already running keep V2 until they empty or are restarted from Creator Hub.
 
 ## If something goes wrong

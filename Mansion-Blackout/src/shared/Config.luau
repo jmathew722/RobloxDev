@@ -52,8 +52,8 @@ return {
 	WheelEvery = 3, -- completed rounds between free wheel spins
 	WheelSpinSeconds = 3,
 
-	-- The Ice Beast game pass (10 Robux). 0 means "not set up yet": the shop shows it as unavailable.
-	IcePassId = 0,
+	-- The Ice Beast game pass (10 Robux). 0 would show it as unavailable in the shop.
+	IcePassId = 2134757201,
 	IcePassPrice = 10,
 
 	VisionDistance = 65,

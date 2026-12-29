@@ -313,15 +313,17 @@ local function solo()
 	end
 	s = state(me)
 	check(
-		"one item per slot, and Ice stays locked",
+		"one item per slot, and Ice only for owners of the pass",
 		s.loadout.weapon == "Fist"
 			and s.loadout.circle == "Freeze"
 			and s.loadout.ability == "Wallbreaker"
-			and s.loadout.skin == "Fire"
+			and s.loadout.skin == (if s.ice == "Owned" then "Ice" else "Fire"),
+		`{s.ice}, wearing {s.loadout.skin}`
 	)
+	tell(me, "loadout", { "skin", "Fire" })
 	check(
-		"Ice is honestly unavailable without a pass",
-		s.ice == "Unavailable" or settings.IcePassId > 0,
+		"the shop tells the truth about Ice",
+		if settings.IcePassId > 0 then s.ice == "NotOwned" or s.ice == "Owned" else s.ice == "Unavailable",
 		s.ice
 	)
 	tell(me, "role", "Beast")
