@@ -18,7 +18,7 @@ Updated 29 December 2026. Baseline: commit `7903401`, live place version 15. Tes
 | R10 | Flame breaks inner walls and props, map restored each round | `DestructionService`, `MapService` | PASS |
 | R11 | Shop, Stats, Admin and Spectate interface | `UI/*`, `HUDController` | PASS on an emulated phone |
 | R12 | Balance, V3 regression, security | tests | PASS, except real devices (not run) |
-| R13 | Commit, push, publish | [release report](V4_RELEASE_REPORT.md) | see report |
+| R13 | Commit, push, publish | [release report](V4_RELEASE_REPORT.md) | PASS: version 16 |
 
 ## Decisions the package left open
 
