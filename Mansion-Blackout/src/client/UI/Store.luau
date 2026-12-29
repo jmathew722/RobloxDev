@@ -63,12 +63,12 @@ function Store.build(gui: Instance, size: Vector2)
 			})
 			Theme.label(frame, item.blurb, 11, {
 				Position = UDim2.fromOffset(4, 98),
-				Size = UDim2.new(1, -8, 0, if slot == "taunt" then 58 else 40),
+				Size = UDim2.new(1, -8, 0, if slot == "taunt" then 54 else 40),
 				TextColor3 = Theme.muted,
 			})
 			local state = Theme.label(frame, "", 11, {
 				Name = "State",
-				Position = UDim2.fromOffset(4, if slot == "taunt" then 152 else 139),
+				Position = UDim2.fromOffset(4, if slot == "taunt" then 149 else 139),
 				Size = UDim2.new(1, -8, 0, if slot == "taunt" then 14 else 26),
 				TextColor3 = Theme.brass,
 			})

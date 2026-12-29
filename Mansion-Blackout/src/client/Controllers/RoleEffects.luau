@@ -102,7 +102,7 @@ end
 
 -- ---------------------------------------------------------------- wings
 
-local FEATHERS = 5
+local FEATHERS = 8
 type Wings = {
 	model: Model,
 	feathers: { { part: Part, side: number, index: number } },
@@ -118,7 +118,7 @@ local function newWings(): Wings
 		for index = 1, FEATHERS do
 			-- Longest in the middle, so the wing has a shape and not a fan.
 			local length = 1.9 + math.sin(index / FEATHERS * math.pi) * 1.5
-			local item = part(Vector3.new(0.5, length, 0.09), PEARL, 0.25)
+			local item = part(Vector3.new(0.62, length, 0.07), PEARL, 0.25)
 			item.Parent = model
 			table.insert(feathers, { part = item, side = side, index = index })
 		end
@@ -138,9 +138,9 @@ local function drawWings(wings: Wings, body: Model, root: BasePart, dt: number)
 	local beat = math.sin(wings.phase)
 	local fold = math.clamp(speed / 250, 0, 0.5)
 	for _, feather in wings.feathers do
-		local spread = 0.55 + (feather.index - 1) * 0.36 + beat * 0.3 * (1 - feather.index * 0.08)
+		local spread = 0.55 + (feather.index - 1) * 0.2 + beat * 0.3 * (1 - feather.index * 0.05)
 		feather.part.CFrame = root.CFrame
-			* CFrame.new(feather.side * 0.3, 0.7, 0.62)
+			* CFrame.new(feather.side * 0.3, 0.7, 0.62 + feather.index * 0.03) -- each lies behind the last
 			* CFrame.Angles(0, feather.side * (0.35 + fold + beat * 0.25), 0)
 			* CFrame.Angles(0, 0, -feather.side * spread)
 			* CFrame.new(0, feather.part.Size.Y / 2 + 0.2, 0)
