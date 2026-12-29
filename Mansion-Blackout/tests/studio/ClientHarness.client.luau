@@ -277,6 +277,19 @@ ask.OnClientInvoke = function(command, value)
 			end
 		end
 		return { total = total, missing = missing }
+	elseif command == "count" then
+		local tracks = 0
+		for _, item in workspace:GetDescendants() do
+			if item:IsA("Animator") then
+				tracks += #item:GetPlayingAnimationTracks()
+			end
+		end
+		return {
+			instances = #workspace:GetDescendants(),
+			gui = #player.PlayerGui:GetDescendants(),
+			tracks = tracks,
+			heap = collectgarbage("count"),
+		}
 	elseif command == "scan" then
 		require(Controllers.ScanController).request()
 	elseif command == "rawScan" then

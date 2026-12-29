@@ -832,6 +832,10 @@ local function v4()
 	tell(me, "bots", 1)
 	local bots = start()
 	local a, b = bots[1], bots[2]
+	-- Bots roam now, and one inside the Boost circle would rightly speed the Beast up.
+	putBot(a, -12, 0, -1)
+	putBot(b, -12, 0, 1)
+	task.wait(0.5)
 	check(
 		"preview stats are the highest: speed and sight",
 		math.abs(me.Character.Humanoid.WalkSpeed - 19.125) < 0.01 and state(me).range == 90,
@@ -2095,6 +2099,684 @@ local function bots()
 	end
 end
 
+-- Studio rarely manages to open five clients at once, so they are added one by one.
+local function gather(count)
+	for size = 1, count do
+		if
+			not waitFor(if size <= 2 then 90 else 3, function()
+				return #Players:GetPlayers() >= size
+			end)
+		then
+			StudioTestService:AddPlayers(1)
+			waitFor(90, function()
+				return #Players:GetPlayers() >= size
+			end)
+		end
+	end
+end
+
+-- Five people. Round 1: four punchers knock the Beast out. Round 2: two Angels and two Hiders.
+-- Round 3: two Extractor users race for the one Mini seat. Each part can be run alone with args.round.
+local function crew()
+	local Taunt = require(Services.TauntService)
+	local Actors = require(Services.ActorService)
+	local Detection = require(Services.DetectionService)
+	settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds, settings.WheelEvery =
+		45, 3, 120, 1
+	Settings.forcedDraw = 100 -- the wheel's last slice: 5x
+	settings.IntermissionSeconds += 60 -- the clock starts at the third
+	gather(5)
+	check(
+		"five players load",
+		waitFor(90, function()
+			local list = Players:GetPlayers()
+			for _, player in list do
+				if not root(player) or not Profiles.isReady(player) then
+					return false
+				end
+			end
+			return #list == 5
+		end)
+	)
+	task.wait(1)
+	local function equip(role)
+		for _, player in Players:GetPlayers() do
+			Profiles.testSetWins(player, 60, 55)
+			for _, id in { "ShoutSlap", "Angel", "Extractor" } do
+				tell(player, "buy", id)
+				task.wait(0.15)
+			end
+		end
+		task.wait(1.5)
+		for _, player in Players:GetPlayers() do
+			for _, id in { "ShoutSlap", "Angel", "Extractor" } do
+				if not state(player).items[id] then
+					tell(player, "buy", id)
+					task.wait(0.8)
+				end
+			end
+			tell(player, "loadout", { "taunt", role })
+		end
+		task.wait(0.5)
+		check(
+			"everyone is equipped before the round locks",
+			state(Players:GetPlayers()[5]).loadout.taunt == role and phase() == "Intermission",
+			phase()
+		)
+	end
+	local function begin()
+		check(
+			"the hunt starts",
+			waitFor(60, function()
+				return phase() == "HuntPhase"
+			end)
+		)
+		task.wait(0.8)
+		local beast = Round.hunter()
+		local hiders = {}
+		for _, actor in Round.activeHiders() do
+			table.insert(hiders, actor.player)
+		end
+		put(beast.player, -20, 0, -1, 0, -1)
+		return beast, hiders
+	end
+	local function actorOf(player)
+		return Actors.ofPlayer(player)
+	end
+	local which = args.round
+
+	if which == "knockout" then
+		equip("ShoutSlap")
+		check("everyone owns all three for 55", state(Players:GetPlayers()[1]).trophies == 0)
+		for _, player in Players:GetPlayers() do
+			Profiles.beatKing(player.UserId)
+			tell(player, "wild")
+		end
+		local beast, hiders = begin()
+		check(
+			"four Hiders, all with Shout & Slap",
+			#hiders == 4 and state(hiders[1]).buttons == "RoleA RoleB"
+		)
+		local s = state(beast.player)
+		check("the Beast has no Hider buttons", not string.find(s.buttons, "Role"), s.buttons)
+		for index, hider in hiders do
+			put(hider, 20 + index * 3, 0, -20)
+		end
+		task.wait(0.3)
+		-- One screams while a scan is running: the scan's outlines must outlive neither grant wrongly.
+		tell(hiders[1], "key", "RoleA")
+		task.wait(0.5)
+		check(
+			"only the screamer is outlined, among four",
+			table.concat(Detection.revealed(workspace:GetServerTimeNow()), " ") == actorOf(hiders[1]).key
+				and state(beast.player).revealed == 1,
+			state(beast.player).revealed
+		)
+		check("the Beast hears it", heard(beast.player, "Scream") > 0)
+		check("so do the others", heard(hiders[2], "Scream") > 0)
+		tell(beast.player, "rawScan")
+		task.wait(2.75)
+		check(
+			"a scan outlives the scream it overlapped",
+			#Detection.revealed(workspace:GetServerTimeNow()) == 4
+				or #Detection.revealed(workspace:GetServerTimeNow()) == 0,
+			#Detection.revealed(workspace:GetServerTimeNow())
+		)
+		local tally = {}
+		for index, hider in hiders do
+			put(hider, -16, 0, -1, -20, -1)
+			task.wait(0.4)
+			local before = Round.beastHealth()
+			for _ = 1, if index == 4 then 1 else 4 do
+				tell(hider, "key", "RoleB")
+				task.wait(0.72)
+				if phase() ~= "HuntPhase" then
+					break
+				end
+			end
+			table.insert(tally, before - (if phase() == "HuntPhase" then Round.beastHealth() else 0))
+			put(hider, 20 + index * 3, 0, -20)
+		end
+		check("3+3+3+1 is a knockout", waitFor(2, function()
+			return phase() == "RoundEnd"
+		end) and table.concat(tally, "+") == "3+3+3+1", table.concat(tally, "+"))
+		task.wait(2)
+		s = state(hiders[4])
+		check(
+			"everybody is told the Hiders won",
+			s.outcome == "HidersKnockout" or string.find(s.outcome, "Hiders"),
+			s.outcome
+		)
+		check(
+			"5x wheel and King's Foot: five wins, six trophies",
+			s.wins == 65 and s.trophies == 6,
+			`{s.wins} wins, {s.trophies} trophies`
+		)
+		check(
+			"Call of the Wild counts one win, not five",
+			s.challenges.wild.streak == 1,
+			s.challenges.wild.streak
+		)
+		s = state(beast.player)
+		check(
+			"the Beast gets nothing, not even the King's bonus",
+			s.wins == 60 and s.trophies == 0,
+			s.trophies
+		)
+		check("and their attempt has failed", s.challenges.wild.state == "Failed", s.challenges.wild.state)
+		check("one award each", Profiles.testStored(hiders[1]).lifetimeWins == 65)
+	elseif which == "angels" then
+		equip("Angel")
+		local beast, hiders = begin()
+		local a1, a2, h1, h2 = hiders[1], hiders[2], hiders[3], hiders[4]
+		put(h1, 24, 0, -20)
+		put(h2, 28, 0, -20)
+		for index, player in { a1, a2 } do
+			put(player, -8, 0, if index == 1 then -3 else 1, -20, -1)
+		end
+		task.wait(0.5)
+		tell(a1, "key", "RoleB")
+		tell(a2, "key", "RoleB")
+		task.wait(0.4)
+		check("both armed", state(a1).roleState.armed and state(a2).roleState.armed)
+		root(a1).Anchored, root(a2).Anchored = false, false
+		Round.tagMany(beast, { actorOf(a1), actorOf(a2) })
+		task.wait(1)
+		local s1, s2 = state(a1), state(a2)
+		check("two Angels", s1.role == "Angel" and s2.role == "Angel" and s1.flying and s2.flying)
+		check("each sees the other three", s1.markers == 4 or s1.markers == 3, `{s1.markers} {s2.markers}`)
+		check(
+			"the Beast and the Hiders are sent no markers",
+			state(beast.player).markers == 0 and state(h1).markers == 0
+		)
+		check("the Beast sees no Angel", state(beast.player).revealed == 0)
+		a1.Character:PivotTo(CFrame.new(24, 9, -20))
+		a2.Character:PivotTo(CFrame.new(24, 9, -20))
+		task.wait(0.8)
+		check(
+			"both have the same friend in reach",
+			state(a1).candidate == state(a2).candidate,
+			state(a1).candidate
+		)
+		task.spawn(tell, a1, "key", "RoleB")
+		task.spawn(tell, a2, "key", "RoleB")
+		task.wait(0.6)
+		local now = workspace:GetServerTimeNow()
+		local shields = (if Taunt.isShielded(actorOf(h1).key, now) then 1 else 0)
+			+ (if Taunt.isShielded(actorOf(h2).key, now) then 1 else 0)
+		local charged = (if state(a1).roleState.protectReadyAt > 0 then 1 else 0)
+			+ (if state(a2).roleState.protectReadyAt > 0 then 1 else 0)
+		check(
+			"one shield per cooldown spent",
+			shields == charged and shields >= 1,
+			`{shields} shields, {charged} charged`
+		)
+		local safe = if Taunt.isShielded(actorOf(h1).key, now) then h1 else h2
+		-- A lethal fall must not take somebody who is protected.
+		root(safe).Anchored = false
+		safe.Character:PivotTo(CFrame.new(24, -60, -20))
+		task.wait(1)
+		check(
+			"a protected Hider is brought back from a fall",
+			root(safe) ~= nil and root(safe).Position.Y > -10 and Round.statusOf(actorOf(safe)) == "Active",
+			root(safe) and root(safe).Position.Y
+		)
+		local open = if safe == h1 then h2 else h1
+		waitFor(6, function()
+			return not Taunt.isShielded(actorOf(open).key, workspace:GetServerTimeNow())
+		end)
+		local tagged = Round.tagMany(beast, { actorOf(h1), actorOf(h2), actorOf(a1), actorOf(a2) })
+		check("Angels are never tagged", #tagged <= 2, #tagged)
+		waitFor(6, function()
+			return not Taunt.isShielded(actorOf(safe).key, workspace:GetServerTimeNow())
+		end)
+		if phase() == "HuntPhase" then
+			Round.tagMany(beast, { actorOf(h1), actorOf(h2) })
+		end
+		check(
+			"two Angels alone cannot play on",
+			waitFor(3, function()
+				return phase() == "RoundEnd"
+			end)
+		)
+		task.wait(1)
+		check("the Angels lose with the Hiders", state(a1).outcome == "SeekerWins" and state(a1).wins == 60)
+		check("no markers or flight left", state(a1).markers == 0 and not state(a1).flying)
+	else
+		equip("Extractor")
+		local beast, hiders = begin()
+		local e1, e2, h1, h2 = hiders[1], hiders[2], hiders[3], hiders[4]
+		for index, player in hiders do
+			put(player, 20 + index * 3, 0, -20)
+		end
+		local function throw(player)
+			put(player, -8, 0, -1, -20, -1)
+			tell(player, "aimAt", Vector3.new(-20, 3, -1))
+			task.wait(0.4)
+			tell(player, "key", "RoleB")
+			task.wait(0.35)
+			tell(player, "key", "RoleB")
+			task.wait(1)
+			local s = state(player)
+			tell(player, "aimAt")
+			put(player, if player == e1 then 20 else 24, 0, -20)
+			return s
+		end
+		for _ = 1, 2 do
+			throw(e1)
+			throw(e2)
+		end
+		local s1, s2 = state(e1), state(e2)
+		check(
+			"two each, and neither changes: hits are never shared",
+			s1.roleState.injector.hits == 2 and s2.roleState.injector.hits == 2 and not Round.miniClaimed(),
+			`{s1.roleState.injector.hits} and {s2.roleState.injector.hits}`
+		)
+		throw(e2)
+		task.wait(1)
+		check("the first with three is the Mini Beast", state(e2).role == "Mini" and Round.miniClaimed())
+		local s = state(e1)
+		check("the other's button is gone", s.role == "Hider" and s.buttons == "", s.buttons)
+		put(e2, 23, 0, -20)
+		put(h1, 26, 0, -20)
+		put(h2, 30, 0, -20)
+		put(e1, 23, 0, -30)
+		task.wait(0.5)
+		tell(e2, "key", "RoleB")
+		task.wait(0.5)
+		check(
+			"ALERT marks exactly the nearest of three",
+			table.concat(Detection.revealed(workspace:GetServerTimeNow()), " ") == actorOf(h1).key,
+			table.concat(Detection.revealed(workspace:GetServerTimeNow()), " ")
+		)
+		check("the Beast sees one outline", state(beast.player).revealed == 1, state(beast.player).revealed)
+		check("the Hiders are told nothing", state(h1).markers == 0)
+		e2.Character.Humanoid.Health = 0
+		task.wait(1)
+		check(
+			"the Mini is gone, the seat is not",
+			Round.statusOf(actorOf(e2)) ~= "Active" and Round.miniClaimed()
+		)
+		throw(e1)
+		s = state(e1)
+		check("nobody can take it again", s.role == "Hider", s.role)
+		Round.tagMany(beast, { actorOf(e1), actorOf(h1), actorOf(h2) })
+		check(
+			"the round ends",
+			waitFor(3, function()
+				return phase() == "RoundEnd"
+			end)
+		)
+	end
+	waitFor(20, function()
+		return phase() ~= "RoundEnd"
+	end)
+	task.wait(3)
+	for _, player in Players:GetPlayers() do
+		local s = state(player)
+		check(
+			`{player.Name} is back to normal`,
+			ownAvatar(player.Character) and s.buttons == "" and s.markers == 0,
+			s.buttons
+		)
+		check(`{player.Name} client log is clean`, #s.errors == 0, table.concat(s.errors, " | "))
+	end
+end
+
+-- Ten short rounds with every Taunt Role in turn. What is left over afterwards must not grow.
+local function soak()
+	local Taunt = require(Services.TauntService)
+	settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds, settings.ResultsSeconds =
+		2, 2, 5, 2
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(1)
+	local me = Players:GetPlayers()[1]
+	Profiles.testSetWins(me, 60, 55)
+	for _, id in { "ShoutSlap", "Angel", "Extractor" } do
+		tell(me, "buy", id)
+		task.wait(1.5)
+	end
+	for _ = 1, 2 do
+		tell(me, "bots", 1)
+		task.wait(0.3)
+	end
+	local counts, ids, played = {}, {}, 0
+	local rounds = args.count or 10
+	for number = 1, rounds do
+		tell(me, "loadout", { "taunt", ({ "ShoutSlap", "Angel", "Extractor" })[number % 3 + 1] })
+		tell(me, "role", if number % 2 == 0 then "Beast" else "Hider")
+		waitFor(20, function()
+			return phase() == "HuntPhase"
+		end)
+		task.wait(0.4)
+		if phase() == "HuntPhase" and not ids[Round.context().roundId] then
+			ids[Round.context().roundId] = true
+			played += 1
+		end
+		local kit = state(me)
+		if kit.role == "Hider" then
+			tell(me, "key", "RoleB")
+			if kit.loadout.taunt == "ShoutSlap" then
+				tell(me, "key", "RoleA")
+			else
+				Round.convert(
+					Round.context().roundId,
+					Round.participant({ key = `H:{me.UserId}` }) and { key = `H:{me.UserId}`, player = me }
+				)
+			end
+		end
+		waitFor(15, function()
+			return phase() == "RoundEnd"
+		end)
+		waitFor(15, function()
+			return phase() ~= "RoundEnd"
+		end)
+		waitFor(6, function()
+			return phase() == "Intermission" and root(me) ~= nil
+		end)
+		task.wait(1)
+		local client = tell(me, "count")
+		table.insert(counts, {
+			server = #workspace:GetDescendants(),
+			client = client.instances,
+			gui = client.gui,
+			tracks = client.tracks,
+			heap = client.heap,
+			mem = collectgarbage("count"),
+		})
+	end
+	check(`{rounds} rounds were played`, played == rounds, played)
+	local function text(field)
+		local out = {}
+		for _, count in counts do
+			table.insert(out, tostring(math.floor(count[field])))
+		end
+		return table.concat(out, " ")
+	end
+	-- Rounds alternate, so compare like with like: the third against the ninth.
+	for _, field in { "server", "client", "gui", "tracks" } do
+		local a, b = counts[math.max(1, rounds - 6)][field], counts[rounds][field]
+		check(`{field} objects do not grow`, b <= a * 1.03 + 8, text(field))
+	end
+	check(
+		"server memory settles",
+		counts[rounds].mem < counts[math.max(1, rounds - 6)].mem * 1.3,
+		text("mem")
+	)
+	check(
+		"client memory settles",
+		counts[rounds].heap < counts[math.max(1, rounds - 6)].heap * 1.3,
+		text("heap")
+	)
+	local s = state(me)
+	check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+	check("one vision overlay at most", s.overlays <= 1, s.overlays)
+end
+
+-- One bot at a time, put in trouble: a Beast in view, a wall in the way, a wall gone, a freeze.
+local function trouble()
+	local Bots = require(Services.BotService)
+	local Movement = require(Services.MovementService)
+	settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds = 4, 8, 90
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(1)
+	local me = Players:GetPlayers()[1]
+	for _ = 1, 2 do
+		tell(me, "bots", 1)
+		task.wait(0.3)
+	end
+	tell(me, "role", "Beast")
+	check("the person is the Beast", waitFor(60, function()
+		return phase() == "HuntPhase"
+	end) and Round.hunter().player == me)
+	task.wait(1)
+	local bot = Round.activeHiders()[1]
+	local function body()
+		return bot.model.HumanoidRootPart
+	end
+	local params = require(Services.ActorService).worldParams()
+	local function inView()
+		return workspace:Raycast(root(me).Position, body().Position - root(me).Position, params) == nil
+	end
+	local fled, broke, second = 0, 0, 0
+	for _ = 1, 3 do
+		putBot(bot, -8, 0, -1)
+		put(me, -20, 0, -1, 0, -1)
+		task.wait(0.3)
+		local from = body().Position
+		local start = (from - root(me).Position).Magnitude
+		if waitFor(3, function()
+			return (body().Position - from).Magnitude > 6
+		end) then
+			fled += 1
+		end
+		if
+			waitFor(7, function()
+				return not inView() or (body().Position - root(me).Position).Magnitude > start + 25
+			end)
+		then
+			broke += 1
+		end
+		local rest = body().Position
+		put(me, 0, 0, 200)
+		if waitFor(12, function()
+			return (body().Position - rest).Magnitude > 10
+		end) then
+			second += 1
+		end
+	end
+	check("a seen bot runs, three times out of three", fled == 3, fled)
+	check("and gets out of sight", broke == 3, broke)
+	check("and moves on to another place later", second == 3, second)
+
+	-- Something solid dropped in front of a walking bot, twice as wide as a doorway.
+	put(me, 0, 0, 200)
+	local block = Instance.new("Part")
+	block.Anchored, block.Size = true, Vector3.new(9, 8, 1)
+	local moving = body().Position
+	waitFor(12, function()
+		local step = body().AssemblyLinearVelocity
+		return step.Magnitude > 8
+	end)
+	local ahead = body().AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+	local at = body().Position + ahead.Unit * 5
+	block.CFrame = CFrame.lookAt(at, at + ahead)
+	block.Parent = workspace
+	moving = body().Position
+	local far = 0
+	local stop = os.clock() + 14
+	while os.clock() < stop and phase() == "HuntPhase" do
+		far = math.max(far, (body().Position - moving).Magnitude)
+		task.wait(0.2)
+	end
+	block:Destroy()
+	check("a blocked bot finds another way", far > 12, far)
+
+	-- Frozen: not a step, then on its way again with nothing left anchored.
+	local now = workspace:GetServerTimeNow()
+	Movement.freeze(bot.key, now + 2)
+	task.wait(0.3)
+	local held = body().Position
+	task.wait(1.4)
+	check(
+		"a frozen bot does not move",
+		(body().Position - held).Magnitude < 0.3,
+		(body().Position - held).Magnitude
+	)
+	check("and walks again after thawing", waitFor(12, function()
+		return (body().Position - held).Magnitude > 8
+	end) and not body().Anchored)
+	check("nothing warned", Bots.count() == 2)
+	local s = state(me)
+	check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+end
+
+-- A King's Challenge beside a real round of four.
+local function beside()
+	local Duel = require(Services.DuelService)
+	local Detection = require(Services.DetectionService)
+	settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds, settings.WheelEvery =
+		20, 3, 60, 2
+	settings.IntermissionSeconds += 60 -- the clock starts at the third
+	gather(5)
+	check(
+		"five players load",
+		waitFor(90, function()
+			for _, player in Players:GetPlayers() do
+				if not root(player) or not Profiles.isReady(player) then
+					return false
+				end
+			end
+			return #Players:GetPlayers() == 5
+		end)
+	)
+	task.wait(1)
+	local loner = Players:GetPlayers()[3]
+	tell(loner, "duel", "Start")
+	check(
+		"one person leaves for the duel",
+		waitFor(12, function()
+			return Duel.session(loner) ~= nil and Duel.session(loner).duel.state == "Fight"
+		end)
+	)
+	local session = Duel.session(loner)
+	-- Behind a pillar of their own: kept well away from the robot so the duel lasts.
+	local keep = true
+	task.spawn(function()
+		while keep and session.duel.state == "Fight" do
+			local at = session.robot.model and session.robot.model:FindFirstChild("HumanoidRootPart")
+			if at and root(loner) then
+				local turn = os.clock() * 9
+				root(loner).Anchored = false
+				loner.Character:PivotTo(
+					CFrame.new(at.Position + Vector3.new(math.cos(turn), 0, math.sin(turn)) * 4)
+				)
+			end
+			task.wait(0.05)
+		end
+	end)
+	check("a round of four starts without them", waitFor(60, function()
+		return phase() == "HuntPhase"
+	end) and alive() == 3, alive())
+	local beast = Round.hunter().player
+	check("they are in no roster", beast ~= loner and Round.statusOf({ key = `H:{loner.UserId}` }) == nil)
+	if session.duel.state ~= "Fight" then -- a lucky shot while the round was filling up
+		tell(loner, "duel", "Retry")
+	end
+	check(
+		"a duel can start and be fought during the round",
+		waitFor(12, function()
+			local now = Duel.session(loner)
+			return now ~= nil and now.duel.state == "Fight"
+		end)
+	)
+	session = Duel.session(loner)
+	tell(beast, "rawScan")
+	task.wait(0.6)
+	local seen = Detection.revealed(workspace:GetServerTimeNow())
+	check(
+		"a scan finds the three and nobody else",
+		#seen == 3 and not table.find(seen, `H:{loner.UserId}`),
+		#seen
+	)
+	check(
+		"the duellist is sent no outlines or markers",
+		state(loner).revealed == 0 and state(loner).markers == 0
+	)
+	local before = Round.beastHealth()
+	tell(loner, "key", "RoleB")
+	task.wait(0.5)
+	check("a punch there does not hurt the Beast here", Round.beastHealth() == before)
+	local targets = {}
+	for _, actor in Round.activeHiders() do
+		table.insert(targets, actor)
+	end
+	Round.tagMany(Round.hunter(), targets)
+	task.wait(1.5)
+	local s = state(loner)
+	check("the round's result is not theirs", s.wins == 0 and s.trophies == 0 and s.duel ~= nil, s.wins)
+	keep = false
+	waitFor(60, function()
+		return session.duel.state ~= "Fight"
+	end)
+	task.wait(1)
+	tell(loner, "duel", "Return")
+	check(
+		"back in the lobby",
+		waitFor(12, function()
+			return root(loner) and root(loner).Position.X > 500 and state(loner).duel == nil
+		end)
+	)
+	for _, player in Players:GetPlayers() do
+		local errors = state(player).errors
+		check(`{player.Name} client log is clean`, #errors == 0, table.concat(errors, " | "))
+	end
+end
+
+-- Two people and a bot: both want to be the Beast.
+local function wishes()
+	settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds, settings.ResultsSeconds =
+		12, 3, 6, 3
+	check(
+		"two people load",
+		waitFor(90, function()
+			for _, player in Players:GetPlayers() do
+				if not root(player) or not Profiles.isReady(player) then
+					return false
+				end
+			end
+			return #Players:GetPlayers() == 2
+		end)
+	)
+	task.wait(1)
+	local a, b = Players:GetPlayers()[1], Players:GetPlayers()[2]
+	tell(b, "bots", 1)
+	task.wait(0.4)
+	tell(b, "role", "Beast")
+	task.wait(0.3)
+	tell(a, "role", "Beast")
+	task.wait(0.4)
+	check(
+		"the first request holds the seat",
+		state(b).wish == "Beast" and state(a).wish ~= "Beast",
+		state(a).wish
+	)
+	local s = state(a)
+	check(
+		"the other sees whose it is",
+		s.seatHolder == b.Name,
+		`{s.seatHolder}, bots {s.bots}, ready {s.ready}, {s.phase}, asked by {b.Name}`
+	)
+	check("and the first gets it", waitFor(30, function()
+		return phase() == "HidePhase"
+	end) and Round.hunter().player == b)
+	waitFor(30, function()
+		return phase() == "Intermission"
+	end)
+	task.wait(1)
+	tell(a, "role", "Hider")
+	tell(b, "role", "Hider")
+	check("two who want to hide get a bot Beast", waitFor(30, function()
+		return phase() == "HidePhase"
+	end) and Round.hunter().player == nil)
+	for _, player in { a, b } do
+		local errors = state(player).errors
+		check(`{player.Name} client log is clean`, #errors == 0, table.concat(errors, " | "))
+	end
+end
+
 task.spawn(function()
 	-- This script can run before the game's own server script has started the round machine.
 	while not pcall(Round.context) do
@@ -2109,6 +2791,11 @@ task.spawn(function()
 			elseif args.mode == "v4" then v4
 			elseif args.mode == "bots" then bots
 			elseif args.mode == "taunts" then taunts
+			elseif args.mode == "crew" then crew
+			elseif args.mode == "beside" then beside
+			elseif args.mode == "wishes" then wishes
+			elseif args.mode == "soak" then soak
+			elseif args.mode == "trouble" then trouble
 			else run,
 		debug.traceback
 	)

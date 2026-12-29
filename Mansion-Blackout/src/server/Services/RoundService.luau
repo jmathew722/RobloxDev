@@ -188,7 +188,7 @@ local function sendSnapshot(player: Player, ready: { string })
 			then config.VisionDistance
 			else StatsRules.visionRange(config, lockedStats),
 		rolePreference = rolePreference[player] or "Auto",
-		seatHolder = if seat then seat.DisplayName else "",
+		seatHolder = if not seat then "" elseif seat.DisplayName ~= "" then seat.DisplayName else seat.Name,
 		dueling = DuelService.isDueling(player),
 		broken = MapService.brokenGroups(),
 		marks = if machine:isLive() then marksFor(participant) else nil,

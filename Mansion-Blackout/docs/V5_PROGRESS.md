@@ -2,6 +2,15 @@
 
 Newest first. Every entry says what changed, what was tested, what was not, and what is next.
 
+## Several players, bots in trouble, ten rounds (paused here)
+
+- Changed: the message naming who asked to be the Beast falls back to the username. New Studio test modes: `crew` (round = knockout, angels or mini), `beside`, `wishes`, `trouble`, `soak`.
+- Tested in Studio, no failures: solo 54, V4 shop 15, dash 12, walk LargerMedium 6 and Medium 2, matches of 3, 4 and 5 people 96, full-length match 16, four-player knockout 27, two Angels 25, bots fleeing, blocked and frozen 10, ten-round leak check 10. Flame 18 of 19: the one failure was a bot standing in the Boost circle; the test is corrected but flame has not been run again.
+- Open bug: when two people both ask to be the Beast, the second is not shown who holds the seat (`wishes`, 6 of 7). The username fallback did not fix it.
+- Not finished: `crew` round = mini never got all its clients. `beside` 14 of 15: the duel was lost before the round began; the test now retries, not run again.
+- Not started: phone, tablet and desktop screen checks, original sounds, the remaining V5 documents and the 126-case record, publishing. The live game is still version 16.
+- Next: sign in to Studio (it signed itself out), fix the open bug, then the list above.
+
 ## Client, action buttons, Angel flight, Mini Beast body
 
 - Changed: Taunt Roles and Challenges menus, round action buttons with cooldown rings, no lasting on-screen information during a round, Angel flight and private markers, syringe aiming, Mini Beast body, the duel, reworked Beast outfit, poses for R6 and R15, bots that keep moving. A body the server swaps on purpose no longer counts as a lost player.
