@@ -116,13 +116,15 @@ local function pieces(skin: string, look: Look): { Piece }
 			look.cloth,
 			FABRIC
 		)
-		add(
-			"Head",
-			Vector3.new(0.36, 0.09, 0.06),
-			CFrame.new(side * 0.26, 0.1, -0.64) * angles(0, 0, side * math.rad(14)),
-			look.eyes,
-			NEON
-		)
+		if skin ~= "Electric" then -- that one has a visor instead
+			add(
+				"Head",
+				Vector3.new(0.36, 0.09, 0.06),
+				CFrame.new(side * 0.26, 0.1, -0.64) * angles(0, 0, side * math.rad(14)),
+				look.eyes,
+				NEON
+			)
+		end
 		-- Layered collar, split at the throat.
 		add(
 			"Torso",
@@ -377,21 +379,22 @@ local function pieces(skin: string, look: Look): { Piece }
 		end
 	elseif skin == "DarkLord" then
 		-- A crown of three points grown out of the hood, a tall flared collar lined with garnet, a mantle.
-		add("Head", Vector3.new(1.56, 0.22, 1.52), CFrame.new(0, 0.8, 0.02), look.metal, METAL)
+		local iron = rgb(86, 80, 102) -- brighter than the rest, or the crown is lost in a dark house
+		add("Head", Vector3.new(1.56, 0.22, 1.52), CFrame.new(0, 0.8, 0.02), iron, METAL)
 		for _, spec in { { -0.56, 0.95, 16 }, { 0, 1.45, 0 }, { 0.56, 0.95, -16 } } do
 			local base = CFrame.new(spec[1], 0.85, -0.58) * angles(math.rad(-6), 0, math.rad(spec[3]))
 			add(
 				"Head",
 				Vector3.new(0.36, spec[2] * 0.6, 0.2),
 				base * CFrame.new(0, spec[2] * 0.3, 0),
-				look.metal,
+				iron,
 				METAL
 			)
 			add(
 				"Head",
 				Vector3.new(0.2, spec[2] * 0.45, 0.14),
 				base * CFrame.new(0, spec[2] * 0.8, 0),
-				look.metal,
+				iron,
 				METAL
 			)
 			add(

@@ -1419,8 +1419,10 @@ end
 
 -- One match of three with the game's real timers, nothing shortened.
 local function full()
-	settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds, settings.ResultsSeconds =
-		15, 20, 180, 8
+	local real = require(ReplicatedStorage.Shared.Config) -- the clocks people will play with
+	for _, name in { "IntermissionSeconds", "HideSeconds", "HuntSeconds", "ResultsSeconds" } do
+		settings[name] = real[name]
+	end
 	local marks = {}
 	check(
 		"intermission",
@@ -2770,7 +2772,16 @@ local function soak()
 		end)
 		task.wait(1)
 		local client = tell(me, "count")
+		local older = counts[#counts]
+		if older and client.instances > older.client then
+			for name, number in client.names do
+				if number > (older.names[name] or 0) then
+					table.insert(lines, `NOTE round {played}: {name} {older.names[name] or 0} -> {number}`)
+				end
+			end
+		end
 		table.insert(counts, {
+			names = client.names,
 			server = #workspace:GetDescendants(),
 			client = client.instances,
 			gui = client.gui,

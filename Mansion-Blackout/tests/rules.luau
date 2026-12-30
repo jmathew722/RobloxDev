@@ -34,6 +34,7 @@ local SeatRules = require("../src/server/Logic/SeatRules")
 local DuelRules = require("../src/server/Logic/DuelRules")
 local FieldRules = require("../src/shared/FieldRules")
 local HoldRules = require("../src/shared/HoldRules")
+local Gait = require("../src/shared/Gait")
 
 local passed, failed = 0, 0
 local function test(name, body)
@@ -2609,6 +2610,97 @@ test("V8 settlement: refusals, races and strangers", function()
 	local other = Settlement.deal("T1", b.party(1, { "1:Ice" }), b.party(2, { "2:GemPlasma" }), b.time)
 	eq((Settlement.run(b.ports, other, yes)), "ABORTED")
 	b.audit("reused id", true)
+end)
+
+local function motion(change)
+	local m = {
+		forward = 0,
+		right = 0,
+		phase = 0,
+		clock = 0,
+		style = "Hider",
+		calm = false,
+		turn = 0,
+		climb = 0,
+		air = 0,
+		rising = 0,
+		landed = 0,
+		leg = 2,
+	}
+	for key, value in change do
+		m[key] = value
+	end
+	return m
+end
+test("V8 gait: standing, walking, backing off and stepping aside", function()
+	local quiet = math.pi / 2
+	local still = Gait.pose(motion({ phase = quiet }))
+	eq(math.abs(still.rightLeg.swing) < 0.01, true, "standing legs are still at any phase")
+	local ahead = Gait.pose(motion({ forward = 16, phase = quiet }))
+	eq(ahead.rightLeg.swing > 0.4 and ahead.leftLeg.swing < -0.4, true, "legs swing opposite ways")
+	eq(ahead.rightArm.swing < 0 and ahead.leftArm.swing > 0, true, "and arms against them")
+	local back = Gait.pose(motion({ forward = -16, phase = quiet }))
+	eq(back.rightLeg.swing < -0.4, true, "backwards is the other way round")
+	eq(back.lean < 0 and ahead.lean > 0, true, "leaning the way it goes")
+	local aside = Gait.pose(motion({ right = 16, phase = quiet }))
+	eq(math.abs(aside.rightLeg.swing) < 0.05 and math.abs(aside.rightLeg.out) > 0.2, true, "a real sidestep")
+	local calm = Gait.pose(motion({ right = 16, turn = 5, phase = quiet, calm = true }))
+	local lively = Gait.pose(motion({ right = 16, turn = 5, phase = quiet }))
+	eq(math.abs(calm.roll) < math.abs(lively.roll) or lively.roll == 0, true, "reduced motion rolls less")
+end)
+test("V8 gait: a foot on the floor does not slide", function()
+	for _, style in { "Hider", "Beast", "Mini" } do
+		for _, speed in { 5, 16, 17, 24 } do
+			-- One whole stride covers four times what one leg reaches.
+			local covered, phase = 0, 0
+			while phase < 2 * math.pi do
+				phase += Gait.advance(style, speed, 2, 1 / 240)
+				covered += speed / 240
+			end
+			local floor = 4 * 2 * math.sin(Gait.reach(style, speed))
+			eq(math.abs(covered - floor) < floor * 0.03, true, `{style} at {speed}`)
+			-- And it is the same at thirty frames a second as at sixty.
+			local slow = Gait.advance(style, speed, 2, 1 / 30)
+			local fast = Gait.advance(style, speed, 2, 1 / 60) * 2
+			eq(math.abs(slow - fast) < 1e-6, true, "frame rate")
+		end
+	end
+	eq(Gait.advance("Hider", 0.2, 2, 1), 0)
+end)
+test("V8 gait: a pose is filled in again without anything left over", function()
+	local kept = Gait.newPose()
+	Gait.pose(motion({ forward = 20, phase = 1, air = 1, rising = 30, landed = 1 }), kept)
+	Gait.pose(motion({ forward = 8, phase = 2 }), kept)
+	local fresh = Gait.pose(motion({ forward = 8, phase = 2 }))
+	for name, value in fresh do
+		if type(value) == "table" then
+			for key, number in value do
+				eq(kept[name][key], number, `{name}.{key}`)
+			end
+		else
+			eq(kept[name], value, name)
+		end
+	end
+end)
+test("V8 art: only decoration was added to the house", function()
+	-- Solid pieces and outlines as V7 had them: kind, how many.
+	local before = {
+		Compact = { prop = 51, slab = 16, wall = 66, edges = 1232 },
+		Medium = { prop = 113, slab = 26, wall = 109, edges = 2466 },
+		LargerMedium = { prop = 268, rail = 6, slab = 39, stair = 32, wall = 223, edges = 5474 },
+	}
+	for id, wanted in before do
+		local layout, counts = MapLayout.build(id), {}
+		for _, box in layout.boxes do
+			if box.kind ~= "trim" then
+				counts[box.kind] = (counts[box.kind] or 0) + 1
+			end
+		end
+		counts.edges = #layout.edges
+		for kind, number in wanted do
+			eq(counts[kind], number, `{id} {kind}`)
+		end
+	end
 end)
 
 print(`rules: {passed} passed, {failed} failed`)

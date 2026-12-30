@@ -65,7 +65,67 @@ function Gait.advance(style: Style, speed: number, leg: number, dt: number): num
 	return math.min(speed * dt / stride * 2 * math.pi, 1.2)
 end
 
-function Gait.pose(m: Motion): Pose
+function Gait.newPose(): Pose
+	local function limb(): Limb
+		return { swing = 0, out = 0, bend = 0 }
+	end
+	return {
+		rightLeg = limb(),
+		leftLeg = limb(),
+		rightArm = limb(),
+		leftArm = limb(),
+		lean = 0,
+		roll = 0,
+		twist = 0,
+		drop = 0,
+	}
+end
+
+local function setLeg(
+	leg: Limb,
+	side: number,
+	step: number,
+	lift: number,
+	reach: number,
+	along: number,
+	across: number,
+	moving: number,
+	stairs: number
+)
+	local at, up = step * side, math.max(0, lift * side) -- up: this foot is in the air, on its way
+	leg.swing = at * reach * along + up * (0.25 + 0.4 * stairs) * moving
+	leg.out = 0.03 + side * at * reach * 0.55 * across
+	leg.bend = up * (0.75 * reach + 0.5 * stairs) + 0.05 * moving
+end
+local function setArm(
+	arm: Limb,
+	s: Numbers,
+	swing: number,
+	along: number,
+	across: number,
+	moving: number,
+	speed: number,
+	breath: number
+)
+	local much = if along < -0.3 then -0.5 else math.abs(along) * 0.7 + 0.3
+	arm.swing = swing * s.arms * much + s.guard + breath * 0.03
+	arm.out = s.out + breath * 0.025 + math.abs(across) * 0.12 * moving
+	arm.bend = 0.12 + s.guard * 0.8 + 0.45 * moving * math.clamp(speed / 16, 0, 1)
+end
+
+local function loosen(limb: Limb, a: number, side: number, rise: number, fall: number)
+	limb.swing += a * (0.25 * rise + side * (0.3 * rise + 0.18 * fall))
+	limb.bend += a * (0.7 * rise + 0.25 * fall)
+	limb.out += a * 0.1 * fall
+end
+local function spread(limb: Limb, a: number, rise: number, fall: number, ease: number)
+	limb.swing += a * (0.5 * rise - 0.1 * fall)
+	limb.out += a * (0.25 * rise + 0.75 * fall) * ease
+end
+
+-- Fills `into` when given one, so that a body in motion makes no garbage.
+function Gait.pose(m: Motion, into: Pose?): Pose
+	local pose = into or Gait.newPose()
 	local s = STYLES[m.style]
 	local speed = math.sqrt(m.forward * m.forward + m.right * m.right)
 	local moving = math.clamp(speed / 4, 0, 1) * (1 - m.air)
@@ -79,64 +139,39 @@ function Gait.pose(m: Motion): Pose
 	local stairs = math.clamp(math.abs(m.climb) / 8, 0, 1) * moving
 	local breath = math.sin(m.clock * s.breath) * (1 - moving) * ease
 
-	local function leg(side: number): Limb
-		local at, up = step * side, math.max(0, lift * side) -- up: this foot is in the air, on its way
-		return {
-			swing = at * reach * along + up * (0.25 + 0.4 * stairs) * moving,
-			out = 0.03 + side * at * reach * 0.55 * across,
-			bend = up * (0.75 * reach + 0.5 * stairs) + 0.05 * moving,
-		}
-	end
-	local function arm(side: number): Limb
-		return {
-			swing = -step * side * reach * s.arms * (if along < -0.3
-				then -0.5
-				else math.abs(along) * 0.7 + 0.3) + s.guard + breath * 0.03,
-			out = s.out + breath * 0.025 + math.abs(across) * 0.12 * moving,
-			bend = 0.12 + s.guard * 0.8 + 0.45 * moving * math.clamp(speed / 16, 0, 1),
-		}
-	end
-	local pose: Pose = {
-		rightLeg = leg(1),
-		leftLeg = leg(-1),
-		rightArm = arm(1),
-		leftArm = arm(-1),
-		lean = s.lean * along * math.clamp(speed / 16, 0, 1.4) * moving + (if m.style == "Beast"
-			then 0.06
-			else 0) + math.clamp(m.climb, -8, 8) / 8 * 0.08 * moving + breath * 0.015,
-		-- Into a sidestep, and into a turn taken at speed.
-		roll = (across * 0.07 * moving - math.clamp(m.turn, -6, 6) / 6 * 0.1 * moving) * ease,
-		twist = step * 0.1 * moving * along * ease,
-		drop = math.abs(step) * reach * 0.12 * m.leg / 2,
-	}
+	setLeg(pose.rightLeg, 1, step, lift, reach, along, across, moving, stairs)
+	setLeg(pose.leftLeg, -1, step, lift, reach, along, across, moving, stairs)
+	setArm(pose.rightArm, s, -step * reach, along, across, moving, speed, breath)
+	setArm(pose.leftArm, s, step * reach, along, across, moving, speed, breath)
+	pose.lean = s.lean * along * math.clamp(speed / 16, 0, 1.4) * moving
+		+ (if m.style == "Beast" then 0.06 else 0)
+		+ math.clamp(m.climb, -8, 8) / 8 * 0.08 * moving
+		+ breath * 0.015
+	-- Into a sidestep, and into a turn taken at speed.
+	pose.roll = (across * 0.07 * moving - math.clamp(m.turn, -6, 6) / 6 * 0.1 * moving) * ease
+	pose.twist = step * 0.1 * moving * along * ease
+	pose.drop = math.abs(step) * reach * 0.12 * m.leg / 2
 
 	if m.air > 0 then
 		-- Knees up on the way up, arms out and legs reaching for the floor on the way down.
 		local up = math.clamp(m.rising / 25, -1, 1)
 		local rise, fall = math.max(0, up), math.max(0, -up)
-		local a = m.air
-		for side, limb in { [1] = pose.rightLeg, [-1] = pose.leftLeg } do
-			limb.swing += a * (0.25 * rise + side * (0.3 * rise + 0.18 * fall))
-			limb.bend += a * (0.7 * rise + 0.25 * fall)
-			limb.out += a * 0.1 * fall
-		end
-		for _, limb in { pose.rightArm, pose.leftArm } do
-			limb.swing += a * (0.5 * rise - 0.1 * fall)
-			limb.out += a * (0.25 * rise + 0.75 * fall) * ease
-		end
-		pose.lean += a * 0.08 * rise
+		loosen(pose.rightLeg, m.air, 1, rise, fall)
+		loosen(pose.leftLeg, m.air, -1, rise, fall)
+		spread(pose.rightArm, m.air, rise, fall, ease)
+		spread(pose.leftArm, m.air, rise, fall, ease)
+		pose.lean += m.air * 0.08 * rise
 	end
 	if m.landed > 0 then
 		local soft = m.landed * ease
 		pose.drop += 0.32 * soft * m.leg / 2
 		pose.lean += 0.16 * soft
-		for _, limb in { pose.rightLeg, pose.leftLeg } do
-			limb.bend += 0.7 * soft
-			limb.swing += 0.35 * soft
-		end
-		for _, limb in { pose.rightArm, pose.leftArm } do
-			limb.out += 0.25 * soft
-		end
+		pose.rightLeg.bend += 0.7 * soft
+		pose.leftLeg.bend += 0.7 * soft
+		pose.rightLeg.swing += 0.35 * soft
+		pose.leftLeg.swing += 0.35 * soft
+		pose.rightArm.out += 0.25 * soft
+		pose.leftArm.out += 0.25 * soft
 	end
 	return pose
 end

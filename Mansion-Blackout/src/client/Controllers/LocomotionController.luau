@@ -40,8 +40,13 @@ type Walker = {
 	facing: number,
 	kick: number, -- when its gun last fired
 	pitch: number, -- and how steeply
+	motion: Gait.Motion, -- both filled in again every step
+	pose: Gait.Pose,
 }
 
+local ground = RaycastParams.new()
+ground.FilterType = Enum.RaycastFilterType.Exclude
+ground.RespectCanCollide = true
 local walkers: { [Model]: Walker } = {}
 local overlays: { (number) -> () } = {}
 local nextLook = 0
@@ -131,6 +136,21 @@ local function measure(model: Model): Walker?
 		facing = math.atan2(-look.X, -look.Z),
 		kick = -10,
 		pitch = 0,
+		motion = {
+			forward = 0,
+			right = 0,
+			phase = 0,
+			clock = 0,
+			style = "Hider",
+			calm = false,
+			turn = 0,
+			climb = 0,
+			air = 0,
+			rising = 0,
+			landed = 0,
+			leg = leg,
+		},
+		pose = Gait.newPose(),
 	}
 end
 
@@ -156,6 +176,11 @@ local function look()
 			walkers[model] = nil
 		end
 	end
+	local ignore: { Instance } = {}
+	for model in walkers do
+		table.insert(ignore, model)
+	end
+	ground.FilterDescendantsInstances = ignore
 	local mine = Players.LocalPlayer.Character
 	local walker = mine and walkers[mine]
 	if mine and walker then
@@ -186,10 +211,11 @@ local function lay(w: Walker, pose: Gait.Pose, calm: boolean)
 		-- Nothing to walk on: the legs trail behind, crossed a little, and drift.
 		local speed = math.clamp(w.forward / 40, -0.5, 1)
 		local drift = if calm then 0 else math.sin(os.clock() * 1.6) * 0.06
-		for _, spec in { { pose.rightLeg, 1 }, { pose.leftLeg, -1 } } :: { any } do
-			spec[1].swing = -0.25 - speed * 0.6 + drift * spec[2]
-			spec[1].out = -0.04
-			spec[1].bend = 0.35
+		for side = -1, 1, 2 do
+			local leg = if side > 0 then pose.rightLeg else pose.leftLeg
+			leg.swing = -0.25 - speed * 0.6 + drift * side
+			leg.out = -0.04
+			leg.bend = 0.35
 		end
 		pose.drop, pose.roll, pose.lean = drift * 2, 0, speed * 0.3
 	end
@@ -227,15 +253,17 @@ local function lay(w: Walker, pose: Gait.Pose, calm: boolean)
 		end
 		-- The hips come down, so the knees give by as much.
 		local give = math.acos(math.clamp(1 - pose.drop * size / math.max(w.leg, 0.5), -1, 1))
-		for _, side in { 1, -1 } do
+		for side = -1, 1, 2 do
 			local leg = if side > 0 then pose.rightLeg else pose.leftLeg
 			local arm = if side > 0 then pose.rightArm else pose.leftArm
-			local name = if side > 0 then "right" else "left"
-			limb(j[`{name}Leg`], true, side, leg.swing + give, leg.out)
-			bend(j[`{name}Knee`], -leg.bend - give * 2)
-			bend(j[`{name}Ankle`], math.clamp(leg.bend + give - leg.swing * 0.5, -0.5, 0.6))
-			limb(j[`{name}Arm`], true, side, arm.swing, arm.out)
-			bend(j[`{name}Elbow`], arm.bend)
+			limb((if side > 0 then j.rightLeg else j.leftLeg), true, side, leg.swing + give, leg.out)
+			bend((if side > 0 then j.rightKnee else j.leftKnee), -leg.bend - give * 2)
+			bend(
+				(if side > 0 then j.rightAnkle else j.leftAnkle),
+				math.clamp(leg.bend + give - leg.swing * 0.5, -0.5, 0.6)
+			)
+			limb((if side > 0 then j.rightArm else j.leftArm), true, side, arm.swing, arm.out)
+			bend((if side > 0 then j.rightElbow else j.leftElbow), arm.bend)
 		end
 	else
 		local size = w.leg / 2
@@ -253,10 +281,6 @@ local function lay(w: Walker, pose: Gait.Pose, calm: boolean)
 		limb(j.leftArm, false, -1, pose.leftArm.swing, pose.leftArm.out)
 	end
 end
-
-local ground = RaycastParams.new()
-ground.FilterType = Enum.RaycastFilterType.Exclude
-ground.RespectCanCollide = true
 
 local function walk(w: Walker, dt: number, calm: boolean)
 	local root = w.root
@@ -300,24 +324,11 @@ local function walk(w: Walker, dt: number, calm: boolean)
 		else "Hider"
 	local speed = math.sqrt(w.forward * w.forward + w.right * w.right)
 	w.phase = (w.phase + Gait.advance(style, speed, w.leg, dt) * (1 - w.air)) % (2 * math.pi)
-	lay(
-		w,
-		Gait.pose({
-			forward = w.forward,
-			right = w.right,
-			phase = w.phase,
-			clock = os.clock(),
-			style = style,
-			calm = calm,
-			turn = w.turn,
-			climb = w.climb,
-			air = w.air,
-			rising = w.rising,
-			landed = w.landed,
-			leg = w.leg,
-		}),
-		calm
-	)
+	local m = w.motion
+	m.forward, m.right, m.phase, m.clock = w.forward, w.right, w.phase, os.clock()
+	m.style, m.calm, m.turn, m.climb = style, calm, w.turn, w.climb
+	m.air, m.rising, m.landed = w.air, w.rising, w.landed
+	lay(w, Gait.pose(m, w.pose), calm)
 end
 
 local function step(dt: number)
@@ -326,11 +337,6 @@ local function step(dt: number)
 		nextLook = clock + LOOK_EVERY
 		look()
 	end
-	local ignore: { Instance } = {}
-	for model in walkers do
-		table.insert(ignore, model)
-	end
-	ground.FilterDescendantsInstances = ignore
 	local camera = workspace.CurrentCamera
 	local eye = if camera then camera.CFrame.Position else Vector3.zero
 	local calm = Theme.reducedFlashes

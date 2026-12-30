@@ -376,6 +376,18 @@ ask.OnClientInvoke = function(command, value)
 		end
 		return {
 			instances = #workspace:GetDescendants(),
+			names = (function()
+				local names = {}
+				for _, item in workspace:GetDescendants() do
+					local top = item
+					while top.Parent and top.Parent ~= workspace do
+						top = top.Parent
+					end
+					local name = `{top.Name}/{item.ClassName}/{item.Name}`
+					names[name] = (names[name] or 0) + 1
+				end
+				return names
+			end)(),
 			gui = #player.PlayerGui:GetDescendants(),
 			tracks = tracks,
 			heap = collectgarbage("count"),
