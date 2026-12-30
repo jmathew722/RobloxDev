@@ -148,6 +148,16 @@ local WEAPON_HELP: { [string]: string } = {
 	Flamethrower = "Hold for 3 seconds to light the flame, and keep holding to burn. Then it recharges.",
 }
 
+local TOUCH_HELP: { [string]: string } = {
+	Gun = "Hold the right side of the screen to fire, and drag to aim. A tap fires once.",
+	Flamethrower = "Hold the right side of the screen for 3 seconds to light the flame, and keep holding to burn.",
+}
+
+local function weaponHelp(weapon: string): string
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	return touch and TOUCH_HELP[weapon] or WEAPON_HELP[weapon]
+end
+
 local TAUNT_HELP: { [string]: string } = {
 	ShoutSlap = "SCREAM doubles your speed for 5 seconds, but the Beast sees you for 3. Land up to 3 punches: ten from the team knock the Beast out.",
 	Angel = "Get near the Beast and press ARM. If it tags you within 15 seconds, you come back as a flying protector.",
@@ -442,7 +452,7 @@ local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 	if revealed and new.role == "Seeker" then
 		showCard(
 			"YOU ARE THE BEAST",
-			`{practice}Tag all {new.hidersTotal} Hiders. {WEAPON_HELP[new.loadout.weapon]}`,
+			`{practice}Tag all {new.hidersTotal} Hiders. {weaponHelp(new.loadout.weapon)}`,
 			6
 		)
 	elseif revealed and new.role == "Hider" then

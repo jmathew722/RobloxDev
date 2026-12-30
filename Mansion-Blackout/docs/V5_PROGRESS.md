@@ -2,6 +2,13 @@
 
 Newest first. Every entry says what changed, what was tested, what was not, and what is next.
 
+## Hold to shoot, last fixes, records
+
+- Changed: on touch screens the Gun has no button; holding the right half of the screen fires and dragging aims (`HoldFireController`). The Flamethrower works the same way and its ring only shows the charge. The Scythe keeps DASH. Role card explains it. Softer Angel feathers.
+- Tested: see `V5_TEST_RESULTS.md`; no failures after the last change.
+- Not tested: two real thumbs, a real phone, a real gamepad.
+- Next: publish and check live.
+
 ## Studio tests complete
 
 - Changed: tests only (two waits were shorter than the lobby they waited for; one check read the state before it arrived). Editor settings for the Luau companion plugin.

@@ -19,7 +19,7 @@ All remotes are in `ReplicatedStorage.Remotes`. Names: `src/shared/NetNames.luau
 | RequestRole | "Auto" \| "Beast" \| "Hider" | between rounds, with bots; the first person to ask for the Beast holds the place |
 | RequestRoleAction | roundId, role revision, sequence, "Scream" \| "Punch" \| "Aim" \| "Cancel" \| "Launch" \| "Arm" \| "Alert" \| "Protect", data | active, that role and Taunt Role, hunt running, cooldown over, sequence rising |
 | RequestChallenge | "Wild" | in the lobby, not already running or done |
-| RequestDuel | "Start" and others, duel id, data | not in a round; one duel at a time |
+| RequestDuel | "Start", "Punch", "Retry" or "Return"; duel id; extra (ignored) | not in a round; one duel at a time |
 | RequestSpectate | roundId, -1 \| 0 \| 1 \| 2 | not actively playing, hide or hunt phase |
 
 | Server to client | Sent to | Carries |

@@ -9,6 +9,7 @@ local HUD = require(script.Parent.Parent.UI.HUD)
 local Theme = require(script.Parent.Parent.UI.Theme)
 local AbilityController = require(script.Parent.AbilityController)
 local AngelController = require(script.Parent.AngelController)
+local HoldFireController = require(script.Parent.HoldFireController)
 local RoleController = require(script.Parent.RoleController)
 local ScanController = require(script.Parent.ScanController)
 local WeaponController = require(script.Parent.WeaponController)
@@ -167,6 +168,10 @@ function ActionsController.draw(ui: any)
 	local touch, pad = input == Enum.PreferredInput.Touch, input == Enum.PreferredInput.Gamepad
 	local hunting = ClientState.isHunting() and not ClientState.duel
 	local looks = if hunting then beastLooks() else roleLooks()
+	local holdFire = touch and hunting and HoldFireController.uses(ClientState.snapshot.loadout.weapon)
+	if holdFire and ClientState.snapshot.loadout.weapon == "Gun" then
+		looks.Fire = nil :: any -- the right half of the screen is the trigger
+	end
 	local size: Vector2, scale: number = ui.gui.AbsoluteSize, ui.scales[1].Scale
 	local places = if math.min(size.X, size.Y) > 500 then TABLET else PHONE
 	local shown = 0
@@ -186,8 +191,10 @@ function ActionsController.draw(ui: any)
 			else
 				action.place(UDim2.new(0.5, (index - (shown + 1) / 2) * 98 * scale, 1, -(50 * scale + 26)))
 			end
-			-- With a mouse these are only signs: a click on the screen is the attack.
-			action.button.Interactable = touch
+			-- With a mouse these are only signs: a click on the screen is the attack. So is the flame's ring on
+			-- a touch screen, and a thumb holding it goes through to the screen behind.
+			local presses = touch and not (holdFire and name == "Fire")
+			action.button.Interactable, action.button.Active = presses, presses
 		end
 		action.show(look)
 	end

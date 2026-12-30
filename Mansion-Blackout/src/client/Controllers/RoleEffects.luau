@@ -119,7 +119,7 @@ local function newWings(): Wings
 			-- Longest in the middle, so the wing has a shape and not a fan.
 			local length = 1.9 + math.sin(index / FEATHERS * math.pi) * 1.5
 			-- Two dim shades in turn, so the feathers can be told apart while they glow.
-			local shade = if index % 2 == 0 then 0.42 else 0.6
+			local shade = if index % 2 == 0 then 0.42 else 0.5
 			local item = part(Vector3.new(0.62, length, 0.07), PEARL:Lerp(Color3.new(), shade), 0.15)
 			item.Parent = model
 			table.insert(feathers, { part = item, side = side, index = index })

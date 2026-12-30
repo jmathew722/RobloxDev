@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ClientState = require(script.Parent.Parent.ClientState)
 local AngelController = require(script.Parent.AngelController)
+local HoldFireController = require(script.Parent.HoldFireController)
 local RoleController = require(script.Parent.RoleController)
 
 local InputController = {}
@@ -164,10 +165,11 @@ function InputController.init(buttons: { [string]: GuiButton }, handlers: Handle
 
 	-- Holding the attack repeats it; it stops on release, lost focus, or the end of the hunt.
 	local holding = false
-	attack.Pressed:Connect(function()
+	local function hold()
 		holding = true
 		handlers.attack()
-	end)
+	end
+	attack.Pressed:Connect(hold)
 	local function letGo()
 		if holding then
 			holding = false
@@ -175,6 +177,7 @@ function InputController.init(buttons: { [string]: GuiButton }, handlers: Handle
 		end
 	end
 	attack.Released:Connect(letGo)
+	HoldFireController.init(hold, letGo, handlers.attack)
 	sweep.Pressed:Connect(unlessTyping(handlers.sweep))
 	scan.Pressed:Connect(unlessTyping(handlers.scan))
 	UserInputService.WindowFocusReleased:Connect(letGo)

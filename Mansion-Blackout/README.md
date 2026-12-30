@@ -54,7 +54,8 @@ Bought once with trophies, one per round.
 
 | Action | Keyboard and mouse | Gamepad | Touch |
 |---|---|---|---|
-| Fire, dash or flame (hold) | Left click | RT | FIRE / DASH / FLAME |
+| Fire or flame (hold) | Left click | RT | Hold the right side of the screen; drag to aim |
+| Dash | Left click | RT | DASH |
 | Scan | Q | LB | SCAN |
 | Room sweep (Scythe) | E | RB | SWEEP |
 | Wallbreaker | R | Y | BREAK |

@@ -676,7 +676,7 @@ end
 
 -- V4 with one person and bots: upgrades, the Admin Room, the dash and the Flamethrower.
 local function v4()
-	local part = args.part -- shop, dash or flame
+	local part = args.part -- shop, dash, flame or touch
 	local Bots = require(Services.BotService)
 	local Map = require(Services.MapService)
 	local Dev = require(Services.DevService)
@@ -922,6 +922,9 @@ local function v4()
 		return
 	end
 
+	if part == "touch" then
+		coroutine.yield() -- a hunt with the Flamethrower, to try by hand; stays up until you press Stop
+	end
 	local function action()
 		return me.Character and me.Character:GetAttribute("BeastAction")
 	end

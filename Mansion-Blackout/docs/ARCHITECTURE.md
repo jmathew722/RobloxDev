@@ -55,6 +55,7 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 - `ScanController` owns a second, see-through ViewportFrame with only the revealed Hiders, so they show through walls and vanish on time.
 - `ActionsController` shows the action buttons, the only thing of the game's own on screen during a round. `RoleController` holds the player's role state, `RoleEffects` draws what everyone sees of it (wings, rings, syringes), `AngelController` flies.
 - `PoseController` poses the Beast's joints on every client (punches, dash, flame) from attributes the server sets on the character. Looks only.
+- `HoldFireController` is the trigger on touch screens: it watches a thumb on the right half of the screen without taking the touch, so the camera and thumbstick keep working.
 - `CameraController` is the only code that moves the camera.
 - `HUDController.layout()` decides which panels show. One `menu` variable means one drop-down open at a time.
 

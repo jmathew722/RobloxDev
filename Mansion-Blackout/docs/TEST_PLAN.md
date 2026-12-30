@@ -18,9 +18,9 @@ Open `build/test.rbxlx` and run one of these in the command bar.
 ```lua
 -- one person with bots: shop, freeze, Fist, Wallbreaker, /dev, a bot Beast (about 3 minutes)
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "solo" }))
--- V4, one part at a time (about a minute each): shop, dash or flame
+-- V4, one part at a time (about a minute each): shop, dash, flame, or touch (stays up with a Flamethrower, to try by hand)
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v4", part = "shop" }))
--- V5, one part at a time: shop, shout, extract, angel or duel
+-- V5, one part at a time: shop, shout, extract, late, shield, angel or duel
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "taunts", part = "shop" }))
 -- a person as the Beast against 2, 3 or 4 bots; bots fleeing, blocked and frozen; ten rounds without leaks
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "bots", count = 4, seconds = 35 }))
@@ -51,4 +51,4 @@ In the client view, switch screens from the command bar with `workspace:SetAttri
 
 Studio sometimes fails to open every test client; close it and run again.
 
-Separate Studio windows can run different parts at the same time. Results are in [V4_TEST_RESULTS.md](V4_TEST_RESULTS.md).
+Separate Studio windows can run different parts at the same time. Results are in [V5_TEST_RESULTS.md](V5_TEST_RESULTS.md).
