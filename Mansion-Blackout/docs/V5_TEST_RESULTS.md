@@ -5,11 +5,12 @@
 | State | Meaning | Cases |
 |---|---|---|
 | STUDIO | Passed in a running Studio game, by automatic test or by looking | 62 |
-| PARTLY | Some of it passed in Studio or on inspection; the note says what is missing | 34 |
+| PARTLY | Some of it passed in Studio or on inspection; the note says what is missing | 29 |
 | RULES | Passed only as an offline rule test; not seen in a running game | 29 |
+| LIVE | Confirmed on the remote, in Creator Hub or in the live game | 5 |
 | NOT RUN | Not tested | 1 |
 
-None failed. Nothing here was proved on the live game; the short live check is in [V5_RELEASE_REPORT.md](V5_RELEASE_REPORT.md).
+None failed. The live check is in [V5_RELEASE_REPORT.md](V5_RELEASE_REPORT.md).
 
 ## Final runs
 
@@ -159,9 +160,9 @@ iPhone 7 size, emulated touch in Studio:
 | F25 | Verify malformed input and stale role, map or character packets cannot act. | STUDIO | solo, bots, trouble, wishes, soak, flame, dash and matches of 3 to 5 |
 | G01 | Project opens as an editable complete place with real maps and approved assets. | STUDIO | Built with Rojo; these files |
 | G02 | Real test report distinguishes portable rules, Studio multiplayer and live evidence. | STUDIO | Built with Rojo; these files |
-| G03 | Review target IDs, creator, release triggers, safe profile rollout and recovery version. | PARTLY | See V5_RELEASE_REPORT.md |
-| G04 | Review stage paths and relevant source changes in V5 only. Confirm Git commit SHA. | PARTLY | See V5_RELEASE_REPORT.md |
-| G05 | Confirm remote branch SHA and CI state, including release automation status. | PARTLY | See V5_RELEASE_REPORT.md |
-| G06 | Confirm actual V5 place version and tested artifact against the official publication result. | PARTLY | See V5_RELEASE_REPORT.md |
-| G07 | Join a fresh server if accessible. Report live smoke result separately. | PARTLY | See V5_RELEASE_REPORT.md |
+| G03 | Review target IDs, creator, release triggers, safe profile rollout and recovery version. | LIVE | V5_RELEASE_REPORT.md |
+| G04 | Review stage paths and relevant source changes in V5 only. Confirm Git commit SHA. | LIVE | V5_RELEASE_REPORT.md |
+| G05 | Confirm remote branch SHA and CI state, including release automation status. | LIVE | V5_RELEASE_REPORT.md |
+| G06 | Confirm actual V5 place version and tested artifact against the official publication result. | LIVE | V5_RELEASE_REPORT.md |
+| G07 | Join a fresh server if accessible. Report live smoke result separately. | LIVE | V5_RELEASE_REPORT.md |
 | G08 | Verify the original V4 Downloads project is unchanged after the separate execution. | PARTLY | See V5_RELEASE_REPORT.md |

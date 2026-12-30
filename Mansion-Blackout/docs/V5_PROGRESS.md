@@ -2,6 +2,11 @@
 
 Newest first. Every entry says what changed, what was tested, what was not, and what is next.
 
+## Published
+
+- Live version 18, checked on the live game. See `V5_RELEASE_REPORT.md`.
+- Open: the scream upload, and a try on a real phone.
+
 ## Hold to shoot, last fixes, records
 
 - Changed: on touch screens the Gun has no button; holding the right half of the screen fires and dragging aims (`HoldFireController`). The Flamethrower works the same way and its ring only shows the charge. The Scythe keeps DASH. Role card explains it. Softer Angel feathers.
