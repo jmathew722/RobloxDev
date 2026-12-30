@@ -26,6 +26,10 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansio
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "fields", part = "bomb" }))
 -- V7, one part at a time: shop, drain, mates, last, flash, alone, dash, brains
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "zones", part = "drain" }))
+-- V8, one part at a time: gun, entry or guide; then movement, collection, the eye and admin tests; then a trade between two people
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v8", part = "gun" }))
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "keep" }))
+print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, { name = "mansion", mode = "trade" }))
 -- a person as the Beast against 2, 3 or 4 bots; bots fleeing, blocked and frozen; ten rounds without leaks (count = 24 for a surer answer about memory)
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "bots", count = 4, seconds = 35 }))
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "trouble" }))
@@ -55,4 +59,6 @@ In the client view, switch screens from the command bar with `workspace:SetAttri
 
 Studio sometimes fails to open every test client; close it and run again.
 
-Separate Studio windows can run different parts at the same time. Results are in [V7_TEST_RESULTS.md](V7_TEST_RESULTS.md).
+Separate Studio windows can run different parts at the same time. Results are in [V8_TEST_RESULTS.md](V8_TEST_RESULTS.md).
+
+Keep the screen on and unlocked: Studio draws nothing on a locked Mac, so buttons, arrows and prompts then fail for no fault of the game.

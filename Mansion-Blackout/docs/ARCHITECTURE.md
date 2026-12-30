@@ -22,7 +22,10 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 | `Services/FieldService` | Self-Destruct and Flashbang: the rings, the slow, who is caught, who is told |
 | `Services/DuelService` | The King's Challenge: one person, one robot, a hall of its own |
 | `Services/DetectionService` | What the Beast may see: the scan, a scream and an alert, each with its own end time |
-| `Services/ProximityService` | The circle, 10 times a second: alert, Boost, Freeze |
+| `Services/ProximityService` | The circle, 10 times a second: alert, Boost, Freeze, and where somebody came in |
+| `Services/BulletService` | The bullets in the air: moved on the server, stopped by the first thing met |
+| `Services/TradeService`, `Logic/TradeSession` | The trading table; the handing over is `shared/Settlement` |
+| `Services/AdminRunService` | Developers trying a challenge without it counting |
 | `Services/BotService` | Bots: roster and behaviour |
 | `Services/SpectatorService` | Who may watch whom |
 | `Services/ProfileService`, `PassService` | Wins, trophies, stats, items, loadout (DataStore; memory in Studio); the Ice and Electric game passes |
@@ -50,6 +53,8 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 
 **Bots** know what a person in their place could: a Hider bot what it sees and its own heartbeat; a Beast bot a scan's result, "someone is near", and the last place it saw someone. They walk with `PathfindingService` at player speeds.
 
+**A trade** is written down first (`MansionBlackout_Trades_v1`), then the copies are put on hold in both saves, then one write decides, then each save is changed. Whatever breaks in between, the next person to load finishes it from the journal. Before the decision it is undone, after it it is completed; it is never half done.
+
 ## Client (`src/client`)
 
 `ClientState` holds the snapshot, profile and spectator choice. Controllers only display and send intent.
@@ -58,6 +63,8 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 - `ScanController` owns a second, see-through ViewportFrame with only the revealed Hiders, so they show through walls and vanish on time.
 - `ActionsController` shows the action buttons, the only thing of the game's own on screen during a round. `RoleController` holds the player's role state, `RoleEffects` draws what everyone sees of it (wings, rings, syringes), `AngelController` flies.
 - `FieldController` draws the rings and warnings, `MaskController` the black or white sheet of a Flashbang, under the buttons and over the world.
+- `LocomotionController` walks every body with `shared/Gait`: worked out on each device, looks only.
+- `BulletController`, `EntryController`, `GemController` and `TradeController` draw bullets, entry arrows, catch effects and the trading table. `EyeButton` hides the lobby bar.
 - `ZoneController` draws the Dead Zone's ring for everyone and the Hider's own gauge.
 - `PoseController` poses the Beast's joints on every client (punches, dash, flame) from attributes the server sets on the character. Looks only.
 - `HoldFireController` is the trigger on touch screens: it watches a thumb on the right half of the screen (`HoldRules`: held 0.14 s, one finger, not on a button) without taking the touch, so the camera and thumbstick keep working.
@@ -74,15 +81,16 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 
 Store `MansionBlackout_PlayerProfiles_v2`, key `Player_<userId>` (the same records since V2, upgraded in place):
 
-`{schemaVersion = 5, lifetimeWins, trophies, hunterStats, ownedWeapons, ownedEarnedSkins, ownedTaunts, challenges, preferences, awardReceipts, purchaseReceipts, migratedFromVersion}`
+`{schemaVersion = 6, lifetimeWins, trophies, hunterStats, ownedWeapons, ownedEarnedSkins, copies, grants, ownedTaunts, challenges, preferences, awardReceipts, purchaseReceipts, migratedFromVersion}`
 
-- A V4 record becomes V5 the first time it is saved, with everything kept and nothing granted.
+- A V5 record becomes V6 the first time it is saved: each skin it owns becomes one copy with its gemstone, once.
+- A V4 record is upgraded the first time it is saved, with everything kept and nothing granted.
 - A V3 record is upgraded the same way: the credits that were left become trophies, nothing is granted. A V2 record's `wins` become both lifetime wins and trophies, once.
 - Game passes are never saved here; Roblox is asked each time.
 - Wins are written with `UpdateAsync` and the round's ID as a receipt, so retries cannot count twice. Buying and upgrading check and spend in the same write; an upgrade also names the level the player saw, so a double click buys one point.
 - A failed or unreadable load is never treated as a new player. Rounds that player joins are practice until it loads.
 - Receipts are kept 7 days; retries stop after 1 hour. If a server crashes while DataStores are down, a pending win is lost.
-- **Rolling back:** older code refuses V5 records and leaves them alone, so nobody loses wins, but players who already moved to V5 would see "wins can't be loaded". Prefer fixing forward.
+- **Rolling back:** older code refuses V6 records and leaves them alone, so nobody loses wins, but players who already moved to V6 would see "wins can't be loaded". Prefer fixing forward.
 
 ## Security limits
 

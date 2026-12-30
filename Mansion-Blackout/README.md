@@ -15,7 +15,7 @@ Hide-and-seek for 3 to 5 players on Roblox. One player is the **Beast**, who see
 - Hiders get 10 seconds to hide, then must survive **3 minutes**.
 - The map grows with the lobby: 3 get a compact house, 4 a medium one, 5 a two-storey mansion.
 - The Beast never sees a Hider, except for 3 seconds after a **scan** (every 10 seconds), when every Hider is outlined through walls.
-- The **B Circle**, 20 studs around the Beast, speeds the Beast up 1.25x while anyone is inside. The Beast learns only that someone is near.
+- The **B Circle**, 20 studs around the Beast, speeds the Beast up 1.25x while anyone is inside. An arrow shows for 3 seconds where they came in; it does not follow them.
 - Hiders can fight back a little: each may bring one **Taunt Role** (below). Ten punches from the team knock the Beast out and end the round.
 - Hiders who survive get a win. The Beast gets one only by tagging everyone. Every win also pays one **trophy**.
 - Every third full round spins a free **bonus wheel**: the round's wins count 1x to 5x (60, 25, 9, 5 and 1%).
@@ -31,7 +31,10 @@ One item per slot, chosen in the lobby. It applies when you are the Beast. Lifet
 | Weapon | Blaster (free, one shot a second that takes time to arrive), Scythe (3 wins: dash through Hiders, sweep a room), Fist (10 wins: touch to tag, no button), Flamethrower (35 trophies: hold 3 s to charge, 3 s of flame, 5 s to recharge), Flash Step (10 trophies: 1.5x speed, walk through inner walls and see the house more clearly, but no attack) |
 | B Circle | Boost (free), Freeze (5 wins: whoever enters is held for 2 seconds), Dead Zone (20 trophies: wears down everyone inside; 7 seconds from full health, 4 with Flash Step) |
 | Ability | Wallbreaker (7 wins: 5 seconds at double speed, smashing inner walls and furniture until the round ends) |
-| Skin | Default, Fire (10 trophies, once), Ice and Electric (Roblox game pass, or won). Looks only |
+| Skin | Regular, Fire (10 trophies, once), Ice and Electric (Roblox game pass, or won), Dark Lord (30 trophies). Looks only |
+| Gemstone | What is seen when the Beast catches somebody. Fire, Freeze, Plasma Matter and Red Crystal come with their skins; wear any with any |
+
+**Trade:** two people in the lobby can swap skins and gemstones, except the two plain ones. Both have to lock and then confirm the same table.
 
 ### Taunt Roles, for when you hide
 
@@ -68,7 +71,7 @@ Bought once with trophies, one per round. Dash is free.
 | Angel: up, down, slow | Space, C, Shift | A, B, LT | UP, DOWN, SLOW |
 | Spectate: previous, next, leave | Left, Right, Backspace | D-pad, B | buttons |
 
-The lobby has eight drop-down menus (Loadout, Shop, Taunt Roles, Challenges, Stats, Bots, Spectate, Options); one opens at a time. During a round only your action buttons are on screen.
+The eye in the top right corner hides and shows the lobby interface. The lobby has eight drop-down menus (Loadout, Shop, Taunt Roles, Challenges, Stats, Bots, Spectate, Options); one opens at a time. During a round only your action buttons are on screen.
 
 ## Work on it
 

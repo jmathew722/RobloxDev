@@ -20,6 +20,8 @@ All remotes are in `ReplicatedStorage.Remotes`. Names: `src/shared/NetNames.luau
 | RequestRoleAction | roundId, role revision, sequence, "Scream" \| "Punch" \| "Aim" \| "Cancel" \| "Launch" \| "Arm" \| "Alert" \| "Protect" \| "Plant" \| "Flash" \| "Burst", data | active, that role and Taunt Role, hunt running, cooldown over, sequence rising |
 | RequestChallenge | "Wild" | in the lobby, not already running or done |
 | RequestDuel | "Start", "Punch", "Retry" or "Return"; duel id; extra (ignored) | not in a round; one duel at a time |
+| RequestTrade | "Roster" \| "Open" \| "Invite" \| "Answer" \| "Offer" \| "Lock" \| "Unlock" \| "Confirm" \| "Cancel"; person or table id; table revision; change | in the lobby; every action is checked against the server's own table and saves |
+| RequestAdminRun | "Look" \| "Start" \| "Restart" \| "End" \| "Round"; "King" \| "Wild" or a round's result; "Qualifying" \| "Practice" | a developer, looked up again each time |
 | RequestSpectate | roundId, -1 \| 0 \| 1 \| 2 | not actively playing, hide or hunt phase |
 
 | Server to client | Sent to | Carries |
@@ -43,6 +45,10 @@ All remotes are in `ReplicatedStorage.Remotes`. Names: `src/shared/NetNames.luau
 | RoleCue | people who see the normal world; the Beast only for what it may hear or feel | what to show and play |
 | FieldState | who may know of a device: living Hiders at once; the Beast's side a bomb only for its last 3 s, a Flashbang at once | place, floor, warning and due times, planter of a bomb |
 | ZoneState | the one Hider in the Dead Zone, nobody else | their own strength left, whether they are inside, when the running second began |
+| EntryCue | the Beast with the Boost circle | a number, the place somebody came in and until when; never who |
+| TradeState | the two at a table, or who is asked | the table as the server sees it |
+| AdminRunState | the developer running it | the run and its log line |
+| GemCue | who may see the catch | the gemstone and the place; the Beast only that it was one |
 | SenseState | whoever a Flashbang caught, nobody else | black or white, and until when |
 | DuelState | the duellist | countdown, robot health, result |
 | Notice | the player | one line of text |

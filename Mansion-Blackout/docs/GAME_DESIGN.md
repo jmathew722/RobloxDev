@@ -2,7 +2,7 @@
 
 **Idea:** the Beast is powerful but nearly blind. Hiders see normally, and a Taunt Role lets each do one risky thing back.
 
-**Round:** wait for 3 (players plus bots, at most 5), 15 s intermission (more can join), 20 s hiding (Beast sealed away), 180 s hunt, 8 s results, lobby. The roster and map are fixed when the intermission ends. All numbers are in `Config.luau`.
+**Round:** wait for 3 (players plus bots, at most 5), 15 s intermission (more can join), 10 s head start (Beast sealed away), 180 s hunt, 8 s results, lobby. The roster and map are fixed when the intermission ends. All numbers are in `Config.luau`.
 
 ## Outcomes
 
@@ -30,6 +30,8 @@ A Hider who dies or leaves during the hunt is a forfeit, never a tag. A tag at o
 - An Angel flies at 23 times walking speed, as the brief says, with a slow key for steering.
 - A freeze needs a new entry: standing inside after thawing does nothing, and there are 6 seconds of immunity.
 - The Beast is told nothing about who froze or where.
+- With the Boost circle the Beast sees for 3 seconds which way somebody came in. The arrow points at that place, never at the person.
+- A bot Beast knows only the same place and needs 0.3 to 0.8 seconds before it shoots.
 - Circles do not reach through floors, and the Fist does not reach through walls.
 
 ## Weapons
@@ -46,13 +48,19 @@ The Dead Zone needs 7 full seconds near a Hider, 4 with Flash Step. Leaving thro
 
 ## Trophies and rare drops
 
-Every win pays one trophy as well (times the wheel). Trophies buy Beast stats (5 each, 75 for everything), the Flamethrower (35) and the Fire skin (10). Stats are small on purpose: at 5/5 the Beast walks 12.5% faster, sees outlines 25 studs farther and has slightly more forgiving hits. Hiders stay invisible at every level.
+Every win pays one trophy as well (times the wheel). Trophies buy Beast stats (5 each, 75 for everything), the Flamethrower (35) and the Fire (10) and Dark Lord (30) skins, each with its gemstone. Stats are small on purpose: at 5/5 the Beast walks 12.5% faster, sees outlines 25 studs farther and has slightly more forgiving hits. Hiders stay invisible at every level.
 
 Each winner of a qualifying round also gets one free draw: 1% Ice, 0.5% Electric. A new skin replaces that round's trophies, never the wins. Someone who already owns it gets the trophies. The odds are on the shop cards, nobody can buy a draw, and losers are not shown one.
 
 ## Challenges
 
 King's Foot pays one trophy for each finished full round started as a Hider and stayed in, win or lose; the wheel never multiplies it and a rare skin never replaces it. Skull widens hit areas sideways by 10%, not their reach. The duel ignores both.
+
+## Skins, gemstones and trading
+
+A gemstone decides what is seen when the Beast catches somebody; a skin decides how the Beast looks. Neither changes anything else. Each skin brings its gemstone the first time. Every copy has an id for ever, so a trade moves it and can never double it.
+
+Two people in the lobby can trade skins and gemstones, except the two plain ones. Both see the same table, any change clears both locks, and a yes counts only after both have locked and three seconds have passed. Trophies, weapons, roles and passes cannot be traded.
 
 ## Qualifying and practice
 

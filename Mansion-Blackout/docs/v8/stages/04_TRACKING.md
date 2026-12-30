@@ -1,0 +1,21 @@
+# 04 • Regular B Circle entry arrows and Scan
+
+## Capture once
+
+Only the living main Beast with the regular default B Circle receives this feature. Preserve the established radius, same-floor definition, speed and proximity feedback. Include living human and bot Hiders in the same encounter. Exclude eliminated actors, allies, Mini, Angel, spectator, lobby, other floors and other scenes. Use current server-approved centers, not accessories, camera positions or client overlap claims.
+
+Maintain per-pair state with previous valid centers, stable occupancy, entry generation, immutable entry point and expiry. Inside the configured radius is inclusive. Use the baseline exit margin or radius + 1 stud to rearm. Do not spam on small boundary jitter. Ordinary speed bonus remains 1.25× once for any occupants and clears after the final real exit. Existing logic for actual movement status takes precedence over UI expiry. No stacking per Hider.
+
+On a genuine transition emit the normal nearby cue once, capture the Hider's world-space position at the first inward crossing and send a private single event to the Beast. For a fast step solve horizontal relative motion. Let r be previous Hider minus previous Beast, v be the change in that relative offset and R be radius. Find the earliest inward root u in [0,1] of dot(v,v)u² + 2dot(r,v)u + dot(r,r) − R² = 0. Use the interpolated Hider world position h0 + u(h1 − h0). Handle zero displacement, numerical near-zero tolerance, tangency, a crossing by the moving Beast and a fast Dash with both endpoints outside. Tangency without entry does not generate repeated cues. For legitimate discontinuities discard the connecting segment and sample the new valid pose. Do not invent a crossing along a teleport path. Account for floor transition at the crossing.
+
+## Show a small historical cue
+
+Use a short-lived opaque cue key, the fixed position and expiry = firstEntryTime + 3.0. Never attach to the live character. No user name, line to target, movement updates, identity, current distance or Hider follow camera. Store the snapshot privately on server for resync until expiry. Render a thin small arrow on the inside of the ring or a compact screen-edge compass layer. Suggested glyph 14–18 logical pixels on phones, high contrast, no input capture. Derive direction every frame from the *stored point* relative to current Beast position and camera's horizontal basis. For a forward-facing camera, use atan2(dot(flatDirection, right), dot(flatDirection, forward)) with image pointing up at zero. Handle vertical camera and coincident point with last valid yaw or a stationary dot. If the Beast moves or turns the arrow rotates to keep pointing at the same world mark. If the Hider turns around the arrow must not follow.
+
+For distinct entrants use one cue each, up to the roster maximum. Offset overlapping arrows by a few pixels, never overwrite the wrong player's timer. A true re-entry replaces only that entrant's previous cue. Leaving after entry does not erase the 3s historical mark. Death, conversion, invalid source, role change or end clears it. Under blackout hide arrows and continue their absolute timers. A client receiving an event 0.6s late gets 2.4s. Discard expired and stale events. Do not enable arrow on Dead Zone or Freeze. Bot Beast may chase only the fixed point during the allowed window.
+
+## Scan
+
+Update the manual locator to a server-confirmed 10.0s cooldown. First eligible at Hunt start. Keep range and duration of the installed reveal unless missing, then use the configured fallback. Only the permitted outline grant may track the Hider during its short active interval. Empty valid cast consumes cooldown. Invalid early request does not change it. Keep the button ready indication synchronized, accessible under other controls and reset by encounter. Do not change Scream, Alert, bomb warning or Angel timers. Use the existing union of valid grants. A scan during blackout never bypasses it.
+
+Prove a Hider entering east then moving north leaves the arrow east. A Beast moving around the mark rotates the pointer correctly. Check exact expiry, quick exit, re-entry, dual cues, Dash crossing, alternate circles and two independent clients.
