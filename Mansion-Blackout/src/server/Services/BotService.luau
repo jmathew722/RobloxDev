@@ -73,6 +73,7 @@ type Walk = {
 	stalls: number, -- times in a row it stopped getting anywhere
 	map: number, -- how many pieces were broken when the path was made
 	failed: boolean,
+	lost: number, -- places in a row that no path from here reached
 }
 
 local function newWalk(): Walk
@@ -87,7 +88,40 @@ local function newWalk(): Walk
 		stalls = 0,
 		map = 0,
 		failed = false,
+		lost = 0,
 	}
+end
+
+local function pathFrom(from: Vector3, to: Vector3): Path?
+	local path = PathfindingService:CreatePath({ AgentRadius = 1.5, AgentHeight = 5, WaypointSpacing = 5 })
+	local ok = pcall(function()
+		path:ComputeAsync(from, to)
+	end)
+	return if ok and path.Status == Enum.PathStatus.Success then path else nil
+end
+
+-- Pressed against a counter, or standing on a bed, there is no path from here to anywhere. A few steps
+-- away there is: go there first, with a jump, and on from there.
+local function stepClear(from: Vector3, to: Vector3): { PathWaypoint }?
+	local room = MapService.roomAt(from)
+	if not room then
+		return nil
+	end
+	for _, distance in { 3, 5, 8 } do
+		for turn = 0, 7 do
+			local direction = CFrame.Angles(0, turn * math.pi / 4, 0).LookVector
+			local at = Vector3.new(from.X, room.y + 3, from.Z) + direction * distance
+			if MapService.roomAt(at) == room then
+				local path = pathFrom(at, to)
+				if path then
+					local points = path:GetWaypoints()
+					points[1] = PathWaypoint.new(at, Enum.PathWaypointAction.Jump)
+					return points
+				end
+			end
+		end
+	end
+	return nil
 end
 
 local function stand(walk: Walk, actor: Actor)
@@ -108,17 +142,22 @@ local function route(walk: Walk, root: BasePart)
 	walk.nextPathAt = os.clock() + 0.8
 	walk.map = MapService.brokenCount()
 	task.spawn(function()
-		local path =
-			PathfindingService:CreatePath({ AgentRadius = 1.5, AgentHeight = 5, WaypointSpacing = 5 })
-		local ok = pcall(function()
-			path:ComputeAsync(root.Position, goal)
-		end)
+		local path = pathFrom(root.Position, goal)
+		local points, first = if path then path:GetWaypoints() else nil, 2
+		if path then
+			walk.lost = 0
+		else
+			walk.lost += 1
+			if walk.lost >= 2 then
+				points, first = stepClear(root.Position, goal), 1
+			end
+		end
 		walk.computing = false
 		if walk.goal ~= goal then
 			return
 		end
-		if ok and path.Status == Enum.PathStatus.Success then
-			walk.points, walk.index = path:GetWaypoints(), 2
+		if points then
+			walk.points, walk.index = points, first
 			walk.from, walk.fromAt = root.Position, os.clock()
 		else
 			walk.failed = true

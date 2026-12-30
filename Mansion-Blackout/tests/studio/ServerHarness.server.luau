@@ -835,7 +835,9 @@ local function v4()
 	-- Bots roam now, and one inside the Boost circle would rightly speed the Beast up.
 	putBot(a, -12, 0, -1)
 	putBot(b, -12, 0, 1)
-	task.wait(0.5)
+	waitFor(3, function() -- until the last of them has left the circle
+		return me.Character.Humanoid.WalkSpeed < 20
+	end)
 	check(
 		"preview stats are the highest: speed and sight",
 		math.abs(me.Character.Humanoid.WalkSpeed - 19.125) < 0.01 and state(me).range == 90,
@@ -2242,6 +2244,14 @@ local function bots()
 		task.wait(0.25)
 	end
 	put(me, 0, 0, 200) -- out of the way, so nobody is chased
+	if count == 4 then
+		-- A spot against the kitchen counter that no path leads out of. A bot once stood here for a whole hunt.
+		for bot, log in logs do
+			putBot(bot, 25.3, 0, -29.09)
+			log.last = bot.model.HumanoidRootPart.Position
+			break
+		end
+	end
 	local stop = os.clock() + settings.HuntSeconds - 5
 	while phase() == "HuntPhase" and os.clock() < stop do
 		sample("hunt")
@@ -3460,7 +3470,7 @@ local function fields()
 			return root(me) and not root(me).Anchored and me.Character.Humanoid.WalkSpeed == 16
 		end), me.Character.Humanoid.WalkSpeed)
 	elseif part == "flash" then
-		roles("Flashbang", "Flashbang")
+		roles("Flashbang", "Flashbang", "Flashbang")
 		hold(beast, 10, 0, -1)
 		hold(mates[2], 0, 0, -20)
 		task.wait(0.4)
