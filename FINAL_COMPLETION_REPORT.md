@@ -1,6 +1,6 @@
 # Final completion report: V6, V7 and V8
 
-**Code finished and pushed, not published.** The live game is still V5, version 19. The owner publishes.
+**Finished, pushed and published.** The owner published V8 on 2026-12-30 as version 20, which includes V6 and V7. Nobody has played the live version for a check yet.
 
 **One warning first:** the Mac's screen was locked during the V8 tests. The rules and behavior were tested, but nobody has yet seen the new looks in the running game, and no real phone was used.
 
@@ -9,7 +9,7 @@
 | | V6 | V7 | V8 |
 |---|---|---|---|
 | Branch, commit | `V6`, `f5032f7` | `V7`, `038ea30` | `V8`, `c33c07c` |
-| Stages | all | 14 of 14 | 16 of 16 built; 6 wait for eyes, a phone or publishing |
+| Stages | all | 14 of 14 | 16 of 16 built; 6 wait for eyes, a phone or a live check |
 | Checks | 116 | 156 | 203 |
 | Passed in Studio | 47 | 53 | 97 |
 | Passed as an offline rule | 19 | 35 | 28 |
@@ -47,7 +47,7 @@ Ten rounds in a row leave the same number of objects on server and client. Frame
 1. Unlock the screen and look at the lobby, house, Beasts, gem effects and trading window.
 2. On a phone: walk with one thumb while firing and turning with the other. Also a gamepad, if used.
 3. Sign in to Studio again: its session ran out during the tests.
-4. Publish: see [V8_STATUS.md](Mansion-Blackout/docs/V8_STATUS.md). Trading may have to be declared in Roblox's experience questionnaire.
+4. Play the live version once. Trading may have to be declared in Roblox's experience questionnaire.
 5. Decide: merge V8 into `main`; upload the scream and the ten icon pictures (uploads are permanent); keep trading on (`Config.TradingEnabled`).
 
 ## Files

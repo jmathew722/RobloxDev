@@ -245,6 +245,6 @@
 | P02 | Check migration rollback and recovery with old server coexistence. | PARTLY | By rule: older servers leave newer saves alone. No old server was run next to it |
 | P03 | Confirm intended creator, universe, place, automation and recovery version. | STUDIO | V8_STATUS.md |
 | P04 | Verify staged paths, commit and remote or merged SHA. | STUDIO | Final report |
-| P05 | Observe CI, deployment status and official Roblox version separately. | PARTLY | The repository has no CI. Nothing was published |
-| P06 | Verify fresh server or record an explicit blocker. | NOT RUN | Not published; the owner does that |
+| P05 | Observe CI, deployment status and official Roblox version separately. | PARTLY | The repository has no CI. Creator Hub shows version 20, published 2026-12-30 |
+| P06 | Verify fresh server or record an explicit blocker. | NOT RUN | Published as version 20; no live server was joined |
 | P07 | Compare original project manifest after all work. | STUDIO | As A01, at the end |

@@ -1,6 +1,6 @@
 # V8 status
 
-Case by case: [V8_TEST_RESULTS.md](V8_TEST_RESULTS.md). Not published; the live game is version 19 until the owner publishes.
+Case by case: [V8_TEST_RESULTS.md](V8_TEST_RESULTS.md). Published by the owner on 2026-12-30 as version 20; not yet checked on a live server.
 
 | Stage | Work | State |
 |---|---|---|
@@ -18,7 +18,7 @@ Case by case: [V8_TEST_RESULTS.md](V8_TEST_RESULTS.md). Not published; the live 
 | 11, 12 | Trading and settlement | Built and tested with two clients and power cuts; never against real data stores |
 | 13 | Admin tests of the challenges | Built and tested |
 | 14 | Verification | Done as far as a locked screen allows |
-| 15 | Release | Pushed. Publishing is left to the owner |
+| 15 | Release | Pushed. Published by the owner as version 20 |
 
 ## Before players get it
 
