@@ -276,9 +276,9 @@ function HUD.build(playerGui: Instance)
 		Size = UDim2.new(1, -20, 0, 48),
 	})
 
-	local settings = drop("Options", 340, 262)
+	local settings = drop("Options", 340, 262 + 50)
 	local settingButtons: { [string]: TextButton } = {}
-	for index, name in { "Sound", "Lines", "Flashes", "Soft", "Size" } do
+	for index, name in { "Sound", "Graphics", "Lines", "Flashes", "Soft", "Size" } do
 		settingButtons[name] = Theme.button(settings, name, {
 			Name = name,
 			Position = UDim2.fromOffset(10, 9 + (index - 1) * 50),

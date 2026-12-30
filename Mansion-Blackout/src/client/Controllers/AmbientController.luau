@@ -10,6 +10,7 @@ local Theme = require(script.Parent.Parent.UI.Theme)
 local AmbientController = {}
 
 local NEAR, MOST = 42, 60
+local HIGH_NEAR, HIGH_MOST = 60, 100
 local EVERY = 1 / 30 -- seconds between moves
 AmbientController.count = 0 -- how many are moving; the Studio tests read it
 
@@ -27,6 +28,8 @@ end
 local function choose()
 	local camera = workspace.CurrentCamera
 	local wanted: { Near } = {}
+	local high = Quality.level() == "High"
+	local near, most = if high then HIGH_NEAR else NEAR, if high then HIGH_MOST else MOST
 	if camera and Quality.rich() and not Theme.reducedFlashes and not ClientState.viewingHunter() then
 		local eye = camera.CFrame.Position
 		for _, tag in { "Foliage", "Drape" } do
@@ -34,7 +37,7 @@ local function choose()
 				if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
 					local item = moving[part]
 					local away = ((if item then item.base.Position else part.Position) - eye).Magnitude
-					if away < NEAR then
+					if away < near then
 						table.insert(wanted, { part = part, away = away, leaf = tag == "Foliage" })
 					end
 				end
@@ -45,7 +48,7 @@ local function choose()
 		end)
 	end
 	local keep: { [BasePart]: boolean } = {}
-	for index = 1, math.min(MOST, #wanted) do
+	for index = 1, math.min(most, #wanted) do
 		local part = wanted[index].part
 		keep[part] = true
 		if not moving[part] then

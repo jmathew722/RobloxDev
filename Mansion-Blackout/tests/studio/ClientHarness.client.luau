@@ -554,6 +554,86 @@ ask.OnClientInvoke = function(command, value)
 			end
 		end
 		return seen
+	elseif command == "level" then
+		local Quality = require(script.Parent.Client.Quality)
+		Quality.force = nil
+		Quality.choose(value)
+		return Quality.level()
+	elseif command == "graphicsButton" then
+		-- Presses the real button in Options and says what it reads after each press.
+		local button = player.PlayerGui:FindFirstChild("Graphics", true)
+		local texts = {}
+		for _ = 1, 4 do
+			local HUD = require(Controllers.HUDController)
+			local before = HUD.ui.settingButtons.Graphics.Text
+			require(script.Parent.Client.Quality).next()
+			table.insert(texts, before)
+		end
+		return { found = button ~= nil, high = button and button.AbsoluteSize.Y or 0, texts = texts }
+	elseif command == "dress" then
+		-- What this screen adds to the Beast's costume, watched for `value` seconds.
+		local worn = require(Controllers.CosmeticsController).worn
+		local seen = {
+			worn = 0,
+			hangs = 0,
+			moved = 0,
+			streaks = 0,
+			lit = 0,
+			motes = 0,
+			aura = false,
+			skin = "",
+			bad = 0,
+		}
+		local stop = os.clock() + value
+		local first: { [Instance]: CFrame } = {}
+		while os.clock() < stop do
+			game:GetService("RunService").RenderStepped:Wait()
+			seen.worn, seen.hangs, seen.streaks = 0, 0, 0
+			for outfit, item in worn do
+				seen.worn += 1
+				seen.skin = outfit:GetAttribute("Skin")
+				seen.hangs += #item.hangs
+				seen.streaks += #item.streaks
+				for _, hang in item.hangs do
+					local now = hang.weld.C0
+					first[hang.weld] = first[hang.weld] or now
+					seen.moved = math.max(seen.moved, (now.Position - first[hang.weld].Position).Magnitude)
+					-- Its lower edge must never come forward through the back it hangs on.
+					local rest, low = hang.rest, CFrame.new(0, -hang.half, 0)
+					seen.bad += if (now * low).Z < (rest * low).Z - 0.02 then 1 else 0
+				end
+				for _, made in item.streaks do
+					seen.lit += if made.trail.Enabled then 1 else 0
+				end
+				if item.aura then
+					seen.aura, seen.motes = item.aura.Enabled, item.aura.Rate
+				end
+			end
+		end
+		return seen
+	elseif command == "hands" then
+		-- The Beast's own hands and weapon: one picture, of the right thing, touching nothing.
+		local hands = require(Controllers.VisionController).hands()
+		local seen = { models = 0, parts = 0, bad = 0, lights = 0, neon = 0, weapon = "", skin = "" }
+		for _, item in hands:GetChildren() do
+			seen.models += 1
+			seen.weapon, seen.skin = item:GetAttribute("Weapon"), item:GetAttribute("Skin")
+		end
+		for _, item in hands:GetDescendants() do
+			if item:IsA("BasePart") then
+				seen.parts += 1
+				seen.neon += if item.Material == Enum.Material.Neon then 1 else 0
+				seen.bad += if item.CanCollide
+						or item.CanQuery
+						or item.CanTouch
+						or not item.Anchored
+					then 1
+					else 0
+			elseif item:IsA("Light") then
+				seen.lights += 1
+			end
+		end
+		return seen
 	elseif command == "wings" then
 		local count = 0
 		for _, item in workspace.RoleEffects:GetChildren() do

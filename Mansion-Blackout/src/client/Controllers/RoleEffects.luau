@@ -144,7 +144,7 @@ end
 local function dress(key: string, body: Model, root: BasePart)
 	local item: Dressing = { body = body, wings = nil, ring = nil, glow = nil, trails = {}, clear = {} }
 	if body:GetAttribute("Angel") then
-		item.wings = Wings.new(Quality.rich())
+		item.wings = Wings.new(Quality.level())
 		local glow = Instance.new("Highlight")
 		glow.Adornee = body
 		glow.FillColor, glow.OutlineColor = PEARL, GOLD
@@ -884,6 +884,14 @@ local function hears(data: any)
 end
 
 function RoleEffects.init()
+	-- Wings are made for one level: another one means making them again, on the next frame.
+	Quality.onChange(function()
+		for key, item in table.clone(dressed) do
+			if item.wings then
+				undress(key)
+			end
+		end
+	end)
 	folder = Instance.new("Folder")
 	folder.Name = "RoleEffects"
 	folder.Parent = workspace

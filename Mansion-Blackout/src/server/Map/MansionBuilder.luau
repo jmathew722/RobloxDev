@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BoxShape = require(ReplicatedStorage.Shared.BoxShape)
 local BurnRules = require(ReplicatedStorage.Shared.BurnRules)
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
+local Materials = require(ReplicatedStorage.Shared.Visuals.Materials)
 local Palette = require(script.Parent.Palette)
 
 local MansionBuilder = {}
@@ -65,6 +66,7 @@ function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { B
 		BoxShape(part, box)
 		part.Color = Palette[box.color]
 		part.Material = material(box.material)
+		Materials.apply(part, (Materials.surface(box.material, box.color)), Palette[box.color])
 		if box.material == "Glass" and box.color ~= "moon" then
 			part.Transparency = 0.25
 		end
@@ -133,6 +135,7 @@ function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { B
 			part.CastShadow = false
 			part.Material = Enum.Material.Metal
 			part.Color = Palette[fit[1] :: string]
+			Materials.apply(part, "mansion.metal.brass", part.Color)
 			BoxShape(part, {
 				x = spec.x,
 				y = spec.y + (fit[4] :: number),

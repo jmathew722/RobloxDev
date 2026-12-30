@@ -1,6 +1,7 @@
 --!strict
 -- The training hall for the King's Challenge: 56 by 44 studs, far from the mansion and the lobby. A plinth
 -- blocks the line between the two starts; two routes lead round it and staggered pillars break up both.
+local Materials = require(game:GetService("ReplicatedStorage").Shared.Visuals.Materials)
 local Palette = require(script.Parent.Palette)
 
 local DuelBuilder = {}
@@ -41,6 +42,7 @@ function DuelBuilder.build(slot: number): Model
 		item.Position = origin + at
 		item.Color = Palette[color]
 		item.Material = material
+		Materials.apply(item, (Materials.surface(material.Name, color)), Palette[color])
 		item.TopSurface = Enum.SurfaceType.Smooth
 		item.BottomSurface = Enum.SurfaceType.Smooth
 		item.Parent = model

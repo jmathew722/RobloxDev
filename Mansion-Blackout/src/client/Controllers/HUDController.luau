@@ -29,6 +29,7 @@ local MaskController = require(script.Parent.MaskController)
 local RoleController = require(script.Parent.RoleController)
 local SpectatorController = require(script.Parent.SpectatorController)
 local SoundController = require(script.Parent.SoundController)
+local Quality = require(script.Parent.Parent.Quality)
 local VisionController = require(script.Parent.VisionController)
 local WeaponController = require(script.Parent.WeaponController)
 local ZoneController = require(script.Parent.ZoneController)
@@ -835,6 +836,9 @@ local function connectOptions()
 	local buttons = ui.settingButtons
 	local function refresh()
 		buttons.Sound.Text = `Sound: {if SoundController.isEnabled() then "on" else "off"}`
+		buttons.Graphics.Text = if Quality.choice == "Auto"
+			then `Graphics: auto ({string.lower(Quality.level())})`
+			else `Graphics: {string.lower(Quality.choice)}`
 		buttons.Lines.Text = `Beast outlines: {if thick then "thick" else "normal"}`
 		buttons.Flashes.Text = `Pulsing effects: {if Theme.reducedFlashes then "off" else "on"}`
 		buttons.Soft.Text = `Flashbang whiteout: {if Theme.softFlash then "soft grey" else "white"}`
@@ -843,6 +847,10 @@ local function connectOptions()
 	refresh()
 	buttons.Sound.Activated:Connect(function()
 		SoundController.setEnabled(not SoundController.isEnabled())
+		refresh()
+	end)
+	buttons.Graphics.Activated:Connect(function()
+		Quality.next()
 		refresh()
 	end)
 	buttons.Lines.Activated:Connect(function()

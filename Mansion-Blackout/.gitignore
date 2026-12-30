@@ -4,3 +4,8 @@
 /roblox.yml
 *.lock
 .DS_Store
+
+# V11 pictures: rebuilt by tools/visuals/realism.py, checked against the manifest
+/assets/visuals/v11/source/
+/assets/visuals/v11/processed/
+__pycache__/

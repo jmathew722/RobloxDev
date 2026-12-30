@@ -1,0 +1,259 @@
+{
+ "schemaVersion": 1,
+ "materials": [
+  {
+   "key": "mansion.floor.parquet",
+   "provider": "polyhaven",
+   "assetId": "herringbone_parquet",
+   "baseMaterial": "WoodPlanks",
+   "tileStuds": 9,
+   "resolution": 1024,
+   "metal": false,
+   "contrast": 1.1,
+   "usage": "hall and corridor floors"
+  },
+  {
+   "key": "mansion.floor.boards",
+   "provider": "polyhaven",
+   "assetId": "oak_wood_planks",
+   "baseMaterial": "WoodPlanks",
+   "tileStuds": 10,
+   "resolution": 1024,
+   "metal": false,
+   "contrast": 1.2,
+   "usage": "wood and blue room floors, crates, racks"
+  },
+  {
+   "key": "mansion.floor.tile",
+   "provider": "polyhaven",
+   "assetId": "marble_01",
+   "baseMaterial": "CeramicTiles",
+   "tileStuds": 12,
+   "resolution": 1024,
+   "metal": false,
+   "contrast": 0.8,
+   "usage": "kitchens, bathrooms, stone rooms"
+  },
+  {
+   "key": "mansion.floor.cellar",
+   "provider": "polyhaven",
+   "assetId": "cobblestone_floor_07",
+   "baseMaterial": "Cobblestone",
+   "tileStuds": 8,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 0.7,
+   "usage": "cellar floors"
+  },
+  {
+   "key": "mansion.floor.carpet",
+   "provider": "ambientcg",
+   "assetId": "Carpet016",
+   "baseMaterial": "Carpet",
+   "tileStuds": 5,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 0.8,
+   "usage": "carpeted rooms and rugs"
+  },
+  {
+   "key": "mansion.wall.plaster",
+   "provider": "polyhaven",
+   "assetId": "painted_plaster_wall",
+   "baseMaterial": "Plaster",
+   "tileStuds": 12,
+   "resolution": 1024,
+   "metal": false,
+   "contrast": 0.7,
+   "usage": "walls and ceilings"
+  },
+  {
+   "key": "mansion.wall.brick",
+   "provider": "polyhaven",
+   "assetId": "red_brick",
+   "baseMaterial": "Brick",
+   "tileStuds": 7,
+   "resolution": 1024,
+   "metal": false,
+   "contrast": 0.8,
+   "usage": "cellar walls, planters"
+  },
+  {
+   "key": "mansion.wood.walnut",
+   "provider": "polyhaven",
+   "assetId": "walnut_veneer",
+   "baseMaterial": "Wood",
+   "tileStuds": 6,
+   "resolution": 1024,
+   "metal": false,
+   "contrast": 1.5,
+   "usage": "wall panels, doors, stairs, dark furniture"
+  },
+  {
+   "key": "mansion.wood.oak",
+   "provider": "polyhaven",
+   "assetId": "oak_veneer_01",
+   "baseMaterial": "Wood",
+   "tileStuds": 6,
+   "resolution": 1024,
+   "metal": false,
+   "contrast": 1.0,
+   "usage": "lighter furniture and shelves"
+  },
+  {
+   "key": "mansion.stone.marble",
+   "provider": "ambientcg",
+   "assetId": "Marble012",
+   "baseMaterial": "Marble",
+   "tileStuds": 8,
+   "resolution": 1024,
+   "metal": false,
+   "contrast": 1.1,
+   "usage": "pillars, statues, worktops, baths"
+  },
+  {
+   "key": "mansion.stone.travertine",
+   "provider": "ambientcg",
+   "assetId": "Travertine009",
+   "baseMaterial": "Limestone",
+   "tileStuds": 8,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 0.9,
+   "usage": "fireplaces and plinths"
+  },
+  {
+   "key": "mansion.metal.brass",
+   "provider": "ambientcg",
+   "assetId": "Metal048C",
+   "baseMaterial": "Metal",
+   "tileStuds": 4,
+   "resolution": 512,
+   "metal": true,
+   "contrast": 0.8,
+   "usage": "lamps, handles, rails, frames"
+  },
+  {
+   "key": "mansion.metal.steel",
+   "provider": "ambientcg",
+   "assetId": "Metal009",
+   "baseMaterial": "Metal",
+   "tileStuds": 4,
+   "resolution": 512,
+   "metal": true,
+   "contrast": 1.4,
+   "usage": "boiler, fridge, tools, armour and weapons"
+  },
+  {
+   "key": "prop.cloth.damask",
+   "provider": "polyhaven",
+   "assetId": "quatrefoil_jacquard_fabric",
+   "baseMaterial": "Carpet",
+   "tileStuds": 3,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 1.4,
+   "usage": "curtains and table runners"
+  },
+  {
+   "key": "prop.cloth.linen",
+   "provider": "polyhaven",
+   "assetId": "rough_linen",
+   "baseMaterial": "Carpet",
+   "tileStuds": 3,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 0.8,
+   "usage": "sofas, bedding, screens"
+  },
+  {
+   "key": "prop.leather",
+   "provider": "polyhaven",
+   "assetId": "brown_leather",
+   "baseMaterial": "Leather",
+   "tileStuds": 4,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 0.9,
+   "usage": "armchairs and books"
+  },
+  {
+   "key": "skin.cloth.wool",
+   "provider": "polyhaven",
+   "assetId": "poly_wool_herringbone",
+   "baseMaterial": "Carpet",
+   "tileStuds": 2,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 0.9,
+   "usage": "hoods, mantles and straps of every Beast"
+  },
+  {
+   "key": "skin.leather.charcoal",
+   "provider": "ambientcg",
+   "assetId": "Leather026",
+   "baseMaterial": "Leather",
+   "tileStuds": 2,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 0.8,
+   "usage": "jackets, grips and gloves"
+  },
+  {
+   "key": "skin.lava",
+   "provider": "ambientcg",
+   "assetId": "Lava002",
+   "baseMaterial": "Basalt",
+   "tileStuds": 3,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 0.8,
+   "usage": "Fire skin plates",
+   "ownColors": true
+  },
+  {
+   "key": "skin.ice",
+   "provider": "ambientcg",
+   "assetId": "Ice004",
+   "baseMaterial": "Ice",
+   "tileStuds": 3,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 0.8,
+   "usage": "Ice skin armour"
+  },
+  {
+   "key": "prop.foliage",
+   "provider": "original",
+   "assetId": "leaves",
+   "baseMaterial": "Grass",
+   "tileStuds": 3,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 1,
+   "usage": "plants and hedges"
+  },
+  {
+   "key": "prop.charred",
+   "provider": "original",
+   "assetId": "charred",
+   "baseMaterial": "Wood",
+   "tileStuds": 4,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 1,
+   "usage": "burning furniture"
+  },
+  {
+   "key": "skin.feather",
+   "provider": "original",
+   "assetId": "feather",
+   "baseMaterial": "SmoothPlastic",
+   "tileStuds": 2,
+   "resolution": 512,
+   "metal": false,
+   "contrast": 1,
+   "usage": "Angel wings"
+  }
+ ]
+}

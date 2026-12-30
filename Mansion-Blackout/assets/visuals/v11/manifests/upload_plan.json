@@ -1,0 +1,716 @@
+{
+ "schemaVersion": 1,
+ "creator": "owner of the experience",
+ "images": [
+  {
+   "name": "mansion.floor.parquet/color",
+   "file": "processed/mansion.floor.parquet/mansion_floor_parquet_color.png",
+   "sha256": "ccfbdb5532fd40ba1a7813c8412a0ad4af0cab89b42a3c2b862b8951b050fee2",
+   "bytes": 2154533,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.parquet color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/herringbone_parquet"
+  },
+  {
+   "name": "mansion.floor.parquet/normal",
+   "file": "processed/mansion.floor.parquet/mansion_floor_parquet_normal.png",
+   "sha256": "f028c86af67e51a47bad69767cc85c284c9fc8c2e52a5387aef34893f399fe48",
+   "bytes": 945465,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.parquet normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/herringbone_parquet"
+  },
+  {
+   "name": "mansion.floor.parquet/roughness",
+   "file": "processed/mansion.floor.parquet/mansion_floor_parquet_roughness.png",
+   "sha256": "b165d9481ec90674a78e353b54676f04e774837a9a990a76a84d7f82ec2fc2a2",
+   "bytes": 538582,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.parquet roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/herringbone_parquet"
+  },
+  {
+   "name": "mansion.floor.boards/color",
+   "file": "processed/mansion.floor.boards/mansion_floor_boards_color.png",
+   "sha256": "8cbc418c9016498044a2272a79609594830dd70bd6e1f863dd2eb66ed24dd27e",
+   "bytes": 1575998,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.boards color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/oak_wood_planks"
+  },
+  {
+   "name": "mansion.floor.boards/normal",
+   "file": "processed/mansion.floor.boards/mansion_floor_boards_normal.png",
+   "sha256": "ef1f2b8b2e55b12f5a3046ed870c9f40b2523cfe8b78709d694654c47c08e858",
+   "bytes": 850103,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.boards normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/oak_wood_planks"
+  },
+  {
+   "name": "mansion.floor.boards/roughness",
+   "file": "processed/mansion.floor.boards/mansion_floor_boards_roughness.png",
+   "sha256": "3a63b784ffa7713446497d7e8e279842f7a6dadd81f689a838e196d1ad871989",
+   "bytes": 751057,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.boards roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/oak_wood_planks"
+  },
+  {
+   "name": "mansion.floor.tile/color",
+   "file": "processed/mansion.floor.tile/mansion_floor_tile_color.png",
+   "sha256": "b069728151eceff62dbbd63d8a22a1be2672b23ccea0edad1b38bc789ee5d5c7",
+   "bytes": 1311728,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.tile color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/marble_01"
+  },
+  {
+   "name": "mansion.floor.tile/normal",
+   "file": "processed/mansion.floor.tile/mansion_floor_tile_normal.png",
+   "sha256": "9b24f4e30405354bbccaac8d7bd3a021bfaa55725bf51afeeff979fef2201c1f",
+   "bytes": 440927,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.tile normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/marble_01"
+  },
+  {
+   "name": "mansion.floor.tile/roughness",
+   "file": "processed/mansion.floor.tile/mansion_floor_tile_roughness.png",
+   "sha256": "a22c09d8114d1d7f98cfee7579f40f87340e078ac6953056df0ecccf36d62fa8",
+   "bytes": 182161,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.tile roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/marble_01"
+  },
+  {
+   "name": "mansion.floor.cellar/color",
+   "file": "processed/mansion.floor.cellar/mansion_floor_cellar_color.png",
+   "sha256": "7a2e39bcc33c5bddf0a348aadd81f16d18b150058a94d4c58664a13781299739",
+   "bytes": 546186,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.cellar color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/cobblestone_floor_07"
+  },
+  {
+   "name": "mansion.floor.cellar/normal",
+   "file": "processed/mansion.floor.cellar/mansion_floor_cellar_normal.png",
+   "sha256": "c04af306eff3c4465bb7f67016f04c9de71cb22140938ccc8719c4511d2982c7",
+   "bytes": 311503,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.cellar normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/cobblestone_floor_07"
+  },
+  {
+   "name": "mansion.floor.cellar/roughness",
+   "file": "processed/mansion.floor.cellar/mansion_floor_cellar_roughness.png",
+   "sha256": "25b29142276ac99bc413a1a9051ef9a8a86bae091505bd8ede238d28508ce786",
+   "bytes": 184717,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.cellar roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/cobblestone_floor_07"
+  },
+  {
+   "name": "mansion.floor.carpet/color",
+   "file": "processed/mansion.floor.carpet/mansion_floor_carpet_color.png",
+   "sha256": "d284ad582a91690da6dcdcf1a34c43b10c7f42a0b16988bfd4c6a087edfbf987",
+   "bytes": 416529,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.carpet color",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Carpet016"
+  },
+  {
+   "name": "mansion.floor.carpet/normal",
+   "file": "processed/mansion.floor.carpet/mansion_floor_carpet_normal.png",
+   "sha256": "c9b2abc241aed645e9c6f4c6c134bab2085d7960b00a2ad047cd4eb29dd66620",
+   "bytes": 588275,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.carpet normal",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Carpet016"
+  },
+  {
+   "name": "mansion.floor.carpet/roughness",
+   "file": "processed/mansion.floor.carpet/mansion_floor_carpet_roughness.png",
+   "sha256": "d00eeeeab59ab93f4985e3dd06d57473537be1c77c3443488920029be5dba072",
+   "bytes": 172988,
+   "assetType": "Image",
+   "displayName": "MB mansion.floor.carpet roughness",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Carpet016"
+  },
+  {
+   "name": "mansion.wall.plaster/color",
+   "file": "processed/mansion.wall.plaster/mansion_wall_plaster_color.png",
+   "sha256": "d9419343fcca95d6c3659e350cc8ab217ac97956566866091a6e53a8d990aaa1",
+   "bytes": 1279362,
+   "assetType": "Image",
+   "displayName": "MB mansion.wall.plaster color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/painted_plaster_wall"
+  },
+  {
+   "name": "mansion.wall.plaster/normal",
+   "file": "processed/mansion.wall.plaster/mansion_wall_plaster_normal.png",
+   "sha256": "69f57160d7eb7b565b49f96a675dd8b2c82b86fd70037144d6cb70b4708568ed",
+   "bytes": 2027260,
+   "assetType": "Image",
+   "displayName": "MB mansion.wall.plaster normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/painted_plaster_wall"
+  },
+  {
+   "name": "mansion.wall.plaster/roughness",
+   "file": "processed/mansion.wall.plaster/mansion_wall_plaster_roughness.png",
+   "sha256": "5514de9401bd79158bb18b32f0b7652cfb037f82d1fa89c275a09835b632bb1d",
+   "bytes": 417132,
+   "assetType": "Image",
+   "displayName": "MB mansion.wall.plaster roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/painted_plaster_wall"
+  },
+  {
+   "name": "mansion.wall.brick/color",
+   "file": "processed/mansion.wall.brick/mansion_wall_brick_color.png",
+   "sha256": "1e1abda8d75a06ebf18c6bfdf31f31ae3e96e34a96be34ea55bf8ca96cd953e1",
+   "bytes": 1691337,
+   "assetType": "Image",
+   "displayName": "MB mansion.wall.brick color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/red_brick"
+  },
+  {
+   "name": "mansion.wall.brick/normal",
+   "file": "processed/mansion.wall.brick/mansion_wall_brick_normal.png",
+   "sha256": "adc0382773abf14fd56c6d16c47a8db20cc91df9bc2010767fb48f2ff8024ad6",
+   "bytes": 2133931,
+   "assetType": "Image",
+   "displayName": "MB mansion.wall.brick normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/red_brick"
+  },
+  {
+   "name": "mansion.wall.brick/roughness",
+   "file": "processed/mansion.wall.brick/mansion_wall_brick_roughness.png",
+   "sha256": "52a0579407e2d9f927933af5322d18f083c7bd5e71f9236fcc67985d3d0cf4f2",
+   "bytes": 195270,
+   "assetType": "Image",
+   "displayName": "MB mansion.wall.brick roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/red_brick"
+  },
+  {
+   "name": "mansion.wood.walnut/color",
+   "file": "processed/mansion.wood.walnut/mansion_wood_walnut_color.png",
+   "sha256": "ba93be8fc6b4d33a06a9cbd0181b6a1f33a1a51a2e2cbfd946d35eeb67d5e7bd",
+   "bytes": 1165516,
+   "assetType": "Image",
+   "displayName": "MB mansion.wood.walnut color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/walnut_veneer"
+  },
+  {
+   "name": "mansion.wood.walnut/normal",
+   "file": "processed/mansion.wood.walnut/mansion_wood_walnut_normal.png",
+   "sha256": "47100b80fbaac625ed576e4a2e12dfdf5a23053464d486a16cb436f217948104",
+   "bytes": 991905,
+   "assetType": "Image",
+   "displayName": "MB mansion.wood.walnut normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/walnut_veneer"
+  },
+  {
+   "name": "mansion.wood.walnut/roughness",
+   "file": "processed/mansion.wood.walnut/mansion_wood_walnut_roughness.png",
+   "sha256": "9d7f38e04aef1fce1bf5d640e6dfb244796a0b4990a75dbe1f1fd0dfebf9f6ad",
+   "bytes": 509210,
+   "assetType": "Image",
+   "displayName": "MB mansion.wood.walnut roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/walnut_veneer"
+  },
+  {
+   "name": "mansion.wood.oak/color",
+   "file": "processed/mansion.wood.oak/mansion_wood_oak_color.png",
+   "sha256": "3dc1cdca936c18aca3f4041035f2f9bbd9b57763782adc7d518187c1ce345b9b",
+   "bytes": 1373368,
+   "assetType": "Image",
+   "displayName": "MB mansion.wood.oak color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/oak_veneer_01"
+  },
+  {
+   "name": "mansion.wood.oak/normal",
+   "file": "processed/mansion.wood.oak/mansion_wood_oak_normal.png",
+   "sha256": "a646ecb216697ea2a959b8ad2b978970f9c936a92346b0b3d2f43a3b8c646f79",
+   "bytes": 1116399,
+   "assetType": "Image",
+   "displayName": "MB mansion.wood.oak normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/oak_veneer_01"
+  },
+  {
+   "name": "mansion.wood.oak/roughness",
+   "file": "processed/mansion.wood.oak/mansion_wood_oak_roughness.png",
+   "sha256": "e8ce572ba789b1e1db80520d87ec433d5f1498cd1a77b5aa87cec9cb3edbacd3",
+   "bytes": 724129,
+   "assetType": "Image",
+   "displayName": "MB mansion.wood.oak roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/oak_veneer_01"
+  },
+  {
+   "name": "mansion.stone.marble/color",
+   "file": "processed/mansion.stone.marble/mansion_stone_marble_color.png",
+   "sha256": "5f3251246abf21077d050474f1ae68aa4f57ddbd19c4e4ff62366d0a339b257b",
+   "bytes": 2214517,
+   "assetType": "Image",
+   "displayName": "MB mansion.stone.marble color",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Marble012"
+  },
+  {
+   "name": "mansion.stone.marble/normal",
+   "file": "processed/mansion.stone.marble/mansion_stone_marble_normal.png",
+   "sha256": "87bf4a982f6fb36f88d9dbe9dded8cb117ec5ce6a5b9a4bb5c7e8c25fb9e70e4",
+   "bytes": 437358,
+   "assetType": "Image",
+   "displayName": "MB mansion.stone.marble normal",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Marble012"
+  },
+  {
+   "name": "mansion.stone.marble/roughness",
+   "file": "processed/mansion.stone.marble/mansion_stone_marble_roughness.png",
+   "sha256": "985e88f5a2515aa55cbcdd778f1d1dd49654a8645069141674151080c8b11b42",
+   "bytes": 515353,
+   "assetType": "Image",
+   "displayName": "MB mansion.stone.marble roughness",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Marble012"
+  },
+  {
+   "name": "mansion.stone.travertine/color",
+   "file": "processed/mansion.stone.travertine/mansion_stone_travertine_color.png",
+   "sha256": "713bbba19e83c9ce9fadc109a089680235635d55fe56d4af5fde604b27c3f1da",
+   "bytes": 305147,
+   "assetType": "Image",
+   "displayName": "MB mansion.stone.travertine color",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Travertine009"
+  },
+  {
+   "name": "mansion.stone.travertine/normal",
+   "file": "processed/mansion.stone.travertine/mansion_stone_travertine_normal.png",
+   "sha256": "255e22802671483c5c03a922c77818ed7d7868af80810b2382fa452d6b49a276",
+   "bytes": 106522,
+   "assetType": "Image",
+   "displayName": "MB mansion.stone.travertine normal",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Travertine009"
+  },
+  {
+   "name": "mansion.stone.travertine/roughness",
+   "file": "processed/mansion.stone.travertine/mansion_stone_travertine_roughness.png",
+   "sha256": "d7659bf39986fcbca3dc17998f5caba12cd923633f59a0e66c7a9076a5be0191",
+   "bytes": 81918,
+   "assetType": "Image",
+   "displayName": "MB mansion.stone.travertine roughness",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Travertine009"
+  },
+  {
+   "name": "mansion.metal.brass/color",
+   "file": "processed/mansion.metal.brass/mansion_metal_brass_color.png",
+   "sha256": "23dd07aa50beabef601b44e2b21ec09654b032df58855579b6f629ce82a885d3",
+   "bytes": 264015,
+   "assetType": "Image",
+   "displayName": "MB mansion.metal.brass color",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Metal048C"
+  },
+  {
+   "name": "mansion.metal.brass/normal",
+   "file": "processed/mansion.metal.brass/mansion_metal_brass_normal.png",
+   "sha256": "57f6517e50cb0d5cdd79b258f1d54005a39163dd6a3ec02d0c8e9e5b0660dd9e",
+   "bytes": 171962,
+   "assetType": "Image",
+   "displayName": "MB mansion.metal.brass normal",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Metal048C"
+  },
+  {
+   "name": "mansion.metal.brass/roughness",
+   "file": "processed/mansion.metal.brass/mansion_metal_brass_roughness.png",
+   "sha256": "2ab1c305daa45ea47832a5b20b1703171eedec2bc4b0a47c6a2f199ad76ff4d0",
+   "bytes": 143022,
+   "assetType": "Image",
+   "displayName": "MB mansion.metal.brass roughness",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Metal048C"
+  },
+  {
+   "name": "mansion.metal.brass/metalness",
+   "file": "processed/mansion.metal.brass/mansion_metal_brass_metalness.png",
+   "sha256": "ff212b115c2caa2c6c103cef83bfb9c3519ba6eed467a265fa656d3fe660cd8d",
+   "bytes": 57905,
+   "assetType": "Image",
+   "displayName": "MB mansion.metal.brass metalness",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Metal048C"
+  },
+  {
+   "name": "mansion.metal.steel/color",
+   "file": "processed/mansion.metal.steel/mansion_metal_steel_color.png",
+   "sha256": "f17c967c90714de58594e0d593dcb4d5ad3682543fc6ce003f82aa65bca49dee",
+   "bytes": 238932,
+   "assetType": "Image",
+   "displayName": "MB mansion.metal.steel color",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Metal009"
+  },
+  {
+   "name": "mansion.metal.steel/normal",
+   "file": "processed/mansion.metal.steel/mansion_metal_steel_normal.png",
+   "sha256": "70606bcfbb5d9427fbf306a99d33df9ae99e3093a17a9f83c6dba942aef3a8c8",
+   "bytes": 176241,
+   "assetType": "Image",
+   "displayName": "MB mansion.metal.steel normal",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Metal009"
+  },
+  {
+   "name": "mansion.metal.steel/roughness",
+   "file": "processed/mansion.metal.steel/mansion_metal_steel_roughness.png",
+   "sha256": "79688e1aa4bf3fcff2c5d280976212133ce7716934af5d84ee6efd47a272a399",
+   "bytes": 114791,
+   "assetType": "Image",
+   "displayName": "MB mansion.metal.steel roughness",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Metal009"
+  },
+  {
+   "name": "mansion.metal.steel/metalness",
+   "file": "processed/mansion.metal.steel/mansion_metal_steel_metalness.png",
+   "sha256": "bcd735b2fd94028e2f7b9109c5d6a2180c7128ecaf1a8ccf2e0b08788fda9493",
+   "bytes": 919,
+   "assetType": "Image",
+   "displayName": "MB mansion.metal.steel metalness",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Metal009"
+  },
+  {
+   "name": "prop.cloth.damask/color",
+   "file": "processed/prop.cloth.damask/prop_cloth_damask_color.png",
+   "sha256": "66493e970f231c4ccf2ce6c680507cd0c09cf89d9e54385e5506849aa9ee361d",
+   "bytes": 636183,
+   "assetType": "Image",
+   "displayName": "MB prop.cloth.damask color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/quatrefoil_jacquard_fabric"
+  },
+  {
+   "name": "prop.cloth.damask/normal",
+   "file": "processed/prop.cloth.damask/prop_cloth_damask_normal.png",
+   "sha256": "a30c83d2d5df12ef955f42b0b49962cb8ae1c9ad4153dd825d3f1850de601bb6",
+   "bytes": 458259,
+   "assetType": "Image",
+   "displayName": "MB prop.cloth.damask normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/quatrefoil_jacquard_fabric"
+  },
+  {
+   "name": "prop.cloth.damask/roughness",
+   "file": "processed/prop.cloth.damask/prop_cloth_damask_roughness.png",
+   "sha256": "b4936bbd1f9c87d24bb488f601423adf0381ba3275fc17a8d5b448cea4aad862",
+   "bytes": 187834,
+   "assetType": "Image",
+   "displayName": "MB prop.cloth.damask roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/quatrefoil_jacquard_fabric"
+  },
+  {
+   "name": "prop.cloth.linen/color",
+   "file": "processed/prop.cloth.linen/prop_cloth_linen_color.png",
+   "sha256": "8fd493742c83ab78985061a9753ff8dfcf4702dfe755fef12216ce2ab76a3a42",
+   "bytes": 379611,
+   "assetType": "Image",
+   "displayName": "MB prop.cloth.linen color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/rough_linen"
+  },
+  {
+   "name": "prop.cloth.linen/normal",
+   "file": "processed/prop.cloth.linen/prop_cloth_linen_normal.png",
+   "sha256": "1928f61d07cb04a8708c372bc2b989c2ee1f7adb3a82472f821c2a9fee72c72b",
+   "bytes": 446443,
+   "assetType": "Image",
+   "displayName": "MB prop.cloth.linen normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/rough_linen"
+  },
+  {
+   "name": "prop.cloth.linen/roughness",
+   "file": "processed/prop.cloth.linen/prop_cloth_linen_roughness.png",
+   "sha256": "01b17dfd98c67259362e7914cba9356b19adbfd39a209bd41302960ab6af9d52",
+   "bytes": 209974,
+   "assetType": "Image",
+   "displayName": "MB prop.cloth.linen roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/rough_linen"
+  },
+  {
+   "name": "prop.leather/color",
+   "file": "processed/prop.leather/prop_leather_color.png",
+   "sha256": "c0635cfda900c0b9e8f27ad338a41b80bc90850843d34ec291b937d52abd83b0",
+   "bytes": 631112,
+   "assetType": "Image",
+   "displayName": "MB prop.leather color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/brown_leather"
+  },
+  {
+   "name": "prop.leather/normal",
+   "file": "processed/prop.leather/prop_leather_normal.png",
+   "sha256": "6e57d0a12da515383335d446b005c3a41b5f2a1034dfcc24cdab45d97ded0137",
+   "bytes": 476048,
+   "assetType": "Image",
+   "displayName": "MB prop.leather normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/brown_leather"
+  },
+  {
+   "name": "prop.leather/roughness",
+   "file": "processed/prop.leather/prop_leather_roughness.png",
+   "sha256": "c6a9f637e713e4c99f45be365f823caef70d7e9b01597377c9557d973631b6b4",
+   "bytes": 225196,
+   "assetType": "Image",
+   "displayName": "MB prop.leather roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/brown_leather"
+  },
+  {
+   "name": "skin.cloth.wool/color",
+   "file": "processed/skin.cloth.wool/skin_cloth_wool_color.png",
+   "sha256": "94b70dc42ab55e8e4b5ae3c37ce7f67b83b5731fd7d57036e2900178e3f086bc",
+   "bytes": 563181,
+   "assetType": "Image",
+   "displayName": "MB skin.cloth.wool color",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/poly_wool_herringbone"
+  },
+  {
+   "name": "skin.cloth.wool/normal",
+   "file": "processed/skin.cloth.wool/skin_cloth_wool_normal.png",
+   "sha256": "ac433f9b4928dd08e489914aa5638e12f34f6ba6896053f5c528c8680546cb8f",
+   "bytes": 477771,
+   "assetType": "Image",
+   "displayName": "MB skin.cloth.wool normal",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/poly_wool_herringbone"
+  },
+  {
+   "name": "skin.cloth.wool/roughness",
+   "file": "processed/skin.cloth.wool/skin_cloth_wool_roughness.png",
+   "sha256": "b7025eef58f5ac9d607a229fba7a1427e3a3429e1a128a03d653f91dab3dbd75",
+   "bytes": 178233,
+   "assetType": "Image",
+   "displayName": "MB skin.cloth.wool roughness",
+   "license": "CC0-1.0",
+   "source": "https://polyhaven.com/a/poly_wool_herringbone"
+  },
+  {
+   "name": "skin.leather.charcoal/color",
+   "file": "processed/skin.leather.charcoal/skin_leather_charcoal_color.png",
+   "sha256": "5981e1f1d38ebcfa26191a80304dff1c5e865e613e4c3a305e086dd91e466838",
+   "bytes": 503325,
+   "assetType": "Image",
+   "displayName": "MB skin.leather.charcoal color",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Leather026"
+  },
+  {
+   "name": "skin.leather.charcoal/normal",
+   "file": "processed/skin.leather.charcoal/skin_leather_charcoal_normal.png",
+   "sha256": "cd1a74472a7b5f6967609ea21c102f70fca05a9cc21e2a989e1e74838e8da283",
+   "bytes": 403420,
+   "assetType": "Image",
+   "displayName": "MB skin.leather.charcoal normal",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Leather026"
+  },
+  {
+   "name": "skin.leather.charcoal/roughness",
+   "file": "processed/skin.leather.charcoal/skin_leather_charcoal_roughness.png",
+   "sha256": "558642b673076a25e1d1f33e94c18ceca7895b28a356c6c55d932a3d7b8cbb00",
+   "bytes": 135663,
+   "assetType": "Image",
+   "displayName": "MB skin.leather.charcoal roughness",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Leather026"
+  },
+  {
+   "name": "skin.lava/color",
+   "file": "processed/skin.lava/skin_lava_color.png",
+   "sha256": "dea4f256469148c6812c7e157d9c9d8969a4230e95da596d445840d349609e7d",
+   "bytes": 504288,
+   "assetType": "Image",
+   "displayName": "MB skin.lava color",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Lava002"
+  },
+  {
+   "name": "skin.lava/normal",
+   "file": "processed/skin.lava/skin_lava_normal.png",
+   "sha256": "ab4487c3f16c344af38daea905fe90c589a9041fc0fe9801e2210cc002fa73c8",
+   "bytes": 624662,
+   "assetType": "Image",
+   "displayName": "MB skin.lava normal",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Lava002"
+  },
+  {
+   "name": "skin.lava/roughness",
+   "file": "processed/skin.lava/skin_lava_roughness.png",
+   "sha256": "63c9836723260010314d485f46d3fa5b304a1a7b1294a55b809f1769a792cb45",
+   "bytes": 76643,
+   "assetType": "Image",
+   "displayName": "MB skin.lava roughness",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Lava002"
+  },
+  {
+   "name": "skin.ice/color",
+   "file": "processed/skin.ice/skin_ice_color.png",
+   "sha256": "795c0d48fc143aefe94578b738633f3d600fab64448ea6bae85992fa7718acc1",
+   "bytes": 381390,
+   "assetType": "Image",
+   "displayName": "MB skin.ice color",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Ice004"
+  },
+  {
+   "name": "skin.ice/normal",
+   "file": "processed/skin.ice/skin_ice_normal.png",
+   "sha256": "77dd8493ca4b293f29f864d4a5df0380860755a0d5e9881fbf183756581db16f",
+   "bytes": 291107,
+   "assetType": "Image",
+   "displayName": "MB skin.ice normal",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Ice004"
+  },
+  {
+   "name": "skin.ice/roughness",
+   "file": "processed/skin.ice/skin_ice_roughness.png",
+   "sha256": "a28d244377af695281949c04904c27b6bc112523b970fe09ad971e1c29e42535",
+   "bytes": 131935,
+   "assetType": "Image",
+   "displayName": "MB skin.ice roughness",
+   "license": "CC0-1.0",
+   "source": "https://ambientcg.com/view?id=Ice004"
+  },
+  {
+   "name": "prop.foliage/color",
+   "file": "processed/prop.foliage/prop_foliage_color.png",
+   "sha256": "6e1a8aaa24aee073866c300fbec3b63d693a2c558a1e624d50ee9e8eeccd4647",
+   "bytes": 225296,
+   "assetType": "Image",
+   "displayName": "MB prop.foliage color",
+   "license": "original work for Mansion Blackout",
+   "source": null
+  },
+  {
+   "name": "prop.foliage/normal",
+   "file": "processed/prop.foliage/prop_foliage_normal.png",
+   "sha256": "d3820ff850f32be4f43d2631f74c29b7554cbbca3f0c66a2a032ebbe67057d0e",
+   "bytes": 556341,
+   "assetType": "Image",
+   "displayName": "MB prop.foliage normal",
+   "license": "original work for Mansion Blackout",
+   "source": null
+  },
+  {
+   "name": "prop.foliage/roughness",
+   "file": "processed/prop.foliage/prop_foliage_roughness.png",
+   "sha256": "68433ea37951a607a106f74f52188da5ea5739f4af58e2c8c645ce77a6c0dbf2",
+   "bytes": 920,
+   "assetType": "Image",
+   "displayName": "MB prop.foliage roughness",
+   "license": "original work for Mansion Blackout",
+   "source": null
+  },
+  {
+   "name": "prop.charred/color",
+   "file": "processed/prop.charred/prop_charred_color.png",
+   "sha256": "a4194f96bd2100f2badd5f8276f081950ba0fd4dd8ae9583f7764d5a65f65782",
+   "bytes": 117348,
+   "assetType": "Image",
+   "displayName": "MB prop.charred color",
+   "license": "original work for Mansion Blackout",
+   "source": null
+  },
+  {
+   "name": "prop.charred/normal",
+   "file": "processed/prop.charred/prop_charred_normal.png",
+   "sha256": "a025ba9b143b0e3661de75049b6a9a3fc021e2840851cd32f61a9d6c07eaa83b",
+   "bytes": 314897,
+   "assetType": "Image",
+   "displayName": "MB prop.charred normal",
+   "license": "original work for Mansion Blackout",
+   "source": null
+  },
+  {
+   "name": "prop.charred/roughness",
+   "file": "processed/prop.charred/prop_charred_roughness.png",
+   "sha256": "b4f8f786607eabe01cb695c1b6652741d090b6900deee078daa3b5ad89cb260a",
+   "bytes": 61521,
+   "assetType": "Image",
+   "displayName": "MB prop.charred roughness",
+   "license": "original work for Mansion Blackout",
+   "source": null
+  },
+  {
+   "name": "skin.feather/color",
+   "file": "processed/skin.feather/skin_feather_color.png",
+   "sha256": "60b5588779635b1a2f367dd4ec8194e54b644bf91ed98889d587cedb47ed2cac",
+   "bytes": 90185,
+   "assetType": "Image",
+   "displayName": "MB skin.feather color",
+   "license": "original work for Mansion Blackout",
+   "source": null
+  },
+  {
+   "name": "skin.feather/normal",
+   "file": "processed/skin.feather/skin_feather_normal.png",
+   "sha256": "0aae1bc680af40af1c4527ed45d8ae9dd390e7ac000d82206249d2795637d48b",
+   "bytes": 381865,
+   "assetType": "Image",
+   "displayName": "MB skin.feather normal",
+   "license": "original work for Mansion Blackout",
+   "source": null
+  },
+  {
+   "name": "skin.feather/roughness",
+   "file": "processed/skin.feather/skin_feather_roughness.png",
+   "sha256": "d13018a51c53119ce6d883dafb895ea6efa643d3112c846bf771af814ba92fc7",
+   "bytes": 7370,
+   "assetType": "Image",
+   "displayName": "MB skin.feather roughness",
+   "license": "original work for Mansion Blackout",
+   "source": null
+  }
+ ]
+}

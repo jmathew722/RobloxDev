@@ -6,6 +6,7 @@ local MapLayout = require(Shared.MapLayout)
 local Config = require(Shared.Config)
 local AdminRoomBuilder = require(script.Parent.AdminRoomBuilder)
 local AdminRules = require(script.Parent.Parent.Logic.AdminRules)
+local Materials = require(game:GetService("ReplicatedStorage").Shared.Visuals.Materials)
 local Palette = require(script.Parent.Palette)
 
 local LobbyBuilder = {}
@@ -37,6 +38,7 @@ function LobbyBuilder.build(): Model
 		item.Position = origin + offset
 		item.Color = Palette[color]
 		item.Material = material
+		Materials.apply(item, (Materials.surface(material.Name, color)), Palette[color])
 		item.TopSurface = Enum.SurfaceType.Smooth
 		item.BottomSurface = Enum.SurfaceType.Smooth
 		item.Parent = lobby

@@ -62,6 +62,9 @@
         }
       }
     },
+    "MaterialService": {
+      "$path": "assets/visuals/v11/studio"
+    },
     "SoundService": {
       "$properties": {
         "DefaultListenerLocation": "Camera"

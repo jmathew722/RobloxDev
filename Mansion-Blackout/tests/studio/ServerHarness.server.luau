@@ -5558,6 +5558,126 @@ local function v9()
 	end
 end
 
+-- V11. skins: every costume and level as a Hider sees them. hands: every weapon with every skin in the Beast's
+-- own view. menu: the Graphics button.
+local function v11()
+	local part = args.part
+	local Bots = require(Services.BotService)
+	local Weapons = require(Services.WeaponService)
+	local Outfits = require(ReplicatedStorage.Shared.Outfits)
+	local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
+	local SKINS = { "Default", "Fire", "Ice", "Electric", "DarkLord" }
+	settings.IntermissionSeconds, settings.HideSeconds, settings.ResultsSeconds = 4, 3, 4
+	settings.HuntSeconds, settings.WheelEvery = args.seconds or 150, 99
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(1.5)
+	local me = Players:GetPlayers()[1]
+	local function clean()
+		local errors = faults(state(me).errors)
+		check("client log is clean", #errors == 0, table.concat(errors, " | "))
+	end
+	if part == "menu" then
+		local seen = tell(me, "graphicsButton")
+		check("the Graphics button is there", seen.found and seen.high >= 36, seen.high)
+		check("it goes round", #seen.texts == 4, table.concat(seen.texts, " > "))
+		for _, level in { "Low", "Medium", "High" } do
+			check(`{level} can be chosen`, tell(me, "level", level) == level)
+		end
+		clean()
+		return
+	end
+	for _ = 1, args.count or 2 do
+		tell(me, "bots", 1)
+		task.wait(0.35)
+	end
+	tell(me, "role", if part == "hands" then "Beast" else "Hider")
+	check(
+		"the hunt starts",
+		waitFor(60, function()
+			return phase() == "HuntPhase"
+		end)
+	)
+	Bots.stop()
+	task.wait(0.5)
+	local beast = Round.hunter()
+	local body = if part == "hands" then me.Character else beast.model
+	local function wear(skin, weapon)
+		Outfits.beast(body, skin)
+		for _, name in { "TagBlaster", "Scythe", "Flamethrower" } do
+			local old = body:FindFirstChild(name)
+			if old then
+				old:Destroy()
+			end
+		end
+		local model = WeaponModels.build(body["Right Arm"], weapon)
+		if model then
+			model.Parent = body
+		end
+		body:SetAttribute("BeastWeapon", weapon)
+	end
+	if part == "hands" then
+		check("the weapons service is the game's own", Weapons ~= nil)
+		for _, skin in SKINS do
+			for _, weapon in { "Gun", "Scythe", "Flamethrower", "Fist", "FlashStep" } do
+				wear(skin, weapon)
+				task.wait(0.35)
+				local seen = tell(me, "hands")
+				check(
+					`{weapon} of {skin}: one picture, its own`,
+					seen.models == 1 and seen.weapon == weapon and seen.skin == skin,
+					`{seen.models} {seen.weapon} {seen.skin}`
+				)
+				check(
+					`{weapon} of {skin}: only a picture`,
+					seen.bad == 0 and seen.lights == 0 and seen.neon == 0 and seen.parts > 15,
+					`{seen.bad} {seen.lights} {seen.neon} {seen.parts}`
+				)
+			end
+		end
+		local view = tell(me, "dress", 0.4)
+		check("nothing is added to it in its own view", view.streaks == 0 and view.lit == 0, view.streaks)
+		clean()
+		return
+	end
+	-- As a Hider, looking at the Beast.
+	putBot(beast, 0, 0, 0)
+	for index, skin in SKINS do
+		wear(skin, "Fist")
+		task.wait(0.5)
+		tell(me, "level", "Medium")
+		local seen = tell(me, "dress", 1)
+		check(`{skin}: seen once`, seen.worn == 1 and seen.skin == skin, `{seen.worn} {seen.skin}`)
+		check(`{skin}: its cloak moves`, seen.hangs >= 3 and seen.moved > 0.001, `{seen.hangs} {seen.moved}`)
+		check(`{skin}: never into its back`, seen.bad == 0, seen.bad)
+		check(`{skin}: two fists, two streaks`, seen.streaks == 2, seen.streaks)
+		local fine = tell(me, "level", "High") == "High" and tell(me, "dress", 0.3)
+		check(`{skin}: High adds only to the air`, fine and fine.motes >= seen.motes, fine and fine.motes)
+		check(`{skin}: Low is chosen`, tell(me, "level", "Low") == "Low")
+		task.wait(0.2)
+		local plain = tell(me, "dress", 0.3)
+		check(
+			`{skin}: Low has none of it`,
+			plain.streaks == 0 and not plain.aura and plain.moved < 0.001,
+			`{plain.streaks} {plain.moved}`
+		)
+		check(`{skin}: and the same costume`, plain.worn == 1 and plain.hangs == seen.hangs, index)
+	end
+	tell(me, "level", "Medium")
+	wear("Ice", "Scythe")
+	task.wait(0.6)
+	check("a scythe: one streak, not lit", tell(me, "dress", 0.3).streaks == 1)
+	Outfits.plain(body)
+	task.wait(0.5)
+	check("undressed: nothing is kept", tell(me, "dress", 0.1).worn == 0)
+	clean()
+end
+
 -- V10. fists: the Beast's two hands. crew: a ProBot with Shout & Slap. house: an Angel against every wall of the
 -- house, with its camera, and what is left of the house when all of it is broken. look: stays up for pictures.
 local function v10()
@@ -5803,6 +5923,7 @@ task.spawn(function()
 			elseif args.mode == "v8" then v8
 			elseif args.mode == "v9" then v9
 			elseif args.mode == "v10" then v10
+			elseif args.mode == "v11" then v11
 			elseif args.mode == "keep" then keep
 			elseif args.mode == "trade" then trade
 			elseif args.mode == "crew" then crew

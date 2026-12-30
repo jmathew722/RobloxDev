@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local BurnRules = require(ReplicatedStorage.Shared.BurnRules)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Materials = require(ReplicatedStorage.Shared.Visuals.Materials)
 local ClientState = require(script.Parent.Parent.ClientState)
 local Theme = require(script.Parent.Parent.UI.Theme)
 local FlameStream = require(script.Parent.FlameStream)
@@ -16,6 +17,8 @@ local BurnController = {}
 type Fire = {
 	mark: BasePart,
 	parts: { [BasePart]: Color3 }, -- and the colour each had
+	surfaces: { [BasePart]: string }, -- and its picture
+	black: boolean, -- burnt far enough to show it in the wood itself
 	centre: Vector3,
 	size: Vector3,
 	emitters: { ParticleEmitter },
@@ -67,10 +70,12 @@ local function put(mark: Instance)
 	end
 	local id = mark:GetAttribute("BreakableGroupId")
 	local parts: { [BasePart]: Color3 } = {}
+	local surfaces: { [BasePart]: string } = {}
 	local low: Vector3, high: Vector3 = mark.Position, mark.Position
 	for _, part in if mark.Parent then mark.Parent:GetChildren() else {} do
 		if part:IsA("BasePart") and part:GetAttribute("BreakableGroupId") == id then
 			parts[part] = part.Color
+			surfaces[part] = part.MaterialVariant
 			local half: Vector3 = part.Size / 2
 			low = low:Min(part.Position - half) :: Vector3
 			high = high:Max(part.Position + half) :: Vector3
@@ -79,6 +84,8 @@ local function put(mark: Instance)
 	local fire: Fire = {
 		mark = mark,
 		parts = parts,
+		surfaces = surfaces,
+		black = false,
 		centre = (low + high) / 2,
 		size = high - low,
 		emitters = { emitter(mark, false), emitter(mark, true) },
@@ -111,6 +118,20 @@ local function out(mark: Instance)
 	end
 	for part, color in fire.parts do
 		part.Color = color
+		if fire.black then
+			part.MaterialVariant = fire.surfaces[part]
+		end
+	end
+end
+
+-- Wood cracks into blocks once it is half gone.
+local CHARRED = "prop.charred"
+local function blacken(fire: Fire)
+	fire.black = true
+	for part in fire.parts do
+		if part.Material.Name == Materials.BASE[CHARRED] and Materials.ready(CHARRED) then
+			part.MaterialVariant = Materials.variantName(CHARRED)
+		end
 	end
 end
 
@@ -127,6 +148,9 @@ local function step()
 		if clock >= fire.charAt then
 			fire.charAt = clock + 0.1
 			local share = math.clamp(1 - left / Config.FlameBurnSeconds, 0, 1)
+			if share > 0.45 and not fire.black then
+				blacken(fire)
+			end
 			for part, color in fire.parts do
 				part.Color = color:Lerp(CHAR, share * 0.95)
 			end

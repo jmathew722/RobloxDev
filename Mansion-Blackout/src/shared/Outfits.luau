@@ -3,12 +3,23 @@
 -- five costumes. Costumes are looks only: every piece is massless, never collides, never blocks a ray,
 -- so no skin changes how anyone moves or gets hit. All of it is made from plain parts.
 
+local Materials = require(script.Parent.Visuals.Materials)
+
 local Outfits = {}
 
 local rgb = Color3.fromRGB
 local SMOOTH, NEON = Enum.Material.SmoothPlastic, Enum.Material.Neon
 
-export type Piece = { limb: string, size: Vector3, at: CFrame, color: Color3, material: Enum.Material }
+-- `surface` is a key of Materials. A piece that hangs is held by a Weld, which a client may move a little.
+export type Piece = {
+	limb: string,
+	size: Vector3,
+	at: CFrame,
+	color: Color3,
+	material: Enum.Material,
+	surface: string?,
+	hangs: boolean,
+}
 
 Outfits.noob = { skin = rgb(244, 212, 71), torso = rgb(39, 85, 188), legs = rgb(70, 160, 69) }
 
@@ -86,17 +97,34 @@ local LOOKS: { [string]: Look } = {
 	},
 }
 
-local METAL, FABRIC, GLASS = Enum.Material.Metal, Enum.Material.Fabric, Enum.Material.Glass
+local METAL, FABRIC, LEATHER = "mansion.metal.steel", "skin.cloth.wool", "skin.leather.charcoal"
+local LAVA, ICE = "skin.lava", "skin.ice"
+type Surface = Enum.Material | string
 local angles = CFrame.Angles
 
 local function pieces(skin: string, look: Look): { Piece }
 	local list: { Piece } = {}
-	local shine = if look.glow then NEON else METAL
-	local function add(limb: string, size: Vector3, at: CFrame, color: Color3, material: Enum.Material?)
-		table.insert(
-			list,
-			{ limb = limb, size = size, at = at, color = color, material = material or SMOOTH }
-		)
+	local shine: Surface = if look.glow then NEON else METAL
+	local function add(
+		limb: string,
+		size: Vector3,
+		at: CFrame,
+		color: Color3,
+		surface: Surface?,
+		hangs: boolean?
+	)
+		local key = if type(surface) == "string" then surface else nil
+		table.insert(list, {
+			limb = limb,
+			size = size,
+			at = at,
+			color = color,
+			material = if key
+				then (Enum.Material :: any)[Materials.BASE[key]]
+				else (surface :: Enum.Material?) or SMOOTH,
+			surface = key,
+			hangs = hangs == true,
+		})
 	end
 	local dark = look.head:Lerp(Color3.new(), 0.45)
 
@@ -153,20 +181,23 @@ local function pieces(skin: string, look: Look): { Piece }
 		end
 		add(arm, Vector3.new(1.1, 0.14, 1.1), CFrame.new(0, -0.5, 0), look.edge, METAL)
 	end
-	add("Torso", Vector3.new(1.9, 2.5, 0.14), CFrame.new(0, -0.25, 0.62), look.cloth, FABRIC)
+	-- The cloak: a wide back, two torn tails over it and a bound hem.
+	add("Torso", Vector3.new(1.9, 2.5, 0.14), CFrame.new(0, -0.25, 0.62), look.cloth, FABRIC, true)
 	add(
 		"Torso",
 		Vector3.new(0.9, 1.4, 0.12),
 		CFrame.new(-0.44, -1.3, 0.68) * angles(math.rad(-6), 0, math.rad(5)),
 		look.cloth,
-		FABRIC
+		FABRIC,
+		true
 	)
 	add(
 		"Torso",
 		Vector3.new(0.8, 1.1, 0.12),
 		CFrame.new(0.5, -1.15, 0.66) * angles(math.rad(-6), 0, math.rad(-6)),
 		look.cloth:Lerp(look.head, 0.35),
-		FABRIC
+		FABRIC,
+		true
 	)
 	add("Torso", Vector3.new(2.08, 0.22, 1.08), CFrame.new(0, -0.85, 0), look.edge, METAL)
 	for index = 1, 6 do
@@ -179,6 +210,50 @@ local function pieces(skin: string, look: Look): { Piece }
 			look.accent,
 			shine
 		)
+	end
+	-- What is under the cloak: a fitted leather coat with a seam and lapels, a belt with a buckle and a pouch,
+	-- greaves, bound boots and gauntlets. Close to the body, so the outline of a Beast stays what it was.
+	local coat = look.body:Lerp(look.cloth, 0.3)
+	add("Torso", Vector3.new(2.05, 1.62, 1.03), CFrame.new(0, 0.14, 0), coat, LEATHER)
+	add("Torso", Vector3.new(0.05, 1.5, 0.05), CFrame.new(0, 0.12, -0.52), look.edge:Lerp(coat, 0.45), METAL)
+	add("Torso", Vector3.new(0.42, 0.3, 0.1), CFrame.new(0, -0.85, -0.56), look.metal, METAL)
+	add("Torso", Vector3.new(0.2, 0.12, 0.05), CFrame.new(0, -0.85, -0.63), look.accent, shine)
+	add("Torso", Vector3.new(0.34, 0.4, 0.2), CFrame.new(0.72, -0.98, -0.56), dark, LEATHER)
+	for _, side in { -1, 1 } do
+		add(
+			"Torso",
+			Vector3.new(0.34, 1.1, 0.07),
+			CFrame.new(side * 0.6, 0.34, -0.53) * angles(0, 0, side * math.rad(9)),
+			look.cloth,
+			LEATHER
+		)
+		add("Head", Vector3.new(0.06, 1.2, 0.1), CFrame.new(side * 0.66, -0.02, -0.68), look.edge, METAL)
+		local arm = if side < 0 then "Left Arm" else "Right Arm"
+		local leg = if side < 0 then "Left Leg" else "Right Leg"
+		-- Gauntlet: two overlapping plates on the outside of the forearm and a ridge over the knuckles.
+		for index = 0, 1 do
+			add(
+				arm,
+				Vector3.new(0.14, 0.42, 0.86 - index * 0.12),
+				CFrame.new(side * 0.54, -0.26 - index * 0.36, 0) * angles(0, 0, side * math.rad(5)),
+				look.metal:Lerp(look.head, index * 0.25),
+				METAL
+			)
+		end
+		add(arm, Vector3.new(1.04, 0.34, 1.04), CFrame.new(0, -0.8, 0), dark, LEATHER)
+		add(arm, Vector3.new(0.8, 0.12, 0.14), CFrame.new(0, -0.9, -0.52), look.edge, METAL)
+		-- Greave with a knee cop, then the boot.
+		add(leg, Vector3.new(0.62, 0.74, 0.12), CFrame.new(0, -0.28, -0.54), look.metal, METAL)
+		add(
+			leg,
+			Vector3.new(0.4, 0.4, 0.12),
+			CFrame.new(0, 0.16, -0.57) * angles(0, 0, math.rad(45)),
+			look.metal:Lerp(look.edge, 0.3),
+			METAL
+		)
+		add(leg, Vector3.new(1.05, 0.3, 1.05), CFrame.new(0, -0.6, 0), dark, LEATHER)
+		add(leg, Vector3.new(1.06, 0.14, 1.12), CFrame.new(0, -0.94, -0.02), dark:Lerp(Color3.new(), 0.4))
+		add(leg, Vector3.new(1.07, 0.06, 1.07), CFrame.new(0, -0.44, 0), look.edge:Lerp(dark, 0.3), METAL)
 	end
 
 	if skin == "Default" then
@@ -208,7 +283,8 @@ local function pieces(skin: string, look: Look): { Piece }
 				"Torso",
 				Vector3.new(2.06, 0.13, 1.06),
 				CFrame.new(0, y, 0) * angles(0, 0, math.rad(if index == 2 then -9 else 7)),
-				look.head
+				look.head,
+				LEATHER
 			)
 		end
 		add(
@@ -228,7 +304,7 @@ local function pieces(skin: string, look: Look): { Piece }
 					CFrame.new(side * (0.16 + index * 0.02), 1.12 - index * 0.14, -0.35 + index * 0.45)
 						* angles(math.rad(-14 + index * 14), 0, -side * math.rad(10)),
 					look.metal,
-					Enum.Material.Basalt
+					LAVA
 				)
 				add(
 					"Head",
@@ -276,6 +352,40 @@ local function pieces(skin: string, look: Look): { Piece }
 				NEON
 			)
 		end
+		-- Obsidian: plates that never quite meet, with the fire showing between them.
+		for _, side in { -1, 1 } do
+			local limb = if side < 0 then "Left Leg" else "Right Leg"
+			add(
+				"Torso",
+				Vector3.new(0.52, 0.56, 0.14),
+				CFrame.new(side * 0.72, 0.62, -0.57) * angles(0, 0, side * math.rad(-12)),
+				look.metal,
+				LAVA
+			)
+			add(
+				"Torso",
+				Vector3.new(0.44, 0.62, 0.14),
+				CFrame.new(side * 0.76, -0.12, -0.57) * angles(0, 0, side * math.rad(10)),
+				look.metal,
+				LAVA
+			)
+			add(
+				"Torso",
+				Vector3.new(0.42, 0.05, 0.08),
+				CFrame.new(side * 0.74, 0.27, -0.55),
+				look.accent,
+				NEON
+			)
+			add(limb, Vector3.new(0.5, 0.36, 0.1), CFrame.new(0, 0.66, -0.54), look.metal, LAVA)
+			add(
+				"Torso",
+				Vector3.new(0.5, 1.1, 0.1),
+				CFrame.new(side * 0.5, 0.35, 0.72) * angles(0, 0, side * math.rad(8)),
+				look.metal,
+				LAVA
+			)
+		end
+		add("Torso", Vector3.new(0.06, 1.2, 0.08), CFrame.new(0, 0.35, 0.72), look.accent, NEON)
 		for index = -2, 2 do
 			add(
 				"Torso",
@@ -294,7 +404,7 @@ local function pieces(skin: string, look: Look): { Piece }
 					* angles(0, math.rad(45), 0)
 					* angles(0, 0, -math.rad(spec[3])),
 				look.accent,
-				GLASS
+				ICE
 			)
 		end
 		for _, side in { -1, 1 } do
@@ -302,14 +412,44 @@ local function pieces(skin: string, look: Look): { Piece }
 				"Head",
 				Vector3.new(0.34, 0.62, 0.14),
 				CFrame.new(side * 0.52, -0.24, -0.6) * angles(0, side * 0.5, side * math.rad(18)),
-				look.metal
+				look.metal,
+				ICE
 			)
+			-- Facets: the breastplate is four flat faces turned a little from each other.
+			for index = 0, 1 do
+				add(
+					"Torso",
+					Vector3.new(0.62, 0.66, 0.14),
+					CFrame.new(side * 0.6, 0.5 - index * 0.62, -0.55)
+						* angles(math.rad(if index == 0 then 9 else -9), side * math.rad(-12), 0),
+					look.metal:Lerp(look.accent, index * 0.35),
+					ICE
+				)
+			end
+			local limb = if side < 0 then "Left Leg" else "Right Leg"
+			add(
+				limb,
+				Vector3.new(0.5, 0.6, 0.14),
+				CFrame.new(side * 0.1, 0.6, -0.53) * angles(math.rad(6), side * math.rad(-10), 0),
+				look.metal,
+				ICE
+			)
+			-- Icicles under the pauldrons.
+			for index = -1, 1 do
+				add(
+					if side < 0 then "Left Arm" else "Right Arm",
+					Vector3.new(0.12, 0.36 - math.abs(index) * 0.1, 0.12),
+					CFrame.new(side * 0.62, 0.32, index * 0.34) * angles(0, math.rad(45), 0),
+					look.edge,
+					ICE
+				)
+			end
 			add(
 				"Torso",
 				Vector3.new(0.2, 1.15, 0.7),
 				CFrame.new(side * 0.95, 1.3, 0.05) * angles(0, 0, -side * math.rad(26)),
 				look.accent,
-				GLASS
+				ICE
 			)
 			local arm = if side < 0 then "Left Arm" else "Right Arm"
 			local tall = if side < 0 then 0.55 else 0.95
@@ -319,7 +459,7 @@ local function pieces(skin: string, look: Look): { Piece }
 					Vector3.new(0.26, tall - index * 0.25, 0.26),
 					CFrame.new(side * (0.3 - index * 0.45), 1.1 + tall / 2, 0) * angles(0, math.rad(45), 0),
 					look.accent,
-					GLASS
+					ICE
 				)
 			end
 		end
@@ -328,7 +468,8 @@ local function pieces(skin: string, look: Look): { Piece }
 				"Torso",
 				Vector3.new(0.22, 0.5, 0.6 - index * 0.1),
 				CFrame.new(0, 0.85 - index * 0.5, 0.85) * angles(math.rad(35), 0, 0),
-				look.edge
+				look.edge,
+				ICE
 			)
 		end
 	elseif skin == "Electric" then
@@ -354,7 +495,36 @@ local function pieces(skin: string, look: Look): { Piece }
 					if index % 2 == 0 then NEON else METAL
 				)
 			end
-			add("Torso", Vector3.new(0.5, 0.7, 0.1), CFrame.new(side * 0.68, 0.2, -0.54), look.cloth)
+			-- Close black armour, each plate with one strip of light along its lower edge.
+			for index = 0, 1 do
+				local at = CFrame.new(side * 0.6, 0.52 - index * 0.62, -0.56)
+					* angles(0, 0, side * math.rad(8 - index * 16))
+				add("Torso", Vector3.new(0.66, 0.5, 0.12), at, look.metal, METAL)
+				add(
+					"Torso",
+					Vector3.new(0.56, 0.045, 0.06),
+					at * CFrame.new(0, -0.27, -0.03),
+					look.accent,
+					NEON
+				)
+			end
+			add(
+				if side < 0 then "Left Leg" else "Right Leg",
+				Vector3.new(0.06, 1.1, 0.06),
+				CFrame.new(side * 0.52, 0.2, 0),
+				look.accent,
+				NEON
+			)
+			add("Head", Vector3.new(0.06, 0.06, 1.1), CFrame.new(side * 0.83, 0.12, 0.05), look.accent, NEON)
+		end
+		for index = 0, 3 do -- a spine of insulators
+			add(
+				"Torso",
+				Vector3.new(0.5 - index * 0.06, 0.14, 0.16),
+				CFrame.new(0, 0.8 - index * 0.34, 0.76),
+				if index % 2 == 0 then look.metal else look.accent,
+				if index % 2 == 0 then METAL else NEON
+			)
 		end
 		for index = -1, 1 do -- the visor
 			add(
@@ -408,7 +578,7 @@ local function pieces(skin: string, look: Look): { Piece }
 		for _, side in { -1, 1 } do
 			local collar = CFrame.new(side * 0.95, 1.5, 0.28)
 				* angles(math.rad(8), side * math.rad(18), -side * math.rad(24))
-			add("Torso", Vector3.new(0.14, 1.7, 1.2), collar, look.metal)
+			add("Torso", Vector3.new(0.14, 1.7, 1.2), collar, look.metal, METAL)
 			add(
 				"Torso",
 				Vector3.new(0.05, 1.6, 1.08),
@@ -422,7 +592,8 @@ local function pieces(skin: string, look: Look): { Piece }
 			"Torso",
 			Vector3.new(1.9, 1.5, 0.14),
 			CFrame.new(0, 1.45, 0.84) * angles(math.rad(14), 0, 0),
-			look.metal
+			look.metal,
+			METAL
 		)
 		add(
 			"Torso",
@@ -436,14 +607,38 @@ local function pieces(skin: string, look: Look): { Piece }
 			Vector3.new(2.3, 1.7, 0.12),
 			CFrame.new(0, -1.45, 0.82) * angles(math.rad(-10), 0, 0),
 			look.cloth,
-			FABRIC
+			FABRIC,
+			true
 		)
+		-- Black iron over the coat, engraved, and a garnet at each shoulder.
+		for _, side in { -1, 1 } do
+			add(
+				"Torso",
+				Vector3.new(0.62, 1.05, 0.12),
+				CFrame.new(side * 0.56, 0.2, -0.57) * angles(0, 0, side * math.rad(7)),
+				look.metal,
+				METAL
+			)
+			add(
+				"Torso",
+				Vector3.new(0.05, 0.9, 0.05),
+				CFrame.new(side * 0.56, 0.2, -0.64) * angles(0, 0, side * math.rad(7)),
+				look.edge
+			)
+			add(
+				if side < 0 then "Left Arm" else "Right Arm",
+				Vector3.new(0.12, 0.26, 0.26),
+				CFrame.new(side * 0.82, 0.86, 0) * angles(math.rad(45), 0, 0),
+				look.accent,
+				ICE
+			)
+		end
 		add(
 			"Torso",
 			Vector3.new(0.4, 0.4, 0.2),
 			CFrame.new(0, 0.88, -0.68) * angles(0, 0, math.rad(45)),
 			look.accent,
-			GLASS
+			ICE
 		)
 	end
 	return list
@@ -466,6 +661,21 @@ local function paint(model: Model, colors: { [string]: Color3 })
 	end
 end
 
+local function hold(limb: BasePart, part: Part, at: CFrame, hangs: boolean)
+	if hangs then
+		local weld = Instance.new("Weld")
+		weld.Name = "Hang"
+		weld.Part0, weld.Part1 = limb, part
+		weld.C0 = at
+		weld.Parent = part
+	else
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = limb
+		weld.Part1 = part
+		weld.Parent = part
+	end
+end
+
 -- The plain figure everybody starts as.
 function Outfits.plain(model: Model)
 	local c = Outfits.noob
@@ -477,10 +687,89 @@ function Outfits.plain(model: Model)
 		["Left Leg"] = c.legs,
 		["Right Leg"] = c.legs,
 	})
-	local old = model:FindFirstChild("Outfit")
-	if old then
-		old:Destroy()
+	for _, name in { "Outfit", "Clothes" } do
+		local old = model:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
 	end
+end
+
+local function add(
+	model: Model,
+	limb: string,
+	size: Vector3,
+	at: CFrame,
+	color: Color3,
+	surface: string?
+): Part?
+	local on = model:FindFirstChild(limb)
+	if not on or not on:IsA("BasePart") then
+		return nil
+	end
+	local part = Instance.new("Part")
+	part.Size, part.Color = size, color
+	part.Material = if surface then (Enum.Material :: any)[Materials.BASE[surface]] else SMOOTH
+	part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	part.CanCollide, part.CanQuery, part.CanTouch, part.Massless = false, false, false, true
+	part.CFrame = on.CFrame * at
+	Materials.apply(part, surface, color)
+	hold(on, part, at, false)
+	return part
+end
+
+-- The blocky figure's own clothes: a collar, cuffs, a belt, a pocket, turn-ups and shoes. The same colours as
+-- the figure, so it is still that figure. A Beast's costume takes them off again.
+function Outfits.clothe(model: Model)
+	local c = Outfits.noob
+	local clothes = Instance.new("Model")
+	clothes.Name = "Clothes"
+	local pale, deep = c.torso:Lerp(Color3.new(1, 1, 1), 0.16), c.torso:Lerp(Color3.new(), 0.3)
+	local hem, shoe = c.legs:Lerp(Color3.new(), 0.28), rgb(46, 40, 38)
+	local cloth = "prop.cloth.linen"
+	local list: { any } = {
+		{ "Torso", Vector3.new(0.06, 1.3, 0.04), CFrame.new(0, 0.1, -0.52), deep },
+		{ "Torso", Vector3.new(0.5, 0.46, 0.05), CFrame.new(0.5, 0.36, -0.52), pale, cloth },
+		{ "Torso", Vector3.new(2.03, 0.2, 1.03), CFrame.new(0, -0.88, 0), shoe, "prop.leather" },
+		{ "Torso", Vector3.new(0.3, 0.24, 0.06), CFrame.new(0, -0.88, -0.53), rgb(170, 134, 74) },
+	}
+	for index = 0, 2 do
+		table.insert(list, {
+			"Torso",
+			Vector3.new(0.1, 0.1, 0.05),
+			CFrame.new(0, 0.55 - index * 0.42, -0.54),
+			pale,
+		})
+	end
+	for _, side in { -1, 1 } do
+		local arm = if side < 0 then "Left Arm" else "Right Arm"
+		local leg = if side < 0 then "Left Leg" else "Right Leg"
+		for _, item: any in
+			{
+				{
+					"Torso",
+					Vector3.new(0.56, 0.22, 0.12),
+					CFrame.new(side * 0.3, 0.92, -0.5) * angles(0, 0, side * math.rad(20)),
+					pale,
+					cloth,
+				},
+				{ arm, Vector3.new(1.04, 0.74, 1.04), CFrame.new(0, 0.66, 0), c.torso, cloth },
+				{ arm, Vector3.new(1.07, 0.12, 1.07), CFrame.new(0, 0.3, 0), deep, cloth },
+				{ leg, Vector3.new(1.04, 0.14, 1.04), CFrame.new(0, -0.5, 0), hem, cloth },
+				{ leg, Vector3.new(1.03, 0.36, 1.08), CFrame.new(0, -0.78, -0.02), shoe, "prop.leather" },
+				{ leg, Vector3.new(1.06, 0.1, 1.14), CFrame.new(0, -0.96, -0.03), rgb(206, 198, 178) },
+			}
+		do
+			table.insert(list, item)
+		end
+	end
+	for _, item in list do
+		local part = add(model, item[1], item[2], item[3], item[4], item[5])
+		if part then
+			part.Parent = clothes
+		end
+	end
+	clothes.Parent = model
 end
 
 -- The colours of one bare Beast arm, for the hand its own player sees.
@@ -513,6 +802,7 @@ function Outfits.beast(model: Model, skin: string)
 	local outfit = Instance.new("Model")
 	outfit.Name = "Outfit"
 	outfit:SetAttribute("Skin", skin)
+	outfit:AddTag("BeastOutfit") -- the screens that may see it add its movement (CosmeticsController)
 	for _, piece in pieces(skin, look) do
 		local limb = model:FindFirstChild(piece.limb)
 		if limb and limb:IsA("BasePart") then
@@ -527,10 +817,8 @@ function Outfits.beast(model: Model, skin: string)
 			part.CanTouch = false
 			part.Massless = true
 			part.CFrame = limb.CFrame * piece.at
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = limb
-			weld.Part1 = part
-			weld.Parent = part
+			Materials.apply(part, piece.surface, piece.color)
+			hold(limb, part, piece.at, piece.hangs)
 			part.Parent = outfit
 		end
 	end

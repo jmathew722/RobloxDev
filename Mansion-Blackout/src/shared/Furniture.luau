@@ -179,6 +179,11 @@ define("bookshelf", 7, 1.8, true, function()
 		books(-3.05, 3.05, y, 0.56, 0.32, 1.9, row * 13)
 	end
 	detail(0, 9.5, 0.05, 7.3, 0.35, 2, "wood", "Wood")
+	detail(0, 9.32, 0.78, 6.9, 0.12, 0.3, "brass", "Metal")
+	for _, x in { -3.3, 3.3 } do
+		detail(x, 0.01, 0.7, 0.5, 0.5, 0.53, "wood", "Wood")
+		detail(x, 8.87, 0.7, 0.5, 0.3, 0.52, "wood", "Wood")
+	end
 end)
 
 define("stacks", 11, 2, false, function()
@@ -220,6 +225,11 @@ define("wardrobe", 6.4, 4, true, function()
 		detail(-1.5, y + 0.3, 2.07, 1.6, 2.8, 0.06, "wood", "Wood")
 	end
 	knob(-0.4, 4.35, 2.05, 0.3, "brass")
+	detail(-0.4, 4.2, 1.98, 0.2, 0.6, 0.06, "brass", "Metal")
+	for _, y in { 1.2, 4.4, 7.6 } do -- hinges
+		detail(-2.86, y, 1.98, 0.16, 0.42, 0.08, "brass", "Metal")
+	end
+	detail(0, 9.32, 1.98, 6.3, 0.12, 0.34, "wood", "Wood")
 	detail(0, 7.9, 0, 5.8, 0.18, 0.18, "brass", "Metal", "rollx")
 end)
 
@@ -247,6 +257,12 @@ define("fireplace", 9, 2.4, true, function()
 	end
 	detail(0, 0, 1.25, 8.9, 0.25, 0.5, "marble", "Marble")
 	detail(0, 0.25, 1.05, 4.6, 3.8, 0.1, "black", "SmoothPlastic")
+	detail(0, 6.42, 1.3, 9.2, 0.1, 0.3, "brass", "Metal")
+	for _, x in { -3.7, 3.7 } do -- fluting on the pilasters
+		for step = -1, 1 do
+			detail(x + step * 0.32, 0.9, 1.31, 0.12, 4.8, 0.04, "stone", "Marble")
+		end
+	end
 	detail(0, 4.05, 1.15, 6.2, 0.6, 0.3, "marble", "Marble")
 	detail(0, 0.5, 1.2, 3, 0.5, 0.5, "darkwood", "Wood", "rollx")
 	detail(0.2, 0.85, 1.15, 2.4, 0.45, 0.45, "wood", "Wood", "rollx")
@@ -282,6 +298,8 @@ define("dresser", 5.5, 2.2, true, function()
 			knob(x + 0.5, 1.05 + row * 1.1, 1.02, 0.2, "brass")
 		end
 	end
+	detail(0, 3.94, 1.02, 5.3, 0.1, 0.1, "brass", "Metal")
+	detail(0, 4.25, 0.1, 1.5, 0.03, 1.1, "linen", "Carpet")
 	tableLamp(-1.8, 4.25, 0)
 	vase(1.7, 4.25, 0)
 end)
@@ -349,6 +367,9 @@ define("clock", 2.4, 1.8, true, function()
 	post(0, 3.7, 0.7, 0.08, 2.4, "brass", "Metal")
 	dial(0, 3.5, 0.67, 0.7, 0.1, "brass", "Metal")
 	detail(0, 0.4, 0.93, 1.7, 1.4, 0.06, "wood", "Wood")
+	for _, x in { -1.02, 1.02 } do -- a slim column each side of the face
+		post(x, 6.95, 0.86, 0.16, 2.1, "brass", "Metal")
+	end
 end)
 
 define("desk", 7, 3.4, false, function()
@@ -360,7 +381,11 @@ define("desk", 7, 3.4, false, function()
 			knob(x, 0.52 + row * 0.92, 1.52, 0.18, "brass")
 		end
 	end
-	detail(0, 3.5, 0.4, 2.6, 0.05, 1.7, "moss", "Carpet")
+	for _, side in { -1, 1 } do -- a brass line let into the edge
+		detail(0, 3.2, side * 1.7, 6.9, 0.08, 0.04, "brass", "Metal")
+	end
+	detail(0, 3.5, 0.4, 2.8, 0.03, 1.9, "darkwood", "Leather")
+	detail(0, 3.51, 0.4, 2.6, 0.045, 1.7, "moss", "Carpet")
 	detail(0.1, 3.55, 0.4, 1.1, 0.03, 1.3, "cream", "SmoothPlastic")
 	tableLamp(-2.6, 3.5, -0.7)
 	detail(2.5, 3.5, -0.5, 1.1, 0.25, 1.4, "book", "Leather")
@@ -374,6 +399,9 @@ define("table", 6, 4, false, function()
 	post(0, 0, 0, 2.4, 0.35, "darkwood", "Wood")
 	post(0, 2.45, 0, 2, 0.35, "darkwood", "Wood")
 	detail(0, 3.2, 0, 5.9, 0.04, 1.4, "curtain", "Carpet")
+	for _, side in { -1, 1 } do
+		detail(0, 2.72, side * 1.9, 5.6, 0.12, 0.1, "darkwood", "Wood")
+	end
 	vase(0, 3.24, 0)
 	for _, x in { -2, 2 } do
 		post(x, 3.24, 0.1, 0.8, 0.08, "cream", "SmoothPlastic")
@@ -449,6 +477,12 @@ local function upholstered(
 		detail(x, 2.1, -0.45, size - 0.12, backTop - 2.5, 0.5, light, cloth)
 	end
 	detail(0, backTop - 0.25, -1.1, inner + 0.3, 0.6, 0.6, color, cloth, "rollx")
+	-- A row of buttons in the back, and a line of brass nails along the front.
+	for index = 1, seats * 2 do
+		local x = -inner / 2 + inner / (seats * 2) * (index - 0.5)
+		detail(x, backTop - 0.95, -0.24, 0.13, 0.13, 0.13, "brass", "Metal", "ball")
+	end
+	detail(0, 0.46, 1.6, width - 0.3, 0.07, 0.05, "brass", "Metal")
 	legs(width / 2 - 0.4, 1.3, 0.4, 0.4, "darkwood")
 end
 define("sofa", 8, 3.4, false, function()
@@ -542,6 +576,8 @@ end)
 define("plant", 2.8, 2.8, false, function()
 	outlined(0, 0, 0, 2.1, 1.7, 2.1, "clay", "Sandstone", "cylinder")
 	post(0, 1.7, 0, 2.4, 0.3, "clay", "Sandstone")
+	post(0, 1.9, 0, 2.05, 0.13, "trunk", "Sandstone")
+	post(0, 0, 0, 2.3, 0.16, "clay", "Sandstone")
 	outlined(0, 2, 0, 2.2, 4.8, 2.2, "leaf", "Grass", "cylinder")
 	for index, y in { 2, 3.2, 4.4 } do
 		local color = if index % 2 == 0 then "leaf2" else "leaf"
@@ -696,10 +732,13 @@ define("bed", 7, 9, true, function()
 	end
 	detail(0, 1.55, 1.35, 6.6, 1.2, 5.35, "fabric", "Carpet")
 	detail(0, 1.6, -1.65, 6.66, 1.24, 0.7, "fabric2", "Carpet")
+	detail(0, 1.62, -1.25, 6.68, 1.24, 0.1, "linen2", "Carpet")
+	detail(0, 6.4, -4.2, 7.1, 0.25, 0.62, "wood", "Wood")
 	for _, x in { -1.6, 1.6 } do
 		detail(x, 2.6, -3, 2.7, 0.6, 1.5, "linen", "Carpet")
 		detail(x, 2.75, -2.7, 2.1, 0.55, 1.1, "fabric2", "Carpet")
 		detail(x, 2.6, -3.93, 2.7, 3, 0.06, "wood", "Wood")
+		detail(x, 3, -3.9, 2.1, 2.2, 0.06, "darkwood", "Wood")
 	end
 end)
 
@@ -765,6 +804,11 @@ define("trunk", 4.6, 2.8, false, function()
 		detail(x, 1.8, 0, 0.4, 0.96, 2.8, "brass", "Metal")
 	end
 	detail(0, 1.35, 1.32, 0.6, 0.75, 0.14, "brass", "Metal")
+	for _, x in { -2.15, 2.15 } do -- corners
+		for _, z in { -1.22, 1.22 } do
+			detail(x, 0.02, z, 0.36, 0.36, 0.36, "brass", "Metal")
+		end
+	end
 	for _, side in { -1, 1 } do
 		detail(side * 2.24, 0.9, 0, 0.16, 0.2, 0.9, "brass", "Metal")
 	end

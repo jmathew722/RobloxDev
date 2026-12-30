@@ -4,6 +4,37 @@ local MapLayout = require("../src/shared/MapLayout")
 local MapValidator = require("../src/shared/MapValidator")
 
 local problems = {}
+-- Everything that stands in anybody's way, or that the Beast sees outlined, added up. V11 only changed looks:
+-- these are the V10 house's own numbers. A real map change has to change them here, on purpose.
+local SOLID = {
+	Compact = "133 608984310",
+	Medium = "248 1280572270",
+	LargerMedium = "568 1043294455",
+}
+local function solids(layout): string
+	local count, sum = 0, 0
+	local function mix(list)
+		for _, value in list do
+			sum = (sum * 31 + math.round(value * 1000)) % 2147483647
+		end
+	end
+	for _, box in layout.boxes do
+		if box.kind ~= "trim" then
+			count += 1
+			mix({ box.x, box.y, box.z, box.sx, box.sy, box.sz, #(box.group or ""), #(box.shape or "") })
+		end
+	end
+	for _, edge in layout.edges do
+		mix({ edge.x, edge.y, edge.z, edge.length })
+	end
+	for _, spot in layout.hiderSpawns do
+		mix({ spot.x, spot.y, spot.z })
+	end
+	for _, light in layout.lights do
+		mix({ light.x, light.y, light.z, light.range })
+	end
+	return `{count} {sum}`
+end
 for _, text in MapValidator.checkFurniture(MapLayout.furniture) do
 	table.insert(problems, text)
 end
@@ -13,6 +44,9 @@ for _, id in { "Compact", "Medium", "LargerMedium" } do
 	local report = MapValidator.check(layout, MapLayout.stairRect)
 	for _, text in report.problems do
 		table.insert(problems, `{id}: {text}`)
+	end
+	if solids(layout) ~= SOLID[id] then
+		table.insert(problems, `{id}: solid parts, outlines, spawns or lamps have changed: {solids(layout)}`)
 	end
 	local x0, x1, z0, z1, rooms, floors = math.huge, -math.huge, math.huge, -math.huge, 0, {}
 	for _, room in layout.rooms do

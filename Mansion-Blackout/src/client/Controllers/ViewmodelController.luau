@@ -5,11 +5,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
+local Materials = require(ReplicatedStorage.Shared.Visuals.Materials)
 local Outfits = require(ReplicatedStorage.Shared.Outfits)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
+local Quality = require(script.Parent.Parent.Quality)
 local PunchMotion = require(script.Parent.Parent.PunchMotion)
 local Theme = require(script.Parent.Parent.UI.Theme)
 local VisionController = require(script.Parent.VisionController)
@@ -32,7 +34,10 @@ local REST: { [string]: CFrame } = {
 	FlashStep = CFrame.new(1.35, -1.05, -2.6) * CFrame.Angles(math.rad(12), math.rad(16), 0),
 }
 
+local LEATHER, STEEL = "skin.leather.charcoal", "mansion.metal.steel"
+
 local model: Model? = nil
+local accents: { [BasePart]: Color3 } = {} -- what glows a little, and its own colour
 local fists: { { hand: Model, side: number } } = {} -- only for the Fist: the right one, then the left
 local raisedAt = 0 -- when this one came up into view
 local shown = "" -- which weapon, skin and round the model is for
@@ -40,19 +45,15 @@ local lastJab, lastSwing, lastKick, sweepUntil = -10, -10, -10, 0
 local sway = Vector2.zero
 local lastLook: CFrame? = nil
 
-local function piece(
-	parent: Model,
-	size: Vector3,
-	at: CFrame,
-	color: Color3,
-	material: Enum.Material?,
-	shape: Enum.PartType?
-)
+local function piece(parent: Model, size: Vector3, at: CFrame, color: Color3, surface: string?, name: string?)
 	local part = Instance.new("Part")
 	part.Size, part.CFrame, part.Color = size, at, color
-	part.Material = material or Enum.Material.SmoothPlastic
-	if shape then
-		part.Shape = shape
+	part.Material = if surface
+		then (Enum.Material :: any)[Materials.BASE[surface]]
+		else Enum.Material.SmoothPlastic
+	Materials.apply(part, surface, color)
+	if name then
+		part.Name = name
 	end
 	part.Parent = parent
 end
@@ -64,29 +65,75 @@ local function addHand(parent: Model, frame: CFrame, skin: any, side: number)
 	-- The skins are nearly black, and so is everything round them: a little lighter, or it cannot be seen.
 	local limb = look.limb:Lerp(Color3.new(1, 1, 1), 0.32)
 	local metal = look.metal:Lerp(Color3.new(1, 1, 1), 0.1)
-	piece(parent, Vector3.new(0.6, 0.52, 0.56), frame, limb)
+	local strap = look.limb:Lerp(Color3.new(1, 1, 1), 0.16)
+	piece(parent, Vector3.new(0.6, 0.52, 0.56), frame, limb, LEATHER)
 	for finger = 0, 3 do
 		local x = -0.225 + finger * 0.15
-		piece(parent, Vector3.new(0.135, 0.2, 0.2), frame * CFrame.new(x, 0.12, -0.33), limb)
-		piece(parent, Vector3.new(0.135, 0.22, 0.16), frame * CFrame.new(x, -0.09, -0.32), limb)
-		piece(
-			parent,
-			Vector3.new(0.11, 0.07, 0.13),
-			frame * CFrame.new(x, 0.25, -0.27),
-			metal,
-			Enum.Material.Metal
-		)
+		piece(parent, Vector3.new(0.135, 0.2, 0.2), frame * CFrame.new(x, 0.12, -0.33), limb, LEATHER)
+		piece(parent, Vector3.new(0.135, 0.22, 0.16), frame * CFrame.new(x, -0.09, -0.32), limb, LEATHER)
+		piece(parent, Vector3.new(0.11, 0.07, 0.13), frame * CFrame.new(x, 0.25, -0.27), metal, STEEL)
 	end
 	piece(
 		parent,
 		Vector3.new(0.17, 0.17, 0.42),
 		frame * CFrame.new(-0.34 * side, -0.06, -0.12) * CFrame.Angles(0, -0.35 * side, 0),
-		limb
+		limb,
+		LEATHER
 	)
-	piece(parent, Vector3.new(0.5, 0.46, 0.5), frame * CFrame.new(0, -0.01, 0.5), limb)
-	piece(parent, Vector3.new(0.68, 0.62, 0.2), frame * CFrame.new(0, 0, 0.62), look.accent)
-	piece(parent, Vector3.new(0.72, 0.66, 1.3), frame * CFrame.new(0, 0, 1.36), metal, Enum.Material.Metal)
-	piece(parent, Vector3.new(0.78, 0.12, 1.2), frame * CFrame.new(0, 0.33, 1.36), look.edge:Lerp(metal, 0.4))
+	-- A plate over the back of the hand with the skin's own mark in it.
+	piece(parent, Vector3.new(0.46, 0.06, 0.34), frame * CFrame.new(0, 0.28, 0.04), metal, STEEL)
+	piece(
+		parent,
+		Vector3.new(0.13, 0.04, 0.13),
+		frame * CFrame.new(0, 0.32, 0.04) * CFrame.Angles(0, math.rad(45), 0),
+		look.accent,
+		nil,
+		"Accent"
+	)
+	piece(parent, Vector3.new(0.5, 0.46, 0.5), frame * CFrame.new(0, -0.01, 0.5), limb, LEATHER)
+	piece(parent, Vector3.new(0.68, 0.62, 0.12), frame * CFrame.new(0, 0, 0.58), look.accent, nil, "Accent")
+	piece(parent, Vector3.new(0.7, 0.64, 0.1), frame * CFrame.new(0, 0, 0.7), strap, LEATHER)
+	-- The gauntlet: three plates that overlap towards the elbow, and the skin's own trim along the top.
+	for index = 0, 2 do
+		piece(
+			parent,
+			Vector3.new(0.7 + index * 0.02, 0.64 + index * 0.02, 0.48),
+			frame * CFrame.new(0, 0, 0.98 + index * 0.4) * CFrame.Angles(math.rad(-3), 0, 0),
+			metal:Lerp(look.limb, index * 0.22),
+			STEEL
+		)
+	end
+	piece(
+		parent,
+		Vector3.new(0.3, 0.1, 1.16),
+		frame * CFrame.new(0, 0.35, 1.38),
+		look.edge:Lerp(metal, 0.4),
+		STEEL
+	)
+	if skin == "Fire" then -- embers between the plates
+		for index = 0, 1 do
+			local at = frame * CFrame.new(0, 0.02, 1.2 + index * 0.4)
+			piece(parent, Vector3.new(0.745, 0.6, 0.045), at, look.accent, nil, "Accent")
+		end
+	elseif skin == "Ice" then -- three short spines
+		for index = 0, 2 do
+			piece(
+				parent,
+				Vector3.new(0.12, 0.3 - index * 0.05, 0.16),
+				frame * CFrame.new(0.2 * side, 0.45, 1 + index * 0.36) * CFrame.Angles(math.rad(24), 0, 0),
+				look.accent,
+				"skin.ice"
+			)
+		end
+	elseif skin == "Electric" then -- a strip down each side
+		for _, edge in { -1, 1 } do
+			local at = frame * CFrame.new(edge * 0.375, 0.08, 1.36)
+			piece(parent, Vector3.new(0.03, 0.06, 1.1), at, look.accent, nil, "Accent")
+		end
+	elseif skin == "DarkLord" then
+		local at = frame * CFrame.new(0, 0.42, 1.05) * CFrame.Angles(0, math.rad(45), 0)
+		piece(parent, Vector3.new(0.17, 0.1, 0.17), at, look.accent, nil, "Accent")
+	end
 end
 
 local function build(weapon: string, skin: any): Model
@@ -102,7 +149,7 @@ local function build(weapon: string, skin: any): Model
 		grip *= CFrame.Angles(-math.pi / 2, 0, 0)
 	end
 	hand.CFrame = grip:Inverse()
-	local tool = WeaponModels.build(hand, weapon)
+	local tool = WeaponModels.build(hand, weapon, skin)
 	if tool then
 		for _, item in tool:GetDescendants() do
 			if item:IsA("WeldConstraint") or item:IsA("Light") then
@@ -133,6 +180,9 @@ local function build(weapon: string, skin: any): Model
 	hand:Destroy()
 	for _, item in result:GetDescendants() do
 		if item:IsA("BasePart") then
+			if item.Name == "Accent" or item.Name == "Nozzle" then
+				accents[item] = item.Color
+			end
 			item.Anchored = true
 			if item.Material == Enum.Material.Neon then
 				item.Material = Enum.Material.SmoothPlastic -- in this picture a glow only bleaches the colour
@@ -234,6 +284,7 @@ local function clear()
 		model = nil
 	end
 	table.clear(fists)
+	table.clear(accents)
 	shown = ""
 	lastLook, sway = nil, Vector2.zero
 end
@@ -279,6 +330,11 @@ local function draw(dt: number)
 		punch(os.clock(), trail)
 	else
 		current:PivotTo(trail * pose(weapon, character:GetAttribute("BeastAction"), os.clock()))
+	end
+	-- The skin's lights breathe slowly. One rate for everything: it says nothing about anybody.
+	local breath = if Theme.reducedFlashes or not Quality.rich() then 0 else math.sin(os.clock() * 1.9) * 0.1
+	for item, color in accents do
+		item.Color = color:Lerp(if breath > 0 then Color3.new(1, 1, 1) else Color3.new(), math.abs(breath))
 	end
 	if current.Parent ~= VisionController.hands() then
 		current.Parent = VisionController.hands()

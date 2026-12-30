@@ -2,6 +2,9 @@
 -- An Angel's wings and halo. Two mirrored wings, each a shoulder, an elbow and a wrist carrying three
 -- layers of feathers: long ones at the hand, shorter ones along the arm, and a soft row over the top. They
 -- are only drawn, one set per Angel, on each screen that may see it: nothing collides with them.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Materials = require(ReplicatedStorage.Shared.Visuals.Materials)
+local Quality = require(script.Parent.Quality)
 local Rings = require(script.Parent.Rings)
 local Theme = require(script.Parent.UI.Theme)
 
@@ -21,7 +24,8 @@ local CLOSED, OPEN =
 type Feather = {
 	part: Part,
 	glow: Part?,
-	layer: string, -- Primary | Secondary | Covert
+	quill: Part?,
+	layer: string, -- Primary | Secondary | Covert | Down
 	share: number, -- 0 to 1 along its layer
 	length: number,
 }
@@ -42,14 +46,16 @@ export type Rig = {
 local function round(size: Vector3, color: Color3): Part
 	local item = Rings.part(size, color)
 	item.Material = Enum.Material.SmoothPlastic
+	Materials.apply(item, "skin.feather", color)
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Sphere
 	mesh.Parent = item
 	return item
 end
 
--- `rich` adds the lit edges; a phone on its lowest setting does without.
-function Wings.new(rich: boolean): Rig
+-- Medium adds the lit edges, High also a quill down each long feather and a row of down along the arm.
+function Wings.new(level: Quality.Level): Rig
+	local rich, fine = level ~= "Low", level == "High"
 	local model = Instance.new("Model")
 	model.Name = "Wings"
 	local sides: { Side } = {}
@@ -78,10 +84,22 @@ function Wings.new(rich: boolean): Rig
 					edge.Parent = model
 					glow = edge
 				end
-				table.insert(
-					feathers,
-					{ part = item, glow = glow, layer = layer, share = share, length = long }
-				)
+				local quill: Part? = nil
+				if fine and (layer == "Primary" or layer == "Secondary") then
+					local shaft = Rings.part(Vector3.new(0.045, long * 0.86, 0.125), SILVER:Lerp(IVORY, 0.5))
+					shaft.Material = Enum.Material.SmoothPlastic
+					shaft.Name = "Quill"
+					shaft.Parent = model
+					quill = shaft
+				end
+				table.insert(feathers, {
+					part = item,
+					glow = glow,
+					quill = quill,
+					layer = layer,
+					share = share,
+					length = long,
+				})
 			end
 		end
 		add("Primary", 6, 0.5, function(share)
@@ -93,6 +111,11 @@ function Wings.new(rich: boolean): Rig
 		add("Covert", 5, 0.44, function(share)
 			return 0.8 + share * 0.2
 		end, IVORY, 0)
+		if fine then
+			add("Down", 6, 0.34, function(share)
+				return 0.46 + share * 0.1
+			end, IVORY, 0.03)
+		end
 		local upper = round(Vector3.new(0.3, UPPER + 0.25, 0.26), IVORY)
 		local fore = round(Vector3.new(0.27, FORE + 0.25, 0.24), IVORY)
 		upper.Name, fore.Name = "Upper", "Fore"
@@ -196,6 +219,11 @@ function Wings.draw(rig: Rig, body: Model, root: BasePart, dt: number, parent: I
 				y = mix(ey * 0.35, wy, along)
 				angle = mix(3.0, hand + fan + 0.12 + share * 0.45, o)
 				depth = 0.12 + share * 0.03
+			elseif feather.layer == "Down" then
+				x = mix(ex * 0.15, wx, share)
+				y = mix(ey * 0.15 + 0.14, wy + 0.06, share)
+				angle = mix(2.9, 2.3 - share * 0.5, o)
+				depth = -0.13 - share * 0.01
 			else
 				x = mix(ex * 0.3, wx, share)
 				y = mix(ey * 0.3 + 0.1, wy, share)
@@ -203,6 +231,10 @@ function Wings.draw(rig: Rig, body: Model, root: BasePart, dt: number, parent: I
 				depth = -0.08 - share * 0.012
 			end
 			feather.part.CFrame = lay(x, y, depth, angle, feather.length)
+			local quill = feather.quill
+			if quill then
+				quill.CFrame = feather.part.CFrame
+			end
 			local glow = feather.glow
 			if glow then
 				glow.CFrame = feather.part.CFrame * CFrame.new(side * -0.2, 0.1, 0)

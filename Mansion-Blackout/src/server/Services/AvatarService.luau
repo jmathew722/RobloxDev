@@ -50,6 +50,7 @@ function AvatarService.init()
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	Outfits.plain(rig)
+	Outfits.clothe(rig)
 	rig.Name = "Figure"
 	local shown = rig:Clone() -- for the previews in the shop
 	shown.Name = "Rig"
