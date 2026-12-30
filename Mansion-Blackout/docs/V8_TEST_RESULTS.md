@@ -45,7 +45,7 @@
 
 | ID | Expected | State | Evidence |
 |---|---|---|---|
-| A01 | Original local projects and Git metadata match their baseline manifest. | STUDIO | Checksums of the V4 and V5 folders match; V5, V6 and V7 are on their old commits with nothing changed |
+| A01 | Original local projects and Git metadata match their baseline manifest. | STUDIO | Checksums of the V4 and V5 folders match, except Git's own cache file in V5, which `git status` refreshed; V5, V6 and V7 are on their old commits with nothing changed |
 | A02 | Actual source and Studio mapping include all mansion variants and lobby. | STUDIO | `walk`, and rounds of 3, 4 and 5 people on all three maps |
 | A03 | Record current production feature gaps separately from design briefs. | STUDIO | V8_MAPPING.md |
 | A04 | Capture movement, fire cadence and camera trace before repair in independent copy. | PARTLY | The code before the repair was read and its shot rate, walk and view compared in `fields gun`. No trace from a real phone |
