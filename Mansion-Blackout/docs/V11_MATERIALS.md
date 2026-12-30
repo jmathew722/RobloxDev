@@ -2,7 +2,7 @@
 
 Made by `tools/visuals/realism.py` from `assets/visuals/v11/catalog/selection.json`. Exact files, web addresses, dates and hashes: `assets/visuals/v11/manifests/manifest.json`.
 
-**None is on Roblox yet**, so today every surface shows Roblox's own material, as in V10. See "Upload" below.
+**All 71 are uploaded but not linked yet**, so today every surface shows Roblox's own material, as in V10. See "Upload" below.
 
 | Name in the game | Used for | Roblox material under it | Studs a tile | Pixels | Pictures | Source | Licence |
 |---|---|---|---|---|---|---|---|
@@ -54,12 +54,13 @@ The game has no meshes of its own, only parts, so `MaterialVariant` is used ever
 
 ## Upload
 
-An upload is permanent and goes on the account that owns the game, so it waits for the owner's yes. 71 pictures, 39 MB. The list is `assets/visuals/v11/manifests/upload_plan.json`.
+All 71 pictures were uploaded to the owner's account on 30 December 2026, through the Creator Dashboard. The numbers are in `assets/visuals/v11/manifests/uploads.json`. **Do not upload them again.**
 
-1. If `assets/visuals/v11/processed/` is missing: `python3 tools/visuals/realism.py fetch`, then `process`. The hashes must match the manifest (`check`).
-2. Upload each picture in the list as an Image, with Studio signed in to the owner's account.
-3. Put the numbers in a file: `{"mansion.floor.parquet/color": 123, ...}`, then `python3 tools/visuals/realism.py bind <file>`.
-4. `python3 tools/visuals/realism.py check` must say 0 pictures are missing. Rebuild with Rojo and look at the house in Studio.
+The dashboard makes decals, and a decal's number does not work as a texture. Each has an image inside with a number of its own. With Studio signed in:
+
+1. For each number: `InsertService:LoadAsset(number)`, read the `Texture` of the Decal inside, and note that number. If one is already an Image, keep it.
+2. Put them in a file: `{"mansion.floor.parquet/color": 123, ...}`, then `python3 tools/visuals/realism.py bind <file>`.
+3. `python3 tools/visuals/realism.py check` must say 0 pictures are missing. Rebuild with Rojo and look at the house in Studio.
 
 ## Licences
 

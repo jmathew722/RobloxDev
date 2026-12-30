@@ -8,7 +8,7 @@
 | `lune run tests/visuals` (new) | 305 passed, 0 failed |
 | `lune run tests/map` | 0 problems; solid parts, outlines, spawns and lamps equal V10's by checksum |
 | `python3 -m unittest tools/visuals/test_realism.py` | 14 passed |
-| `python3 tools/visuals/realism.py check` | 23 materials, 0 problems, 71 pictures not on Roblox |
+| `python3 tools/visuals/realism.py check` | 23 materials, 0 problems, 71 pictures not linked |
 | types, `selene src`, `stylua --check src tests` | clean |
 | `rojo build` | both projects build |
 

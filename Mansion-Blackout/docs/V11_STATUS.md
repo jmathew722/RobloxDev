@@ -26,9 +26,9 @@ Baseline (V10, LargerMedium, 14 rooms, 350 frames in Edit): 16.65 ms a frame, 11
 | 01 Art direction | done: `docs/v11/ART_DIRECTION.md`, `catalog/selection.json` |
 | 02 Fetching | done |
 | 03 Processing | done |
-| 04 Import plan | done; the upload itself waits for the owner's yes |
+| 04 Import plan | 71 pictures uploaded; linking them waits for Studio's sign-in |
 | 05 Registry | done |
-| 06 House surfaces | in place; pictures show once uploaded |
+| 06 House surfaces | in place; pictures show once linked |
 | 07 Furniture, burning, ambient | done offline |
 | 08 Skins | done offline |
 | 09 Weapons and hands | done offline |
@@ -42,6 +42,6 @@ Parts in the house (all three lists include V10's): Compact 1944 to 1994, Medium
 ## Left to do
 
 1. Sign in to Studio, then run the live tests in [TEST_PLAN.md](TEST_PLAN.md), V11 first, and V10's three repeats (`crew` mini, `crew` knockout, `beside`).
-2. The owner's yes to upload 71 pictures; then the steps in [V11_MATERIALS.md](V11_MATERIALS.md).
+2. Link the 71 uploaded pictures: the steps in [V11_MATERIALS.md](V11_MATERIALS.md).
 3. Measure the V11 frame time the same way as the baseline, with the pictures on. Above 18.3 ms (10% more), lower the detail.
 4. A real phone and a gamepad.

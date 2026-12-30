@@ -7,7 +7,7 @@ Filled in: the tracker, the audit and the baseline are in [V11_STATUS.md](../V11
 | 01 Art direction | Done | see V11_STATUS |
 | 02 Acquisition | Done | see V11_STATUS |
 | 03 Processing | Done | see V11_STATUS |
-| 04 Upload/binding | Blocked | plan ready; the upload needs the owner's yes |
+| 04 Upload/binding | Blocked | all 71 uploaded; linking them needs Studio's sign-in |
 | 05 Registry | Done | see V11_STATUS |
 | 06 Environment | Built, offline checks pass | not seen in Studio (sign-in) |
 | 07 Props | Built, offline checks pass | not seen in Studio (sign-in) |

@@ -1,7 +1,7 @@
 # V11 acceptance matrix (record evidence per ID)
 PASS requires actual relevant evidence. Studio-dependent aesthetics/visibility/performance cannot pass by code review alone. Use explicit BLOCKED if inaccessible.
 
-**28 pass, 0 fail, 31 blocked** (30 December 2026). Blocked means: made, but not seen or run in Roblox, because Studio waits for a sign-in or the pictures wait for the owner's yes to upload.
+**28 pass, 0 fail, 31 blocked** (30 December 2026). Blocked means: made, but not seen or run in Roblox, because Studio waits for a sign-in and the uploaded pictures cannot be linked until then.
 
 | ID | Verification | Required result | State | Evidence |
 |---|---|---|---|---|
@@ -14,14 +14,14 @@ PASS requires actual relevant evidence. Studio-dependent aesthetics/visibility/p
 | A07 | Texture validation | Matching dimensions, valid files, intentional maps and seams | PASS | `check`: sizes, files and seams for all 71 pictures |
 | A08 | Repeat processing | Deterministic outputs/hashes, source untouched | PASS | processed twice, same manifest hash; sources untouched |
 | A09 | Upload plan | Real processed file list, owner scope and no credentials | PASS | `upload_plan.json`: 71 real files with hashes, no credentials |
-| A10 | Roblox binding | View/import actual approved accessible asset IDs; pending explicit | BLOCKED | no picture is on Roblox yet; needs the owner's yes. Every ID is empty in the manifest, none is invented |
+| A10 | Roblox binding | View/import actual approved accessible asset IDs; pending explicit | BLOCKED | all 71 are uploaded (`uploads.json`); the image inside each still has to be read, which needs Studio's sign-in. Nothing is linked yet |
 | A11 | Missing asset | Stable valid built-in/authorized fallback, no broken IDs | PASS | with nothing uploaded every part keeps its Roblox material: `tests/visuals` |
 | A12 | Terms/credits | Source/third-party notices included where applicable | PASS | [V11_MATERIALS.md](../V11_MATERIALS.md) |
 | M01 | Registry | Unique semantic keys, reusable variants, no raw ID sprawl | PASS | 23 names, each once, one table: `tests/visuals` |
 | M02 | Part/mesh binding | Appropriate MaterialVariant vs SurfaceAppearance | PASS | only parts exist, so only MaterialVariant is used |
 | M03 | Physical material | Existing friction/density/physics behavior unchanged | PASS | the code never writes `Material` or physical properties; each version has the same base (`tests/visuals`) |
-| M04 | Mansion walls/floors | Coherent realistic PBR, correct scale and seams | BLOCKED | no picture is on Roblox yet; needs the owner's yes |
-| M05 | Doors/stairs/roof | Polished, geometry/boundaries unchanged | BLOCKED | shapes and borders are unchanged (checksum in `tests/map`); the look waits: no picture is on Roblox yet; needs the owner's yes |
+| M04 | Mansion walls/floors | Coherent realistic PBR, correct scale and seams | BLOCKED | the pictures are uploaded but not linked yet; Studio needs its sign-in |
+| M05 | Doors/stairs/roof | Polished, geometry/boundaries unchanged | BLOCKED | shapes and borders are unchanged (checksum in `tests/map`); the look waits: the pictures are uploaded but not linked yet; Studio needs its sign-in |
 | M06 | All layout sizes | Consistent semantic mappings and no visual template duplication | PASS | the same table decides every surface of all three houses, none undecided: `tests/visuals` |
 | M07 | Furniture and books | Richer detail without new obstructive collision | PASS | new pieces are all `trim`; checksum of everything solid equals V10: `tests/map` |
 | M08 | Plants/ambient animation | Subtle legal cosmetic movement, bounded updates | BLOCKED | more plants and curtains move on High, still limited; Studio needs its sign-in |
