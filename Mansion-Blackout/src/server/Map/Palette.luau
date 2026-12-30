@@ -6,7 +6,7 @@ local colors: { [string]: Color3 } = {
 	floor_blue = rgb(74, 62, 58),
 	floor_red = rgb(98, 58, 44),
 	floor_stone = rgb(108, 110, 116),
-	floor_hall = rgb(120, 114, 108),
+	floor_hall = rgb(76, 64, 58), -- smoked oak
 	floor_cellar = rgb(74, 72, 72),
 	wall_Ground = rgb(126, 124, 134),
 	wall_Upper = rgb(122, 126, 142),
@@ -68,6 +68,15 @@ local colors: { [string]: Color3 } = {
 	art4 = rgb(126, 104, 66),
 	art5 = rgb(88, 58, 74),
 	moon = rgb(62, 78, 118),
+	smoke = rgb(84, 62, 50),
+	worn = rgb(142, 112, 82),
+	landing = rgb(178, 148, 108),
+	walnut = rgb(82, 54, 38),
+	walnut2 = rgb(58, 37, 27),
+	lobby_wall = rgb(134, 128, 122),
+	teal = rgb(22, 72, 76),
+	teal2 = rgb(46, 104, 104),
+	amber = rgb(255, 176, 92),
 }
 
 return colors

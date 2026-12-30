@@ -75,8 +75,8 @@ local function stop(player: Player, why: string)
 	local run = runs[player]
 	if run then
 		runs[player] = nil
-		if run.challenge == "King" and run.state == "Running" then
-			DuelService.close(player)
+		if run.challenge == "King" then -- won or lost, its hall stays open a while for the result
+			DuelService.closeUnranked(player)
 		end
 		record(player, run, why)
 	end

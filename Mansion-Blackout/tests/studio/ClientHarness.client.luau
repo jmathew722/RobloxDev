@@ -391,7 +391,7 @@ ask.OnClientInvoke = function(command, value)
 		return require(Controllers.HUDController).menu() or ""
 	elseif command == "joints" then
 		-- How far each joint of a body has moved from rest, sampled for a while.
-		local model = if value[1] then workspace.Bots:FindFirstChild(value[1]) else player.Character
+		local model = if value[1] then workspace.Bots:WaitForChild(value[1], 10) else player.Character
 		local most, names = {}, 0
 		local stop = os.clock() + value[2]
 		while os.clock() < stop do

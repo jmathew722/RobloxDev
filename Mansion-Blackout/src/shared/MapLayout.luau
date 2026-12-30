@@ -96,7 +96,7 @@ export type Stair = {
 	y: number, -- floor height at the bottom
 }
 export type Spot = { x: number, y: number, z: number, room: string, wing: string }
-export type Light = { x: number, y: number, z: number, range: number, room: string }
+export type Light = { x: number, y: number, z: number, range: number, room: string, tone: string? }
 export type Layout = {
 	variant: string,
 	rooms: { Room },
@@ -130,7 +130,7 @@ local FLOORS: { [string]: string } = {
 	blue = "WoodPlanks",
 	red = "Carpet",
 	stone = "CeramicTiles",
-	hall = "Marble",
+	hall = "WoodPlanks",
 	cellar = "Cobblestone",
 }
 
@@ -673,6 +673,14 @@ function MapLayout.build(variantId: string?): Layout
 					fix(middle, room.y + 1.9, 0.1, length, 3.8, 0.2, "panel_" .. room.theme, "Wood")
 					fix(middle, room.y + 3.85, 0.12, length, 0.25, 0.24, "darkwood", "Wood")
 					fix(middle, room.y + 0.3, 0.115, length, 0.6, 0.23, "darkwood", "Wood")
+					-- Corridors are panelled: low raised fields between stiles, never as tall as a door.
+					if room.corridor and length > 2.4 then
+						local fields = math.max(1, math.floor(length / 4))
+						for index = 1, fields do
+							local at = from + length * (index - 0.5) / fields
+							fix(at, room.y + 2.15, 0.13, length / fields - 0.9, 2.3, 0.26, "smoke", "Wood")
+						end
+					end
 				end
 			end
 			local function baseboard(from: number, to: number)
@@ -767,6 +775,165 @@ function MapLayout.build(variantId: string?): Layout
 		end
 	end
 
+	-- Worn boards under every doorway, and seams that run the long way of each corridor.
+	for _, door in doors do
+		if not byId[door.a].sealed and not byId[door.b].sealed then
+			local along, across = door.width - 0.1, WALL + 0.5
+			local x, z =
+				if door.axis == "x" then door.at else door.line,
+				if door.axis == "x" then door.line else door.at
+			local sx, sz =
+				if door.axis == "x" then along else across, if door.axis == "x" then across else along
+			box(x, door.y + 0.02, z, sx, 0.04, sz, "trim", "worn", "Wood", door.a)
+		end
+	end
+	for _, room in rooms do
+		if room.corridor then
+			local wide, long = room.z1 - room.z0, room.x1 - room.x0
+			local alongX = long >= wide
+			if not alongX then
+				wide, long = long, wide
+			end
+			local x, z = (room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2
+			local area = { x0 = room.x0, x1 = room.x1, z0 = room.z0, z1 = room.z1 }
+			local open = true -- no seam across a stairwell
+			for _, stair in STAIRS do
+				if stair.y == room.y or stair.y + STORY == room.y then
+					open = open and not overlaps(area, stairRect(stair), 0)
+				end
+			end
+			for _, side in if open then { -1, 1 } else {} do
+				local off = side * (wide / 2 - 1.6)
+				if alongX then
+					box(
+						x,
+						room.y + 0.015,
+						z + off,
+						long - 1.4,
+						0.03,
+						0.35,
+						"trim",
+						"darkwood",
+						"Wood",
+						room.id
+					)
+				else
+					box(
+						x + off,
+						room.y + 0.015,
+						z,
+						0.35,
+						0.03,
+						long - 1.4,
+						"trim",
+						"darkwood",
+						"Wood",
+						room.id
+					)
+				end
+			end
+		end
+	end
+
+	-- What each wing is known by. Flat against a wall, behind the furniture, and gone with its panel.
+	for _, room in rooms do
+		if room.id == "library" or room.id == "study" then
+			local made = 0
+			for _, panel in panels do
+				local mine = panel.a == room.id or panel.b == room.id
+				local clear = panel.hi - panel.lo > 5.2
+				local at = (panel.lo + panel.hi) / 2
+				for _, door in doors do
+					if
+						door.axis == panel.axis
+						and door.line == panel.line
+						and math.abs(door.at - at) < (door.width + panel.hi - panel.lo) / 2 + 0.4
+					then
+						clear = false
+					end
+				end
+				if mine and clear and panel.y == room.y and made < 4 then
+					made += 1
+					local inside = if panel.axis == "x"
+						then (room.z0 + room.z1) / 2
+						else (room.x0 + room.x1) / 2
+					local dir = if inside > panel.line then 1 else -1
+					group = panel.id
+					local function flat(
+						along: number,
+						y: number,
+						out: number,
+						length: number,
+						tall: number,
+						thick: number,
+						color: string,
+						round: boolean?
+					)
+						local line_ = panel.line + dir * (WALL / 2 + out)
+						local shape = if round then (if panel.axis == "x" then "rollz" else "rollx") else nil
+						if panel.axis == "x" then
+							box(
+								along,
+								room.y + y,
+								line_,
+								length,
+								tall,
+								thick,
+								"trim",
+								color,
+								"Wood",
+								room.id,
+								false,
+								nil,
+								shape
+							)
+						else
+							box(
+								line_,
+								room.y + y,
+								along,
+								thick,
+								tall,
+								length,
+								"trim",
+								color,
+								"Wood",
+								room.id,
+								false,
+								nil,
+								shape
+							)
+						end
+					end
+					-- An arched bookcase: a round head on a tall case, three shelves of books.
+					flat(at, 9.2, 0.1, 4.8, 4.8, 0.2, "darkwood", true)
+					flat(at, 6.6, 0.1, 4.8, 5.2, 0.2, "darkwood")
+					flat(at, 9.2, 0.13, 4.1, 4.1, 0.26, "black", true)
+					flat(at, 6.65, 0.13, 4.1, 5.1, 0.26, "black")
+					for shelf = 0, 3 do
+						local y = 4.3 + shelf * 1.65
+						flat(at, y, 0.2, 4.2, 0.14, 0.4, "wood")
+						if shelf < 3 then
+							for book = 0, 4 do
+								local tall = 1 + ((book * 3 + shelf) % 4) * 0.12
+								flat(
+									at - 1.6 + book * 0.8,
+									y + 0.07 + tall / 2,
+									0.17,
+									0.72,
+									tall,
+									0.34,
+									`book{(book + shelf + made) % 5 + 1}`
+								)
+							end
+						end
+					end
+					group = nil
+				end
+			end
+		end
+	end
+
 	-- Stairs: solid steps, plus railings around the opening above.
 	for _, stair in STAIRS do
 		local run = (stair.to - stair.from) / STEPS
@@ -805,6 +972,37 @@ function MapLayout.build(variantId: string?): Layout
 				)
 				line("x", stair.c0, stair.c1, stair.y + height, near, stair.lower)
 			end
+			-- A lighter, worn edge on every step. It lies in the tread, so there is no lip to catch a foot.
+			local nose = near + (if run > 0 then 0.16 else -0.16)
+			local top = stair.y + height
+			local edgeColor = if step == 1 or step == STEPS then "landing" else "worn"
+			if stair.axis == "x" then
+				box(
+					nose,
+					top - 0.04,
+					centre,
+					0.36,
+					0.12,
+					width - 0.02,
+					"trim",
+					edgeColor,
+					"Wood",
+					stair.lower
+				)
+			else
+				box(
+					centre,
+					top - 0.04,
+					nose,
+					width - 0.02,
+					0.12,
+					0.36,
+					"trim",
+					edgeColor,
+					"Wood",
+					stair.lower
+				)
+			end
 			for _, side in { stair.c0, stair.c1 } do
 				local lo, hi = math.min(near, near + run), math.max(near, near + run)
 				if stair.axis == "x" then
@@ -821,6 +1019,13 @@ function MapLayout.build(variantId: string?): Layout
 			local x, z, sx, sz = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
 			box(x, floorY + 1.9, z, sx, 3.8, sz, "rail", "darkwood", "Wood", stair.upper)
 			outline(x, floorY + 1.9, z, sx, 3.8, sz, stair.upper)
+			-- Brushed metal along the top, and posts at the ends.
+			box(x, floorY + 3.86, z, sx + 0.16, 0.14, sz + 0.16, "trim", "steel2", "Metal", stair.upper)
+			for _, end_ in { -1, 1 } do
+				local px = if sx > sz then x + end_ * (sx / 2 - 0.25) else x
+				local pz = if sx > sz then z else z + end_ * (sz / 2 - 0.25)
+				box(px, floorY + 2.05, pz, 0.66, 4.1, 0.66, "trim", "steel", "Metal", stair.upper)
+			end
 		end
 		local T = 0.5
 		if stair.axis == "x" then
@@ -1078,6 +1283,13 @@ function MapLayout.build(variantId: string?): Layout
 
 	-- Warm ceiling lamps on a grid.
 	local lights: { Light } = {}
+	-- The service stair glows amber on both floors.
+	local toneOf: { [string]: string } = {}
+	for _, stair in STAIRS do
+		if stair.id == "back" then
+			toneOf[stair.lower], toneOf[stair.upper] = "amber", "amber"
+		end
+	end
 	for _, room in rooms do
 		local w, d = room.x1 - room.x0, room.z1 - room.z0
 		local nx, nz = math.max(1, math.floor(w / 26 + 0.5)), math.max(1, math.floor(d / 26 + 0.5))
@@ -1094,10 +1306,14 @@ function MapLayout.build(variantId: string?): Layout
 					end
 				end
 				if not overHole then
-					table.insert(
-						lights,
-						{ x = x, y = room.y + CEILING - 1.2, z = z, range = 30, room = room.id }
-					)
+					table.insert(lights, {
+						x = x,
+						y = room.y + CEILING - 1.2,
+						z = z,
+						range = 30,
+						room = room.id,
+						tone = toneOf[room.id],
+					})
 				end
 			end
 		end

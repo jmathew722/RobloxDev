@@ -346,10 +346,10 @@ function DuelService.begin(player: Player, isFree: (Player) -> boolean, unranked
 	return true
 end
 
--- Ends whatever duel this player is in and brings them home.
-function DuelService.close(player: Player)
+-- Ends a developer's test run and brings them home. A challenge that counts is never touched.
+function DuelService.closeUnranked(player: Player)
 	local session = sessions[player]
-	if session then
+	if session and session.unranked and not session.leaving then
 		session.leaving = true
 		DuelRules.cancel(session.duel, "Ended.")
 		close(session)

@@ -54,14 +54,14 @@ function AdminRoomBuilder.build(make: MakePart)
 	local z0, z1 = gate.z - gate.half, gate.z + gate.half
 	for _, span in { { -32, z0 }, { z1, 32 } } do
 		local length, middle = span[2] - span[1], (span[1] + span[2]) / 2
-		make("Wall", Vector3.new(1, 18, length), Vector3.new(32.5, 9, middle), "wall_Ground", plaster)
-		make("Panel", Vector3.new(0.3, 4, length), Vector3.new(31.85, 2, middle), "panel_wood", wood)
+		make("Wall", Vector3.new(1, 18, length), Vector3.new(32.5, 9, middle), "lobby_wall", plaster)
+		make("Panel", Vector3.new(0.3, 4, length), Vector3.new(31.85, 2, middle), "walnut", wood)
 	end
 	make(
 		"Wall",
 		Vector3.new(1, 18 - gate.height, gate.half * 2),
 		Vector3.new(32.5, (18 + gate.height) / 2, gate.z),
-		"wall_Ground",
+		"lobby_wall",
 		plaster
 	)
 	local title = make(
@@ -80,7 +80,7 @@ function AdminRoomBuilder.build(make: MakePart)
 			"AdminWall",
 			Vector3.new(width, room.height, 1),
 			Vector3.new(cx, room.height / 2, side),
-			"wall_Ground",
+			"lobby_wall",
 			plaster
 		)
 	end
@@ -88,7 +88,7 @@ function AdminRoomBuilder.build(make: MakePart)
 		"AdminWall",
 		Vector3.new(1, room.height, depth),
 		Vector3.new(room.x1 + 0.5, room.height / 2, cz),
-		"wall_Ground",
+		"lobby_wall",
 		plaster
 	)
 	far.Name = "AdminFarWall"

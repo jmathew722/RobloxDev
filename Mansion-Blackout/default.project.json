@@ -33,6 +33,32 @@
         "LightingStyle": "Realistic",
         "PrioritizeLightingQuality": true,
         "EnvironmentSpecularScale": 0.7
+      },
+      "Haze": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.16,
+          "Offset": 0,
+          "Color": [0.62, 0.66, 0.78],
+          "Decay": [0.3, 0.32, 0.42],
+          "Glare": 0,
+          "Haze": 0.4
+        }
+      },
+      "Glow": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.3,
+          "Size": 18,
+          "Threshold": 1.4
+        }
+      },
+      "Grade": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Contrast": 0.06,
+          "Saturation": 0.05
+        }
       }
     },
     "SoundService": {

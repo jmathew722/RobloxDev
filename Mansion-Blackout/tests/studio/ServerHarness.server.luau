@@ -4527,7 +4527,9 @@ local function keep()
 	tell(me, "buy", "DarkLord")
 	task.wait(1.5)
 	check("never twice", state(me).trophies == 5)
-	for _, choice in { { "skin", "DarkLord" }, { "gem", "GemFire" }, { "gem", "GemPlasma" } } do
+	-- The Studio account may really own the Electric pass, and then its gemstone too.
+	local other = if s.copies[`{id}:GemPlasma`] then "GemNobodyHas" else "GemPlasma"
+	for _, choice in { { "skin", "DarkLord" }, { "gem", "GemFire" }, { "gem", other } } do
 		tell(me, "loadout", choice)
 		task.wait(0.5)
 	end
@@ -4658,9 +4660,9 @@ local function keep()
 	check("each step is in the log", #Runs.log >= 10, #Runs.log)
 
 	-- Queued during a round, and the gemstone
-	tell(me, "role", "Beast")
 	tell(me, "bots", 1)
 	task.wait(0.3)
+	tell(me, "role", "Beast") -- only taken once there is a bot
 	tell(me, "bots", 1)
 	check(
 		"a round starts",
@@ -4669,7 +4671,11 @@ local function keep()
 		end)
 	)
 	task.wait(1)
-	local walker = Round.activeHiders()[1]
+	local walker
+	for _, actor in Round.activeHiders() do
+		walker = if actor.player then walker else actor
+	end
+	check("asked to be the Beast, and is", state(me).role == "Seeker", `{state(me).role} {state(me).wish}`)
 	local walk = tell(me, "joints", { walker.key, 1.5 })
 	check(
 		"a bot that walks swings its legs",
