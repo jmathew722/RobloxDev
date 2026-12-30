@@ -317,7 +317,8 @@ function FieldController.warning(): (string?, Color3)
 		elseif state.kind == "Bomb" and inside then
 			text, color, soonest = `BLAST IN {seconds} • GET OUT OF THE RING`, AMBER, left
 		elseif state.kind == "Flash" and inside then
-			text, color, soonest = `FLASH IN {seconds} • LEAVE THE DOUBLE RING`, CYAN, left
+			text, soonest = `FLASH IN {seconds} • LEAVE THE DOUBLE RING`, left
+			color = if ClientState.viewingHunter() then WHITE else CYAN
 		end
 	end
 	return text, color

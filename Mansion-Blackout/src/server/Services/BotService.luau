@@ -225,20 +225,73 @@ local function fieldAt(at: Vector3, threats: { FieldService.Threat }, margin: nu
 	return nil
 end
 
--- The nearest hiding place outside every ring, going away from the middle of this one if it can.
+-- How far it really is to walk there, or nil when there is no way. Takes a moment.
+local function walkingDistance(from: Vector3, to: Vector3): number?
+	local path = PathfindingService:CreatePath({ AgentRadius = 1.5, AgentHeight = 5 })
+	local ok = pcall(function()
+		path:ComputeAsync(from, to)
+	end)
+	if not ok or path.Status ~= Enum.PathStatus.Success then
+		return nil
+	end
+	local total, last = 0, from
+	for _, point in path:GetWaypoints() do
+		total += (point.Position - last).Magnitude
+		last = point.Position
+	end
+	return total
+end
+
+-- The quickest way out of every ring: straight across open floor where that is possible, otherwise to
+-- the hiding place outside with the shortest walk. A near one behind a wall can be a long way round.
 local function wayOut(root: BasePart, threats: { FieldService.Threat }, field: FieldService.Threat): Vector3?
+	local params = ActorService.worldParams()
+	local from = root.Position
+	local floor = MapService.floorAt(from)
 	local best: Vector3?, bestScore = nil, math.huge
-	local out = (root.Position - field.at) * Vector3.new(1, 0, 1)
+	for turn = 0, 15 do
+		local direction = CFrame.Angles(0, turn * math.pi / 8, 0).LookVector
+		for distance = 4, field.radius * 2 + MARGIN, 3 do
+			local at = from + direction * distance
+			if distance >= bestScore or not MapService.roomAt(at) then
+				break
+			elseif not fieldAt(at, threats, MARGIN) then
+				-- Low enough to notice furniture, and wide enough to fit through.
+				local low = from - Vector3.new(0, 1.8, 0)
+				if
+					MapService.floorAt(at) == floor
+					and workspace:Spherecast(low, 1, direction * (distance + 1), params) == nil
+				then
+					best, bestScore = at, distance
+				end
+				break
+			end
+		end
+	end
+	if best then
+		return best
+	end
+	local places: { { at: Vector3, straight: number } } = {}
 	for _, cover in MapService.layout.cover do
 		local at = spotAt(cover)
 		if not fieldAt(at, threats, MARGIN) then
-			local toward = at - root.Position
-			local flat = toward * Vector3.new(1, 0, 1)
-			local along = if out.Magnitude > 0.1 and flat.Magnitude > 0.1 then out.Unit:Dot(flat.Unit) else 0
-			local score = flat.Magnitude + math.abs(toward.Y) * 3 - along * 10
-			if score < bestScore then
-				best, bestScore = at, score
-			end
+			table.insert(places, { at = at, straight = (at - from).Magnitude })
+		end
+	end
+	table.sort(
+		places,
+		function(a: { at: Vector3, straight: number }, b: { at: Vector3, straight: number }): boolean
+			return a.straight < b.straight
+		end
+	)
+	for index = 1, math.min(6, #places) do
+		local place = places[index]
+		if place.straight >= bestScore then
+			break
+		end
+		local distance = walkingDistance(from, place.at)
+		if distance and distance < bestScore then
+			best, bestScore = place.at, distance
 		end
 	end
 	return best

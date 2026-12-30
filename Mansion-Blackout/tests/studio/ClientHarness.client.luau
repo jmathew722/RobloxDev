@@ -9,6 +9,7 @@ LogService.MessageOut:Connect(function(text, kind)
 		(kind == Enum.MessageType.MessageError or kind == Enum.MessageType.MessageWarning)
 		and #errors < 5
 		and not string.find(text, "ChatScript")
+		and not string.find(text, "[Roblox][CoreGui.", 1, true) -- Studio's own player list
 	then -- Roblox's own chat start-up race
 		table.insert(errors, text)
 	end
@@ -24,6 +25,21 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local seen = { scans = 0, warnings = 0, shots = 0, lastResult = "" }
 remotes.ScanStart.OnClientEvent:Connect(function()
 	seen.scans += 1
+end)
+local maskOn, maskGaps = false, 0 -- how often a mask has begun
+game:GetService("RunService").RenderStepped:Connect(function()
+	local gui = player.PlayerGui:FindFirstChild("Mask")
+	local on = gui ~= nil and gui.Enabled
+	if on and not maskOn then
+		maskGaps += 1
+	end
+	maskOn = on
+end)
+local fieldAt: { [string]: number } = {} -- when this client was first told of each device
+remotes.FieldState.OnClientEvent:Connect(function(state)
+	if state.state == "Placed" then
+		fieldAt[state.kind] = fieldAt[state.kind] or workspace:GetServerTimeNow()
+	end
 end)
 local token = ""
 remotes.AdminState.OnClientEvent:Connect(function(data)
@@ -88,6 +104,9 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 				knockout = false,
 				conversions = 0,
 				tags = 2,
+				sacrifices = 1,
+				collateral = 0,
+				blast = false,
 				forfeits = 0,
 				survivors = 2,
 				elapsed = 180,
@@ -144,6 +163,9 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 			protectReadyAt = 0,
 			alertUntil = 0,
 			alertReadyAt = now + 3,
+			plantedUntil = if workspace:GetAttribute("HudPlanted") then now + 5 else 0,
+			bombSpent = workspace:GetAttribute("HudPlanted") == true,
+			flashSpent = false,
 		}
 	end
 	local HUDController = require(Client.Controllers.HUDController)
@@ -241,6 +263,21 @@ ask.OnClientInvoke = function(command, value)
 			notice = hud.notice.Visible and hud.notice.Text or "",
 			alert = hud.alert.Text,
 			duelTitle = hud.duel.Visible and hud.duelTitle.Text or "",
+			fields = { require(Controllers.FieldController).count() },
+			fieldParent = (function()
+				local ring = vision.world():FindFirstChildWhichIsA("Part")
+				return if ring and require(Controllers.FieldController).count() > 0
+					then ring.Parent.ClassName
+					else "Folder"
+			end)(),
+			mask = require(Controllers.MaskController).color(),
+			maskGaps = maskGaps,
+			sheet = (function()
+				local sheet = player.PlayerGui.Mask.Sheet
+				return `{sheet.BackgroundColor3:ToHex()} {sheet.BackgroundTransparency}`
+			end)(),
+			cueAt = fieldAt,
+			fieldParts = if workspace:FindFirstChild("Fields") then #workspace.Fields:GetChildren() else 0,
 			markers = require(Controllers.RoleEffects).markers(),
 			candidate = require(Controllers.RoleEffects).candidate,
 			flying = require(Controllers.AngelController).isFlying(),
@@ -327,6 +364,24 @@ ask.OnClientInvoke = function(command, value)
 		remotes.RequestDuel:FireServer(value, duel and duel.id or false, false)
 	elseif command == "wild" then
 		remotes.RequestChallenge:FireServer("Wild")
+	elseif command == "soft" then
+		require(Client.UI.Theme).softFlash = value
+	elseif command == "snapshot" then
+		remotes.RequestSnapshot:FireServer()
+	elseif command == "travel" then
+		-- How far the figure really gets in a time, over the ground.
+		local body = player.Character.HumanoidRootPart
+		local RunService = game:GetService("RunService")
+		RunService:BindToRenderStep("HarnessTravel", Enum.RenderPriority.Input.Value + 1, function()
+			player:Move(value[1], false)
+		end)
+		task.wait(0.5)
+		local from, began = body.Position, os.clock()
+		task.wait(value[2])
+		local studs, seconds = (body.Position - from).Magnitude, os.clock() - began
+		RunService:UnbindFromRenderStep("HarnessTravel")
+		player:Move(Vector3.zero, false)
+		return { studs = studs, seconds = seconds }
 	elseif command == "steer" then
 		-- Holds a direction the way the thumbstick does; returns the highest speed and where it stopped.
 		local root = player.Character.HumanoidRootPart

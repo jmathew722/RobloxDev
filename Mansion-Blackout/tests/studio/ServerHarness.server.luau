@@ -2277,7 +2277,7 @@ local function gather(count)
 end
 
 -- Five people. Round 1: four punchers knock the Beast out. Round 2: two Angels and two Hiders.
--- Round 3: two Extractor users race for the one Mini seat. Each part can be run alone with args.round.
+-- Round 3: two Extractor users race for the one Mini seat. Round "devices": bombs and flashes between people. Each part can be run alone with args.round.
 local function crew()
 	local Taunt = require(Services.TauntService)
 	local Actors = require(Services.ActorService)
@@ -2344,9 +2344,114 @@ local function crew()
 	local function actorOf(player)
 		return Actors.ofPlayer(player)
 	end
+	local function clock()
+		return workspace:GetServerTimeNow()
+	end
 	local which = args.round
 
-	if which == "knockout" then
+	if which == "devices" then
+		local people = Players:GetPlayers()
+		table.sort(people, function(a, b)
+			return a.UserId < b.UserId
+		end)
+		local h1, h2, h3, h4, b = table.unpack(people)
+		Settings.forcedSeeker = b.Name
+		for _, player in people do
+			Profiles.testSetWins(player, 60, 25)
+			for _, id in { "SelfDestruct", "Flashbang" } do
+				tell(player, "buy", id)
+				task.wait(1)
+			end
+		end
+		tell(h1, "loadout", { "taunt", "SelfDestruct" })
+		tell(h4, "loadout", { "taunt", "SelfDestruct" })
+		tell(h2, "loadout", { "taunt", "Flashbang" })
+		tell(h3, "loadout", { "taunt", "Flashbang" })
+		task.wait(0.6)
+		check("equipped before the round locks", phase() == "Intermission", phase())
+		local beast = begin()
+		check("the Beast is who was asked", beast.player == b)
+		for index, hider in { h1, h2, h3, h4 } do
+			put(hider, 6 + index * 3, 0, -1, 0, -1)
+		end
+		put(b, 40, 0, -20)
+		task.wait(0.5)
+		for _, hider in { h1, h2, h3, h4 } do
+			root(hider).Anchored = false
+		end
+		task.wait(0.3)
+		task.spawn(tell, h1, "key", "RoleB")
+		tell(h4, "key", "RoleB")
+		waitFor(1, Round.bombSpent)
+		task.wait(0.4)
+		local FieldService = require(Services.FieldService)
+		local one, four =
+			FieldService.plantedUntil(actorOf(h1).key), FieldService.plantedUntil(actorOf(h4).key)
+		check("two press together: exactly one plants", (one ~= nil) ~= (four ~= nil))
+		local planter, other = h1, h4
+		if four then
+			planter, other = h4, h1
+		end
+		local due = (one or four) :: number
+		check("the other knows it is gone", state(other).roleState.bombSpent, state(other).feedback)
+		local told = 0
+		for _, hider in { h1, h2, h3, h4 } do
+			told += if state(hider).cueAt.Bomb then 1 else 0
+		end
+		check("all four Hiders see it at once", told == 4, told)
+		check("the Beast's computer has not been told", state(b).cueAt.Bomb == nil)
+		task.wait(due - 2.5 - clock())
+		local at = state(b).cueAt.Bomb
+		check(
+			"it is, for the last three seconds",
+			at ~= nil and math.abs(due - 3 - at) < 0.3,
+			at and string.format("%.2f s before", due - at)
+		)
+		check("and sees one outline", state(b).revealed == 1, state(b).revealed)
+		tell(planter, "leave")
+		check(
+			"the planter leaves the game",
+			waitFor(4, function()
+				return #Players:GetPlayers() == 4
+			end)
+		)
+		task.wait(math.max(0, due + 0.5 - clock()))
+		check("no blast", Round.beastHealth() == 10 and phase() == "HuntPhase" and alive() == 3, alive())
+		check("no ring and no outline left", state(b).fields[1] == 0 and state(b).revealed == 0)
+		tell(other, "key", "RoleB")
+		task.wait(0.4)
+		check("and nobody gets another", FieldService.plantedUntil(actorOf(other).key) == nil)
+		-- The tagged one watches the Beast while the others flash it.
+		Round.tagMany(beast, { actorOf(other) })
+		task.wait(1.5)
+		tell(other, "spectate", beast.key)
+		task.wait(1)
+		put(b, 0, 0, -1, 10, -1)
+		task.wait(0.3)
+		tell(h2, "key", "RoleB")
+		task.wait(1)
+		check("the flash is known to everybody", state(b).cueAt.Flash ~= nil and state(h3).cueAt.Flash ~= nil)
+		task.wait(1.6)
+		check("black for the Beast", state(b).mask == "Black", state(b).mask)
+		check("white for both Hiders", state(h2).mask == "White" and state(h3).mask == "White")
+		check("nothing for who watches the Beast", state(other).mask == nil, state(other).watching)
+		tell(h3, "snapshot")
+		task.wait(0.4)
+		check("asking for the state again keeps it", state(h3).mask == "White" and state(h3).maskGaps == 1)
+		task.wait(1.6)
+		check("the Hiders see again first", state(h2).mask == nil and state(h3).mask == nil)
+		task.wait(0.6)
+		check("then the Beast", state(b).mask == nil)
+		tell(h3, "key", "RoleB")
+		task.wait(1)
+		check("the other flash still works", state(b).fields[1] == 1, state(b).fields[1])
+		tell(b, "leave")
+		check("the Beast leaves: it stops, cleanly", waitFor(6, function()
+			return phase() ~= "HuntPhase"
+		end) and waitFor(4, function()
+			return state(h2).fields[1] == 0 and state(h2).mask == nil
+		end))
+	elseif which == "knockout" then
 		equip("ShoutSlap")
 		check("everyone owns all three for 55", state(Players:GetPlayers()[1]).trophies == 0)
 		for _, player in Players:GetPlayers() do
@@ -2597,7 +2702,7 @@ end
 local function soak()
 	local Taunt = require(Services.TauntService)
 	settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds, settings.ResultsSeconds =
-		2, 2, 5, 2
+		2, 2, 7, 2
 	check(
 		"player loads",
 		waitFor(40, function()
@@ -2607,8 +2712,8 @@ local function soak()
 	)
 	task.wait(1)
 	local me = Players:GetPlayers()[1]
-	Profiles.testSetWins(me, 60, 55)
-	for _, id in { "ShoutSlap", "Angel", "Extractor" } do
+	Profiles.testSetWins(me, 60, 80)
+	for _, id in { "ShoutSlap", "Angel", "Extractor", "SelfDestruct", "Flashbang" } do
 		tell(me, "buy", id)
 		task.wait(1.5)
 	end
@@ -2619,7 +2724,9 @@ local function soak()
 	local counts, ids, played = {}, {}, 0
 	local rounds = args.count or 10
 	for number = 1, rounds do
-		tell(me, "loadout", { "taunt", ({ "ShoutSlap", "Angel", "Extractor" })[number % 3 + 1] })
+		-- The odd rounds are the hiding ones, and take all five in turn.
+		local all = { "ShoutSlap", "Angel", "Extractor", "SelfDestruct", "Flashbang" }
+		tell(me, "loadout", { "taunt", all[number % 5 + 1] })
 		tell(me, "role", if number % 2 == 0 then "Beast" else "Hider")
 		waitFor(20, function()
 			return phase() == "HuntPhase"
@@ -2634,7 +2741,7 @@ local function soak()
 			tell(me, "key", "RoleB")
 			if kit.loadout.taunt == "ShoutSlap" then
 				tell(me, "key", "RoleA")
-			else
+			elseif kit.loadout.taunt == "Angel" or kit.loadout.taunt == "Extractor" then
 				Round.convert(
 					Round.context().roundId,
 					Round.participant({ key = `H:{me.UserId}` }) and { key = `H:{me.UserId}`, player = me }
@@ -2674,16 +2781,17 @@ local function soak()
 		local a, b = counts[math.max(1, rounds - 6)][field], counts[rounds][field]
 		check(`{field} objects do not grow`, b <= a * 1.03 + 8, text(field))
 	end
-	check(
-		"server memory settles",
-		counts[rounds].mem < counts[math.max(1, rounds - 6)].mem * 1.3,
-		text("mem")
-	)
-	check(
-		"client memory settles",
-		counts[rounds].heap < counts[math.max(1, rounds - 6)].heap * 1.3,
-		text("heap")
-	)
+	-- Memory climbs until it is collected and then drops, so compare the low points of the two halves.
+	local function low(field, first, last)
+		local least = math.huge
+		for index = first, last do
+			least = math.min(least, counts[index][field])
+		end
+		return least
+	end
+	local half = math.floor(rounds / 2)
+	check("server memory settles", low("mem", half + 1, rounds) < low("mem", 1, half) * 1.15, text("mem"))
+	check("client memory settles", low("heap", half + 1, rounds) < low("heap", 1, half) * 1.15, text("heap"))
 	local s = state(me)
 	check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
 	check("one vision overlay at most", s.overlays <= 1, s.overlays)
@@ -2947,6 +3055,626 @@ local function wishes()
 	end
 end
 
+-- Version 6. The devices, the masks and the gun, one part at a time with args.part:
+-- shop, bomb, tag, reset, shield, last, late (with seconds = 12), flash, brains, beast, gun.
+-- touch and show stay up, to try by hand (show with beast = true for its side). One person; the bots stand where they are put.
+local function fields()
+	local part = args.part
+	local Bots = require(Services.BotService)
+	local Movement = require(Services.MovementService)
+	local Detection = require(Services.DetectionService)
+	local Taunt = require(Services.TauntService)
+	local Fields = require(Services.FieldService)
+	local Map = require(Services.MapService)
+	local asBeast = part == "beast" or part == "gun" or part == "touch" or args.beast == true
+	settings.IntermissionSeconds, settings.HideSeconds = 4, 3
+	settings.HuntSeconds = args.seconds or 100
+	settings.SeekerWalkSpeed, settings.CircleSpeed = 16, 1 -- round numbers; its circle is tried by itself
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(2)
+	local me = Players:GetPlayers()[1]
+	local mine = require(Services.ActorService).ofPlayer(me)
+	if part == "shop" then
+		for _, spec in { { "SelfDestruct", 15 }, { "Flashbang", 10 } } do
+			Profiles.testSetWins(me, 60, spec[2] - 1)
+			task.wait(1.2)
+			tell(me, "buy", spec[1])
+			task.wait(1.2)
+			local s = state(me)
+			check(
+				`{spec[1]} refused at {spec[2] - 1}`,
+				s.trophies == spec[2] - 1 and not s.items[spec[1]],
+				s.trophies
+			)
+			tell(me, "loadout", { "taunt", spec[1] })
+			task.wait(0.5)
+			check(`{spec[1]} cannot be equipped unowned`, state(me).loadout.taunt == "NoTaunt")
+		end
+		Profiles.testSetWins(me, 60, 15)
+		task.wait(1.2)
+		tell(me, "buy", "SelfDestruct")
+		tell(me, "buy", "Flashbang")
+		tell(me, "buy", "SelfDestruct")
+		task.wait(3)
+		local s = state(me)
+		check("both at once with 15: one of them", s.trophies == 0 and s.items.SelfDestruct, s.trophies)
+		check("and not the other", not s.items.Flashbang)
+		Profiles.testSetWins(me, 60, 10)
+		task.wait(1.2)
+		tell(me, "buy", "Flashbang")
+		task.wait(2.5)
+		s = state(me)
+		check("then the other for 10", s.trophies == 0 and s.items.Flashbang, s.trophies)
+		check("lifetime wins unchanged", s.wins == 60, s.wins)
+		local stored = Profiles.testStored(me)
+		check(
+			"the save agrees",
+			stored.trophies == 0 and stored.ownedTaunts.SelfDestruct and stored.ownedTaunts.Flashbang
+		)
+		tell(me, "loadout", { "taunt", "SelfDestruct" })
+		task.wait(0.4)
+		tell(me, "loadout", { "taunt", "Flashbang" })
+		task.wait(0.4)
+		check("one at a time", state(me).loadout.taunt == "Flashbang", state(me).loadout.taunt)
+		local errors = state(me).errors
+		check("client log is clean", #errors == 0, table.concat(errors, " | "))
+		return
+	end
+	for _ = 1, 4 do
+		tell(me, "bots", 1)
+		task.wait(0.35)
+	end
+	tell(me, "role", if asBeast then "Beast" else "Hider")
+	check(
+		"the hunt starts",
+		waitFor(60, function()
+			return phase() == "HuntPhase"
+		end)
+	)
+	task.wait(0.4)
+	Bots.stop()
+	local beast = Round.hunter()
+	local mates, taunts = {}, {}
+	for _, actor in Round.activeHiders() do
+		if actor ~= mine then
+			table.insert(mates, actor)
+		end
+	end
+	local clock = function()
+		return workspace:GetServerTimeNow()
+	end
+	-- Hands out roles without the shop, which has its own test.
+	local function roles(own, ...)
+		taunts = { [mine.key] = own }
+		for index, id in { ... } do
+			taunts[mates[index].key] = id
+		end
+		Taunt.begin(Round.activeHiders(), taunts, {})
+	end
+	local sequence = 1000
+	local function act(actor, action, payload)
+		sequence += 1
+		local participant = Round.participant(actor)
+		Taunt.act(actor, Round.context().roundId, participant.revision, sequence, action, payload)
+	end
+	local function hold(actor, x, y, z)
+		if actor.player then
+			put(actor.player, x, y, z)
+		else
+			putBot(actor, x, y, z)
+			actor.model.Humanoid:MoveTo(Vector3.new(x, y + 3, z))
+		end
+	end
+	local function speed()
+		return math.floor(
+			(if beast.player then beast.player.Character else beast.model).Humanoid.WalkSpeed * 100 + 0.5
+		) / 100
+	end
+	local function revealed()
+		return table.concat(Detection.revealed(clock()), " ")
+	end
+	local function clean()
+		local s = state(me)
+		check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+	end
+	local function out(actor)
+		return Round.statusOf(actor) ~= "Active"
+	end
+	-- Everyone apart to begin with, on the ground floor.
+	hold(beast, -20, 0, -1)
+	for index, mate in mates do
+		hold(mate, 20 + index * 4, 0, -20)
+	end
+	local at = Vector3.new(0, 0, -1)
+	if not asBeast then
+		hold(mine, at.X, at.Y, at.Z)
+		root(me).Anchored = false
+	end
+	task.wait(0.6)
+
+	if part == "touch" then
+		-- The Gun in hand on a long flat strip, to try by hand; stays up until you press Stop.
+		local strip = Instance.new("Part")
+		strip.Anchored, strip.Size, strip.Position = true, Vector3.new(400, 2, 400), Vector3.new(0, 300, 0)
+		strip.Parent = workspace
+		put(me, 0, 301, 0, 0, -20)
+		task.wait(0.5)
+		root(me).Anchored = false
+		coroutine.yield()
+	elseif part == "show" then
+		-- The devices to look at: workspace:SetAttribute("Show", "Bomb") or "Flash", on the server.
+		workspace:GetAttributeChangedSignal("Show"):Connect(function()
+			local kind = workspace:GetAttribute("Show")
+			if kind ~= "Bomb" and kind ~= "Flash" then
+				return
+			end
+			roles(nil, "SelfDestruct", "Flashbang")
+			hold(if asBeast then mates[3] else beast, 30, 0, -20)
+			hold(mates[1], if kind == "Bomb" then 0 else 40, 0, -1)
+			hold(mates[2], if kind == "Bomb" then 40 else 0, 0, -1)
+			put(me, -15, 0, -1, 0, -1)
+			tell(me, "look", Vector3.new(1, -0.25, 0))
+			task.wait(0.4)
+			act(if kind == "Bomb" then mates[1] else mates[2], if kind == "Bomb" then "Plant" else "Flash")
+		end)
+		coroutine.yield()
+	elseif part == "bomb" then
+		roles("SelfDestruct", "SelfDestruct")
+		task.wait(0.4)
+		check("one button and nothing else", state(me).buttons == "RoleB", state(me).buttons)
+		check("nobody is slowed yet", speed() == 16, speed())
+		tell(me, "key", "RoleB")
+		waitFor(1, function()
+			return Round.bombSpent()
+		end)
+		local kit = state(me).roleState
+		local began = kit.plantedUntil - 5
+		local function until_(seconds)
+			task.wait(began + seconds - clock())
+		end
+		check("planted, and it knows until when", kit.plantedUntil > clock() + 4.5 and kit.bombSpent)
+		check(
+			"rooted to the spot",
+			root(me).Anchored
+				and me.Character.Humanoid.WalkSpeed == 0
+				and me.Character.Humanoid.JumpPower == 0
+		)
+		local stood = root(me).Position
+		task.spawn(tell, me, "steer", { Vector3.new(1, 0, 0), 0.5 })
+		act(mates[1], "Plant")
+		check("a teammate cannot plant another", Fields.plantedUntil(mates[1].key) == nil)
+		local site = Vector3.new(stood.X, 0, stood.Z)
+		hold(beast, site.X + 10, 0, site.Z)
+		task.wait(0.15)
+		check("the Beast slows before it is told why", speed() == 12.8 and revealed() == "", speed())
+		settings.CircleSpeed = 1.25
+		task.wait(0.15)
+		check("with its circle 20 becomes 16", speed() == 16, speed())
+		settings.CircleSpeed = 1
+		hold(beast, site.X - 22, 0, site.Z)
+		task.wait(0.15)
+		check("out of the ring it is back to 16", speed() == 16, speed())
+		until_(1.85)
+		check("unseen at 1.85 s", revealed() == "", revealed())
+		local s = state(me)
+		check("my screen shows the ring", s.fields[1] == 1 and s.fields[2] == 1)
+		check("and says what is coming", string.find(s.alert, "ARMED") ~= nil, s.alert)
+		until_(2.1)
+		check("the Beast sees the planter for the last 3 s", revealed() == mine.key, revealed())
+		check("still on the spot", (root(me).Position - stood).Magnitude < 0.05)
+		hold(mates[1], site.X, 16, site.Z) -- the floor above, if there is one
+		hold(mates[2], site.X + 8, 0, site.Z + 2)
+		hold(mates[3], site.X - 22, 0, site.Z)
+		Movement.freeze(beast.key, clock() + 1)
+		hold(beast, site.X + 17.6, 0, site.Z)
+		task.wait(0.1)
+		check("a freeze is still a freeze", speed() == 0, speed())
+		until_(4.7)
+		check("and thaws into the slow", speed() == 12.8, speed())
+		check("nothing has gone off at 4.7 s", Round.beastHealth() == 10 and not out(mine))
+		local floors = {}
+		for _, mate in mates do
+			table.insert(floors, tostring(Map.floorAt(mate.model.HumanoidRootPart.Position)))
+		end
+		waitFor(2, function()
+			return Round.beastHealth() ~= 10
+		end)
+		local late = clock() - began - 5
+		check("it goes off at 5 s", late >= 0 and late < 0.12, string.format("%.3f s late", late))
+		check("half the Beast's health", Round.beastHealth() == 5, Round.beastHealth())
+		check("the planter dies", out(mine) and Round.participant(mine).cause == "SelfSacrifice")
+		check("a teammate inside dies too", Round.participant(mates[2]).cause == "BlastCollateral")
+		check("one outside does not", not out(mates[3]))
+		check("nor one on another floor", not out(mates[1]), table.concat(floors, " "))
+		check("the slow and the reveal are gone", speed() == 16 and revealed() == "", speed())
+		check("the round goes on", phase() == "HuntPhase" and alive() == 2, alive())
+		check("no Explosion was made", workspace:FindFirstChildWhichIsA("Explosion", true) == nil)
+		task.wait(0.8)
+		s = state(me)
+		check("I am told what happened", s.card == "YOU BLEW YOURSELF UP", s.card)
+		check("the ring is gone", s.fields[1] == 0 and s.buttons == "", s.buttons)
+		check(
+			"back in the lobby, free to walk",
+			waitFor(5, function()
+				return root(me) and root(me).Position.X > 500 and not root(me).Anchored
+			end)
+		)
+		act(mates[1], "Plant")
+		check("spent for the whole round", Fields.plantedUntil(mates[1].key) == nil)
+		local parts = state(me).fieldParts
+		check("nothing is left lying about", parts == 0, parts)
+	elseif part == "tag" then
+		roles("SelfDestruct")
+		task.wait(0.4)
+		me.Character.Humanoid.Jump = true
+		task.wait(0.25)
+		act(mine, "Plant")
+		check("not in the air, and nothing is spent", not Round.bombSpent())
+		task.wait(1)
+		Movement.freeze(mine.key, clock() + 0.5)
+		act(mine, "Plant")
+		check("not while frozen", not Round.bombSpent())
+		task.wait(0.7)
+		act(mine, "Plant")
+		check("on the ground it works", Round.bombSpent())
+		hold(beast, 8, 0, -1)
+		task.wait(3)
+		check("it is slowed and sees me", speed() == 12.8 and revealed() == mine.key)
+		check("the Beast tags the planter", #Round.tagMany(beast, { mine }) == 1)
+		task.wait(0.1)
+		check("the slow and the reveal end at once", speed() == 16 and revealed() == "", speed())
+		task.wait(2.5)
+		check("and no blast ever comes", Round.beastHealth() == 10 and alive() == 3)
+		check("it counts as a tag", Round.participant(mine).cause == "Tag")
+		check("the use stays spent", Round.bombSpent())
+		check("the ring is gone", state(me).fields[1] == 0)
+	elseif part == "reset" then
+		roles("SelfDestruct")
+		task.wait(0.4)
+		act(mine, "Plant")
+		hold(beast, 8, 0, -1)
+		task.wait(2.5)
+		check("slowed and shown", speed() == 12.8 and revealed() == mine.key, speed())
+		me.Character.Humanoid.Health = 0
+		check(
+			"a reset ends it at once",
+			waitFor(0.6, function()
+				return speed() == 16 and revealed() == ""
+			end),
+			speed()
+		)
+		task.wait(3)
+		check("no blast", Round.beastHealth() == 10 and phase() == "HuntPhase")
+		check(
+			"the use stays spent, and it is no tag",
+			Round.bombSpent() and Round.participant(mine).cause ~= "Tag"
+		)
+		check("back on my feet in the lobby", waitFor(8, function()
+			return root(me) and root(me).Position.X > 500 and not root(me).Anchored
+		end) and me.Character.Humanoid.WalkSpeed == 16)
+	elseif part == "shield" then
+		settings.ProtectCooldownSeconds = 10 -- so the refusal below is about the planter, not the wait
+		roles("SelfDestruct", "Angel", "NoTaunt", "Extractor")
+		local angel, friend, mini = mates[1], mates[2], mates[3]
+		hold(beast, 8, 0, -1)
+		hold(angel, 6, 0, 3)
+		task.wait(0.3)
+		act(angel, "Arm")
+		Round.tagMany(beast, { angel })
+		check("there is an Angel", Round.participant(angel).role == "Angel")
+		task.wait(0.5)
+		angel.model:PivotTo(CFrame.new(2, 4, 2))
+		task.wait(0.2)
+		act(angel, "Protect", { target = mine.key })
+		check("it protects me", Round.isShielded(mine))
+		local angelReady = clock() + settings.ProtectCooldownSeconds
+		tell(me, "key", "RoleB")
+		task.wait(0.3)
+		check("no planting under protection, and nothing spent", not Round.bombSpent())
+		check("I am told why", state(me).feedback == "Wait for protection to end.", state(me).feedback)
+		waitFor(7, function()
+			return not Round.isShielded(mine)
+		end)
+		waitFor(20, function()
+			return clock() > angelReady
+		end)
+		check("a Mini joins", Round.convert(Round.context().roundId, mini))
+		task.wait(0.8)
+		hold(friend, 6, 0, -4)
+		hold(mini, 5, 0, 4)
+		hold(beast, 9, 0, -1)
+		angel.model:PivotTo(CFrame.new(3, 4, 1))
+		act(mine, "Plant")
+		check("planted once it has worn off", Round.bombSpent())
+		local due = Fields.plantedUntil(mine.key)
+		task.wait(0.6)
+		angel.model:PivotTo(CFrame.new(3, 4, 1))
+		task.wait(0.05)
+		act(angel, "Protect", { target = mine.key })
+		check("nobody can protect the planter", not Round.isShielded(mine))
+		act(angel, "Protect", { target = friend.key })
+		check("and the refusal cost the Angel nothing", Round.isShielded(friend))
+		hold(mini, 5, 0, 4)
+		angel.model:PivotTo(CFrame.new(3, 4, 1))
+		task.wait(due - clock() + 0.3)
+		check("the blast takes half", Round.beastHealth() == 5, Round.beastHealth())
+		check("the protected friend lives", not out(friend))
+		check("the Angel is untouched", not out(angel))
+		check("the Mini loses its powers", out(mini) and Round.miniClaimed())
+		check("no Hider was tagged by it", Round.participant(mini).cause == "Conversion")
+	elseif part == "last" then
+		roles("SelfDestruct")
+		local id = Round.context().roundId
+		for index, count in { 3, 2 } do
+			for _ = 1, count do
+				Round.punch(id, mates[index])
+			end
+		end
+		Round.tagMany(beast, mates)
+		check("the last Hider, and a Beast at five", alive() == 1 and Round.beastHealth() == 5)
+		act(mine, "Plant")
+		hold(beast, 8, 0, -1)
+		check(
+			"the round ends with the blast",
+			waitFor(6.5, function()
+				return phase() == "RoundEnd"
+			end)
+		)
+		task.wait(1)
+		local s = state(me)
+		check("the Hiders win", s.outcome == "HidersSurvive", s.outcome)
+		check("with my blast", string.find(s.body, "Your blast won it.", 1, true) ~= nil, s.body)
+		check("it says practice pays nothing", string.find(s.body, "Practice", 1, true) ~= nil)
+		check("no trophies", s.trophies == 0, s.trophies)
+	elseif part == "late" then
+		roles("SelfDestruct", "Flashbang")
+		task.wait(Round.context().deadline - clock() - 3)
+		tell(me, "key", "RoleB")
+		task.wait(0.4)
+		check("a late one is allowed, with a word", Round.bombSpent(), state(me).feedback)
+		check("it says so", state(me).feedback == "The round ends before it goes off.")
+		task.wait(1)
+		hold(beast, 6, 0, -1)
+		hold(mates[1], 4, 0, -4)
+		task.wait(0.1)
+		act(mates[1], "Flash")
+		check(
+			"time runs out first",
+			waitFor(4, function()
+				return phase() == "RoundEnd"
+			end)
+		)
+		task.wait(1)
+		local s = state(me)
+		check("no blast, no flash", Round.beastHealth() == 10 and not s.mask and s.fields[1] == 0)
+		check("the Hiders outlast the Beast", s.outcome == "HidersSurvive", s.outcome)
+		check("the next lobby is clean", waitFor(12, function()
+			return phase() == "Intermission" or phase() == "WaitingForPlayers"
+		end) and waitFor(4, function()
+			return root(me) and not root(me).Anchored and me.Character.Humanoid.WalkSpeed == 16
+		end), me.Character.Humanoid.WalkSpeed)
+	elseif part == "flash" then
+		roles("Flashbang", "Flashbang")
+		hold(beast, 10, 0, -1)
+		hold(mates[2], 0, 0, -20)
+		task.wait(0.4)
+		check("one button", state(me).buttons == "RoleB", state(me).buttons)
+		local before = clock()
+		tell(me, "key", "RoleB")
+		check("both sides know of it at once", #Fields.threats("Seeker", clock()) == 1)
+		check("the caster can still walk", me.Character.Humanoid.WalkSpeed == 16 and not root(me).Anchored)
+		check("not masked before it goes off", not Fields.isMasked(mine.key, clock()))
+		check(
+			"I am in it at 2 s",
+			waitFor(3, function()
+				return Fields.isMasked(mine.key, clock())
+			end)
+		)
+		local burst = clock()
+		check(
+			"two seconds after the press",
+			burst - before > 1.95 and burst - before < 2.4,
+			string.format("%.2f s", burst - before)
+		)
+		task.wait(0.15)
+		local s = state(me)
+		check("white over everything", s.mask == "White", s.mask)
+		check("no words, only the button", s.alert == "" and s.notice == "" and s.buttons == "RoleB")
+		check("the Beast is blinded", Fields.isMasked(beast.key, clock()))
+		check("so is a friend in range", Fields.isMasked(mates[2].key, clock()))
+		check("one further off is not", not Fields.isMasked(mates[3].key, clock()))
+		check("nobody is slowed or held", me.Character.Humanoid.WalkSpeed == 16 and speed() == 16)
+		act(mine, "Flash")
+		check("one each", #Fields.threats("Hider", clock()) == 0)
+		-- A second one, a second later, by someone who is then caught.
+		task.wait(burst + 0.6 - clock())
+		hold(mates[1], 6, 0, -6)
+		task.wait(0.2)
+		act(mates[1], "Flash")
+		check("a teammate still has theirs", #Fields.threats("Hider", clock()) == 1)
+		Round.tagMany(beast, { mates[1] })
+		check("it outlives its caster", out(mates[1]) and #Fields.threats("Hider", clock()) == 1)
+		local second = clock() + 2
+		task.wait(second - clock() + 0.15)
+		s = state(me)
+		check("still white, without a gap", s.mask == "White" and s.maskGaps == 1, s.maskGaps)
+		check("the Beast stays black through the second", Fields.isMasked(beast.key, burst + 3.6))
+		task.wait(second + 2.8 - clock())
+		check("white to the end", state(me).mask == "White")
+		task.wait(second + 3.25 - clock())
+		check("and then it is over", state(me).mask == nil and not Fields.isMasked(mine.key, clock()))
+		tell(me, "soft", true)
+		act(mates[2], "Flash")
+		task.wait(2.2)
+		s = state(me)
+		local grey, clear = table.unpack(string.split(s.sheet, " "))
+		check(
+			"reduced brightness is grey and hides just as much",
+			s.mask == "White" and string.lower(grey) ~= "ffffff" and tonumber(clear) == 0,
+			s.sheet
+		)
+		tell(me, "soft", false)
+	elseif part == "brains" then
+		-- Bots that think for themselves, next to devices.
+		roles("SelfDestruct", "NoTaunt", "Flashbang")
+		local function distance(actor)
+			local offset = require(Services.ActorService).root(actor).Position - at
+			return math.sqrt(offset.X ^ 2 + offset.Z ^ 2)
+		end
+		hold(beast, 0, 16, -1) -- upstairs, out of the way
+		hold(mates[1], 6, 0, -1)
+		hold(mates[3], 40, 0, -20)
+		task.wait(0.4)
+		act(mine, "Plant")
+		local due = Fields.plantedUntil(mine.key)
+		Bots.play(Round, { mates[1] }, beast)
+		task.wait(0.6)
+		check(
+			"a Hider bot decides to clear out",
+			Bots.diary[mates[1].key] == "Clear",
+			Bots.diary[mates[1].key]
+		)
+		local trail = {}
+		while clock() < due - 0.15 do
+			table.insert(trail, string.format("%.0f", distance(mates[1])))
+			task.wait(0.3)
+		end
+		print("[HARNESS] on its way out", table.concat(trail, " "))
+		check("and is outside in time", distance(mates[1]) > 18, distance(mates[1]))
+		task.wait(0.4)
+		check("so it lives", not out(mates[1]) and out(mine))
+		task.wait(2)
+		local from = mates[1].model.HumanoidRootPart.Position
+		local walked = 0
+		for _ = 1, 40 do
+			task.wait(0.25)
+			local now = mates[1].model.HumanoidRootPart.Position
+			walked += (now - from).Magnitude
+			from = now
+		end
+		check("afterwards it hides again", walked > 5, walked)
+		Bots.stop()
+		-- The Beast bot, beside a flash it may see at once.
+		hold(mates[2], 0, 0, -1)
+		hold(beast, 5, 0, -1)
+		hold(mates[1], 40, 0, -20)
+		task.wait(0.5)
+		act(mates[2], "Flash")
+		Bots.play(Round, { beast }, beast)
+		local steps = {}
+		for _ = 1, 9 do
+			task.wait(0.2)
+			table.insert(steps, string.format("%.0f", distance(beast)))
+		end
+		print("[HARNESS] the Beast's way out", table.concat(steps, " "))
+		check("a Beast bot runs from a flash", distance(beast) > 14, distance(beast))
+		Bots.stop()
+	elseif part == "beast" then
+		roles(nil, "SelfDestruct", "Flashbang")
+		put(me, -20, 0, -1, 0, -1)
+		root(me).Anchored = false
+		hold(mates[1], 0, 0, -1)
+		task.wait(0.5)
+		check("nothing to press but the Beast's own", not string.find(state(me).buttons, "Role"))
+		act(mates[1], "Plant")
+		local due = Fields.plantedUntil(mates[1].key)
+		task.wait(due - 3.2 - clock())
+		local s = state(me)
+		check("my screen knows nothing before the warning", s.fields[1] == 0 and s.revealed == 0, s.fields[1])
+		task.wait(due - 2.7 - clock())
+		s = state(me)
+		check("then the ring, the clock and one outline", s.fields[2] == 1 and s.revealed == 1, s.revealed)
+		check("the ring is in the dark world", s.fieldParent == "WorldModel", s.fieldParent)
+		check("and a word", string.find(s.alert, "SELF%-DESTRUCT") ~= nil, s.alert)
+		tell(me, "scan")
+		task.wait(0.4)
+		check("a scan shows all four", state(me).revealed == 4, state(me).revealed)
+		Round.tagMany(mine, { mates[1] })
+		task.wait(0.4)
+		s = state(me)
+		check("a tag ends the bomb and not the scan", s.fields[1] == 0 and s.revealed == 3, s.revealed)
+		hold(mates[2], -16, 0, 2)
+		task.wait(3.2)
+		act(mates[2], "Flash")
+		task.wait(0.3)
+		s = state(me)
+		check(
+			"the flash is shown at once, and nobody with it",
+			s.fields[2] == 1 and s.revealed == 0,
+			s.revealed
+		)
+		task.spawn(tell, me, "hold", 2.7) -- firing from before the burst until well after it
+		task.wait(1.95)
+		s = state(me)
+		check("black", s.mask == "Black", s.mask)
+		local through = s.shots
+		task.wait(0.75)
+		check("shots go on through the burst", state(me).shots - through >= 2, state(me).shots - through)
+		task.wait(0.3)
+		check("the buttons stay", s.buttons ~= "", s.buttons)
+		local shots = s.shots
+		tell(me, "hold", 1.05)
+		task.wait(0.2)
+		check("the gun still fires", state(me).shots - shots >= 3, state(me).shots - shots)
+		local moved = tell(me, "steer", { Vector3.new(1, 0, 0), 0.4 })
+		check("and the legs still walk", moved.top > 12, moved.top)
+		task.wait(2)
+		check("the sight comes back", state(me).mask == nil and state(me).vision)
+	else
+		-- The gun: rhythm and walking, on a long flat strip away from everything.
+		local strip = Instance.new("Part")
+		strip.Anchored, strip.Size, strip.Position = true, Vector3.new(400, 2, 40), Vector3.new(0, 300, 0)
+		strip.Parent = workspace
+		local function trial(name, firing)
+			put(me, -180, 301, 0, 0, 0)
+			task.wait(0.5)
+			root(me).Anchored = false
+			task.wait(0.4)
+			if firing then
+				task.spawn(tell, me, "hold", 6)
+				task.wait(0.4)
+			end
+			local result = tell(me, "travel", { Vector3.new(1, 0, 0), 5 })
+			print(string.format("[HARNESS] %s: %.2f studs in %.3f s", name, result.studs, result.seconds))
+			task.wait(1.2)
+			return result.studs / result.seconds
+		end
+		local walking = trial("walking", false)
+		local shooting = trial("walking and firing", true)
+		check(
+			"firing does not change the walking speed by 5%",
+			math.abs(shooting / walking - 1) < 0.05,
+			string.format("%.2f against %.2f studs a second", shooting, walking)
+		)
+		check("base speed", math.abs(walking - 16) < 0.8, walking)
+		put(me, -180, 301, 0, 0, 0)
+		task.wait(1)
+		local shots = state(me).shots
+		tell(me, "hold", 9.95)
+		task.wait(0.4)
+		local count = state(me).shots - shots
+		check("ten seconds held is thirty shots", count >= 29 and count <= 30, count)
+		task.wait(0.5)
+		check("and none after letting go", state(me).shots - shots == count)
+		shots = state(me).shots
+		local began = os.clock()
+		for _ = 1, 30 do
+			tell(me, "raw", { "Fire", Vector3.new(1, 0, 0) })
+		end
+		task.wait(0.5)
+		local most = math.floor((os.clock() - began) * 3) + 1
+		count = state(me).shots - shots
+		check("hammering the remote is no faster", count <= most, `{count} of at most {most}`)
+	end
+	clean()
+end
+
 task.spawn(function()
 	-- This script can run before the game's own server script has started the round machine.
 	while not pcall(Round.context) do
@@ -2961,6 +3689,7 @@ task.spawn(function()
 			elseif args.mode == "v4" then v4
 			elseif args.mode == "bots" then bots
 			elseif args.mode == "taunts" then taunts
+			elseif args.mode == "fields" then fields
 			elseif args.mode == "crew" then crew
 			elseif args.mode == "beside" then beside
 			elseif args.mode == "wishes" then wishes
