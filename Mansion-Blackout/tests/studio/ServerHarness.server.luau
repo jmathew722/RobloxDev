@@ -1477,7 +1477,7 @@ end
 
 -- Taunt Roles and challenges, one person and two bots standing where they are put.
 local function taunts()
-	local part = args.part -- shop, shout, extract, angel, duel
+	local part = args.part -- shop, shout, extract, late, angel, shield, duel
 	local Bots = require(Services.BotService)
 	local Movement = require(Services.MovementService)
 	local Detection = require(Services.DetectionService)
@@ -1672,7 +1672,10 @@ local function taunts()
 		return
 	end
 
-	local role = if part == "shout" then "ShoutSlap" elseif part == "extract" then "Extractor" else "Angel"
+	local role = if part == "shout"
+		then "ShoutSlap"
+		elseif part == "extract" or part == "late" then "Extractor"
+		else "Angel"
 	Profiles.testSetWins(me, 0, 40)
 	task.wait(1)
 	tell(me, "buy", role)
@@ -1682,6 +1685,10 @@ local function taunts()
 	task.wait(0.4)
 	tell(me, "bots", 1)
 	task.wait(0.4)
+	if part == "shield" then
+		tell(me, "bots", 1)
+		task.wait(0.4)
+	end
 	tell(me, "role", "Hider")
 	check("hiding with a bot Beast", waitFor(40, function()
 		return phase() == "HidePhase"
@@ -1798,11 +1805,25 @@ local function taunts()
 			"another role's action and stale packets do nothing",
 			state(me).role == "Hider" and speed() == 16
 		)
+		waitFor(20, function()
+			return workspace:GetServerTimeNow() > state(me).roleState.screamReadyAt + 0.1
+		end)
+		-- The packets above used up the sequence numbers a real button would send next.
+		tell(me, "rawRole", { Round.context().roundId, state(me).roleState.revision, 20000, "Scream", false })
+		task.wait(0.4)
+		local screaming = speed() == 32 and revealed() == myKey
+		Round.tagMany(beast, { { key = myKey } })
+		task.wait(0.5)
+		check(
+			"caught while screaming: no sprint, outline or buttons left",
+			screaming and speed() == 16 and revealed() == "" and state(me).buttons == "",
+			`{screaming} {speed()} {revealed()} {state(me).buttons}`
+		)
 		clean()
 		return
 	end
 
-	if part == "extract" then
+	if part == "extract" or part == "late" then
 		check("one button", state(me).buttons == "RoleB", state(me).buttons)
 		local function face()
 			put(me, -8, 0, -1, -20, -1)
@@ -1824,6 +1845,32 @@ local function taunts()
 		task.wait(0.3)
 		check("cancel puts it away", state(me).roleState.injector.state == "Stowed")
 		-- A wall in the way
+		local panel, side = findPanel()
+		local function off(distance)
+			local x, z = (panel.lo + panel.hi) / 2, panel.line + side * distance
+			if panel.axis == "z" then
+				x, z = z, x
+			end
+			return x, z
+		end
+		local bx, bz = off(-2.5)
+		local px, pz = off(2.5)
+		putBot(beast, bx, 0, bz)
+		put(me, px, 0, pz, bx, bz)
+		tell(me, "aimAt", Vector3.new(bx, 3, bz))
+		task.wait(0.35)
+		tell(me, "key", "RoleB")
+		task.wait(0.35)
+		tell(me, "key", "RoleB")
+		task.wait(1.2)
+		s = state(me)
+		check(
+			"a wall stops the syringe",
+			s.roleState.injector.hits == 0 and s.roleState.injector.state ~= "Aiming",
+			`{s.roleState.injector.hits} {s.roleState.injector.state}`
+		)
+		putBot(beast, -20, 0, -1)
+		task.wait(0.4)
 		local hits = 0
 		for attempt = 1, 3 do
 			face()
@@ -1842,7 +1889,21 @@ local function taunts()
 				beast.model.HumanoidRootPart.Position,
 				a.roleState.injector.state
 			)
-			tell(me, "key", "RoleB")
+			if attempt == 3 and part == "late" then
+				tell(me, "key", "RoleB")
+				Round.tagMany(beast, { { key = myKey } }) -- while the syringe is in the air
+				task.wait(1.5)
+				s = state(me)
+				check(
+					"caught before it lands: no Mini Beast, and the seat stays free",
+					s.role ~= "Mini" and s.status == "Eliminated" and not Round.miniClaimed(),
+					`{s.role} {s.status}`
+				)
+				clean()
+				return
+			end
+			-- The last one is held down right through the change.
+			tell(me, "key", { "RoleB", if attempt == 3 then 1.2 else 0.05 })
 			task.wait(0.8)
 			hits = if state(me).role == "Mini" then 3 else state(me).roleState.injector.hits
 			check(`syringe {attempt} lands`, hits == attempt, hits)
@@ -1851,6 +1912,11 @@ local function taunts()
 		task.wait(0.8)
 		s = state(me)
 		check("three make the Mini Beast", s.role == "Mini" and Round.miniClaimed(), s.role)
+		check(
+			"a button held through the change does not press the new one",
+			s.feedback ~= "No Hider nearby." and s.roleState.alertReadyAt == 0,
+			s.feedback
+		)
 		check("no Beast health was spent", Round.beastHealth() == 10)
 		root(me).Anchored = false
 		task.wait(0.5)
@@ -1949,9 +2015,95 @@ local function taunts()
 	s = state(me)
 	check(
 		"a tag inside the window makes an Angel",
-		s.role == "Angel" and s.status == "Active" and alive() == 1,
+		s.role == "Angel" and s.status == "Active" and alive() == (if part == "shield" then 2 else 1),
 		s.role
 	)
+	if part == "shield" then
+		-- What a shield does against weapons that hurt for as long as they touch, and the exact cooldown.
+		local Weapons = require(Services.WeaponService)
+		local Flame = require(Services.FlameService)
+		local other
+		for _, actor in Round.activeHiders() do
+			if actor ~= mate then
+				other = actor
+			end
+		end
+		local function now()
+			return workspace:GetServerTimeNow()
+		end
+		local function untilTime(at)
+			task.wait(math.max(0, at - now()))
+		end
+		putBot(other, -28, 0, 14)
+		me.Character:PivotTo(CFrame.new(-24, 8, -20))
+		task.wait(0.6)
+		tell(me, "key", "RoleB")
+		task.wait(0.3)
+		local ready = state(me).roleState.protectReadyAt
+		local ends = ready - 30
+		check("protected", Taunt.isShielded(mate.key, now()), ready)
+		Weapons.equip(beast, "Fist", Weapons.stats(), 1)
+		putBot(beast, -28, 0, -20)
+		untilTime(ends - 0.3)
+		check("a Fist held against a shield does nothing", alive() == 2, alive())
+		untilTime(ends + 1)
+		check(
+			"and tags the moment it is gone",
+			alive() == 1 and Round.statusOf(mate) == "Eliminated",
+			alive()
+		)
+		putBot(beast, 20, 0, -1)
+		tell(me, "key", "RoleB")
+		task.wait(0.3)
+		check(
+			"a Hider already caught cannot be saved",
+			Round.statusOf(mate) == "Eliminated" and state(me).roleState.protectReadyAt == ready,
+			Round.statusOf(mate)
+		)
+		me.Character:PivotTo(CFrame.new(-24, 8, 14))
+		untilTime(ready - 0.4)
+		tell(me, "key", "RoleB")
+		task.wait(0.1)
+		check("still cooling down just before 35 s", not Taunt.isShielded(other.key, now()))
+		untilTime(ready + 0.05)
+		tell(me, "key", "RoleB")
+		task.wait(0.3)
+		check("ready at 35 s", Taunt.isShielded(other.key, now()))
+		-- The flame lights while the shield is up and is still burning when it ends.
+		ends = state(me).roleState.protectReadyAt - 30
+		Weapons.equip(beast, "Flamethrower", Weapons.stats(), 1)
+		Flame.equip(beast, "Flamethrower", Weapons.stats(), Round.context().roundId, 1)
+		putBot(other, -28, 0, 14)
+		putBot(beast, -22, 0, 14)
+		local burning = true
+		task.spawn(function()
+			while burning do
+				local from, to = beast.model.Head.Position, other.model.HumanoidRootPart.Position
+				Flame.trigger(Round, beast, Round.context().roundId, 1, true, (to - from).Unit)
+				task.wait(0.1)
+			end
+		end)
+		untilTime(ends - 0.1)
+		check(
+			"a flame held on a shield does nothing",
+			alive() == 1 and beast.model:GetAttribute("BeastAction") == "Firing",
+			beast.model:GetAttribute("BeastAction")
+		)
+		untilTime(ends + 0.15)
+		check("and saves nothing up for when it ends", alive() == 1, alive())
+		check(
+			"then burns as usual",
+			waitFor(1.5, function()
+				return phase() == "RoundEnd"
+			end)
+		)
+		burning = false
+		waitFor(20, function()
+			return phase() ~= "RoundEnd"
+		end)
+		clean()
+		return
+	end
 	check("still their own body", ownAvatar(me.Character) and me.Character:GetAttribute("Angel"))
 	check("flying", s.flying and s.buttons == "Rise RoleB Sink Slow", s.buttons)
 	check("private markers for Beast and Hider", s.markers == 2, s.markers)
@@ -2397,6 +2549,15 @@ local function crew()
 		)
 		check("the Beast sees one outline", state(beast.player).revealed == 1, state(beast.player).revealed)
 		check("the Hiders are told nothing", state(h1).markers == 0)
+		Round.tagMany(beast, { actorOf(h1) })
+		task.wait(0.5)
+		check(
+			"the mark goes when they are caught, and moves to nobody",
+			#Detection.revealed(workspace:GetServerTimeNow()) == 0
+				and state(beast.player).revealed == 0
+				and state(e2).markers == 0,
+			`{state(beast.player).revealed} {state(e2).markers}`
+		)
 		e2.Character.Humanoid.Health = 0
 		task.wait(1)
 		check(
@@ -2406,7 +2567,7 @@ local function crew()
 		throw(e1)
 		s = state(e1)
 		check("nobody can take it again", s.role == "Hider", s.role)
-		Round.tagMany(beast, { actorOf(e1), actorOf(h1), actorOf(h2) })
+		Round.tagMany(beast, { actorOf(e1), actorOf(h2) })
 		check(
 			"the round ends",
 			waitFor(3, function()

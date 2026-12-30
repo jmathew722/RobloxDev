@@ -20,3 +20,7 @@ Source of truth: `src/shared/AudioManifest.luau`. Every asset is a free Creator 
 "Loaded" means the asset reported ready with a length on three Studio clients. **The new mix has not been listened to by a person.** Volumes, loop points and whether the tracks suit the mood need your ears.
 
 States: lobby and hiding (calm, quieter), hunt (calm), Hider inside the circle (tense plus heartbeat), last 60 s (tense), last 15 s (warning cue), results (music off). The two calm and two tense tracks alternate by round. Layers crossfade over 1 s.
+
+## V5
+
+The Taunt Role and duel cues (Scream, Punch, PunchHit, Hurt, Throw, Jab, MiniBorn, Alert, AngelBorn, Shield, RobotAim) are sounds from the table above at other speeds. An original scream, made in code with no recordings, is in `assets/audio/scream.wav`; see [V5_RELEASE_REPORT.md](V5_RELEASE_REPORT.md) for whether the game uses it.

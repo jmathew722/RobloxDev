@@ -1,6 +1,6 @@
 # Game design
 
-**Idea:** the Beast is powerful but nearly blind. Hiders see normally but cannot fight back.
+**Idea:** the Beast is powerful but nearly blind. Hiders see normally, and a Taunt Role lets each do one risky thing back.
 
 **Round:** wait for 3 (players plus bots, at most 5), 15 s intermission (more can join), 20 s hiding (Beast sealed away), 180 s hunt, 8 s results, lobby. The roster and map are fixed when the intermission ends. All numbers are in `Config.luau`.
 
@@ -9,7 +9,9 @@
 | What happens | Result | Wins awarded |
 |---|---|---|
 | Every Hider tagged | Beast wins | Beast |
-| Time runs out with Hiders left | Hiders survive | each surviving Hider |
+| Time runs out with Hiders left | Hiders survive | each surviving Hider, and Angels |
+| Ten punches land on the Beast | Hiders survive, at once | the same |
+| The last Hider is tagged or becomes the Mini Beast | Beast wins | Beast and Mini Beast |
 | No Hider left but some died or left | No contest | none |
 | Beast dies or leaves; anyone is lost before the hunt; setup fails | Aborted | none |
 
@@ -23,7 +25,9 @@ A Hider who dies or leaves during the hunt is a forfeit, never a tag. A tag at o
 - Names above heads are off for everyone; text chat bubbles are off in the Beast's view.
 - Sounds are licensed Creator Store audio, not original compositions.
 
-- Someone alone with bots can choose to be the Beast, a Hider, or random. With two or more people it is always random.
+- In a round with bots anyone may ask to be the Beast; the first to ask gets it and the others are told who. Without bots it is always random.
+- A knockout needs four Hiders with Shout & Slap: three punches each, ten to win.
+- An Angel flies at 23 times walking speed, as the brief says, with a slow key for steering.
 - A freeze needs a new entry: standing inside after thawing does nothing, and there are 6 seconds of immunity.
 - The Beast is told nothing about who froze or where.
 - Circles do not reach through floors, and the Fist does not reach through walls.
@@ -42,6 +46,10 @@ A Hider who dies or leaves during the hunt is a forfeit, never a tag. A tag at o
 Every win pays one trophy as well (times the wheel). Trophies buy Beast stats (5 each, 75 for everything), the Flamethrower (35) and the Fire skin (10). Stats are small on purpose: at 5/5 the Beast walks 12.5% faster, sees outlines 25 studs farther and has slightly more forgiving hits. Hiders stay invisible at every level.
 
 Each winner of a qualifying round also gets one free draw: 1% Ice, 0.5% Electric. A new skin replaces that round's trophies, never the wins. Someone who already owns it gets the trophies. The odds are on the shop cards, nobody can buy a draw, and losers are not shown one.
+
+## Challenges
+
+King's Foot pays one trophy for each finished full round started as a Hider and stayed in, win or lose; the wheel never multiplies it and a rare skin never replaces it. Skull widens hit areas sideways by 10%, not their reach. The duel ignores both.
 
 ## Qualifying and practice
 

@@ -16,7 +16,10 @@ All remotes are in `ReplicatedStorage.Remotes`. Names: `src/shared/NetNames.luau
 | RequestAdmin | "Submit" \| "Cancel", question id, code | a question the server put to this character, still open, still nearby; 3 tries per 30 s |
 | RequestPass | "Ice" \| "Electric", "Buy" \| "Refresh" | the pass is set up; opens Roblox's own prompt or checks ownership again |
 | RequestBots | 1 \| -1 | between rounds, at most 5 in total |
-| RequestRole | "Auto" \| "Beast" \| "Hider" | between rounds; only used by one person alone with bots |
+| RequestRole | "Auto" \| "Beast" \| "Hider" | between rounds, with bots; the first person to ask for the Beast holds the place |
+| RequestRoleAction | roundId, role revision, sequence, "Scream" \| "Punch" \| "Aim" \| "Cancel" \| "Launch" \| "Arm" \| "Alert" \| "Protect", data | active, that role and Taunt Role, hunt running, cooldown over, sequence rising |
+| RequestChallenge | "Wild" | in the lobby, not already running or done |
+| RequestDuel | "Start" and others, duel id, data | not in a round; one duel at a time |
 | RequestSpectate | roundId, -1 \| 0 \| 1 \| 2 | not actively playing, hide or hunt phase |
 
 | Server to client | Sent to | Carries |
@@ -36,6 +39,10 @@ All remotes are in `ReplicatedStorage.Remotes`. Names: `src/shared/NetNames.luau
 | FlameState | Beast | state and its end times |
 | AdminState | the player at the barrier | question id and expiry, or the answer |
 | ShopFeedback, DevStatus | the player | purchase result; `/dev` result |
+| RoleState | owner | role, revision, cooldowns, punches, syringe state, shield and arming end times |
+| RoleCue | people who see the normal world; the Beast only for what it may hear or feel | what to show and play |
+| DuelState | the duellist | countdown, robot health, result |
+| Notice | the player | one line of text |
 | EliminationNotice | the player | Eliminated or Forfeited |
 
 The typed code is compared on the server and then forgotten: it is never stored or logged. A charging, burning or dashing Beast is marked with character attributes so every client can animate it; they carry nothing about Hiders.

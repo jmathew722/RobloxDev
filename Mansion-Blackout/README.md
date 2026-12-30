@@ -16,6 +16,7 @@ Hide-and-seek for 3 to 5 players on Roblox. One player is the **Beast**, who see
 - The map grows with the lobby: 3 get a compact house, 4 a medium one, 5 a two-storey mansion.
 - The Beast never sees a Hider, except for 3 seconds after a **scan** (every 20 seconds), when every Hider is outlined through walls.
 - The **B Circle**, 20 studs around the Beast, speeds the Beast up 1.25x while anyone is inside. The Beast learns only that someone is near.
+- Hiders can fight back a little: each may bring one **Taunt Role** (below). Ten punches from the team knock the Beast out and end the round.
 - Hiders who survive get a win. The Beast gets one only by tagging everyone. Every win also pays one **trophy**.
 - Every third full round spins a free **bonus wheel**: the round's wins count 1x to 5x (60, 25, 9, 5 and 1%).
 - Each winner of a full round has a small chance of a **rare skin** instead of trophies: Ice 1%, Electric 0.5%.
@@ -32,6 +33,21 @@ One item per slot, chosen in the lobby. It applies when you are the Beast. Lifet
 | Ability | Wallbreaker (7 wins: 5 seconds at double speed, smashing inner walls and furniture until the round ends) |
 | Skin | Default, Fire (10 trophies, once), Ice and Electric (Roblox game pass, or won). Looks only |
 
+### Taunt Roles, for when you hide
+
+Bought once with trophies, one per round.
+
+| Role | Trophies | What it does |
+|---|---|---|
+| Shout & Slap | 5 | SCREAM: double speed for 5 seconds, but the Beast sees you for 3. PUNCH: three hits each |
+| Angel | 10 | ARM near the Beast; if it tags you within 15 seconds you return as a flying Angel who can shield a Hider for 5 seconds |
+| Beast Cell Extractor | 40 | Throw syringes. The first to land three becomes the Mini Beast, changes sides and can point out the nearest Hider |
+
+### Challenges
+
+- **King's Challenge:** a solo duel, punches only, against a robot Beast. Winning gives King's Foot: +1 trophy for every finished round you start as a Hider.
+- **Call of the Wild:** start it, then win three full rounds in a row. Winning gives Skull: every hit area is 10% wider.
+
 **Stats:** Speed, Visibility and Hitbox, five steps each at 5 trophies a step. Small boosts for the Beast only.
 
 ## Controls
@@ -42,10 +58,13 @@ One item per slot, chosen in the lobby. It applies when you are the Beast. Lifet
 | Scan | Q | LB | SCAN |
 | Room sweep (Scythe) | E | RB | SWEEP |
 | Wallbreaker | R | Y | BREAK |
-| Hide or show the UI | H | D-pad up | Hide UI |
+| Scream | Q | LB | SCREAM |
+| Punch, throw, arm, protect, alert | E or left click | RB or RT | the lower button |
+| Cancel a throw | X | B | CANCEL |
+| Angel: up, down, slow | Space, C, Shift | A, B, LT | UP, DOWN, SLOW |
 | Spectate: previous, next, leave | Left, Right, Backspace | D-pad, B | buttons |
 
-The lobby has six drop-down menus (Loadout, Shop, Stats, Bots, Spectate, Options); one opens at a time. During a round there is only **Info**.
+The lobby has eight drop-down menus (Loadout, Shop, Taunt Roles, Challenges, Stats, Bots, Spectate, Options); one opens at a time. During a round only your action buttons are on screen.
 
 ## Work on it
 
@@ -65,6 +84,6 @@ Studio keeps wins in memory, so testing never touches real players' saves.
 
 ## Docs
 
-[status](docs/V4_IMPLEMENTATION_STATUS.md), [test results](docs/V4_TEST_RESULTS.md), [release report](docs/V4_RELEASE_REPORT.md), [test plan](docs/TEST_PLAN.md), [architecture](docs/ARCHITECTURE.md), [design](docs/GAME_DESIGN.md), [maps](docs/MAP_LAYOUT.md), [network](docs/NETWORK_CONTRACTS.md), [V3 to V4 mapping](docs/V4_REPOSITORY_MAPPING.md), [V4 spec](docs/v4/README.md).
+[status](docs/V5_STATUS.md), [test results](docs/V5_TEST_RESULTS.md), [release report](docs/V5_RELEASE_REPORT.md), [progress log](docs/V5_PROGRESS.md), [test plan](docs/TEST_PLAN.md), [architecture](docs/ARCHITECTURE.md), [design](docs/GAME_DESIGN.md), [maps](docs/MAP_LAYOUT.md), [network](docs/NETWORK_CONTRACTS.md), [V4 to V5 mapping](docs/V5_REPOSITORY_MAPPING.md), [V5 spec](docs/v5/START_HERE.md).
 
-Older versions: [V3 status](docs/V3_IMPLEMENTATION_STATUS.md), [V3 results](docs/V3_TEST_RESULTS.md), [V3 release](docs/V3_RELEASE_REPORT.md), [V2 to V3 mapping](docs/V3_REPOSITORY_MAPPING.md), [V3 spec](docs/v3/README.md), [V2 status](docs/V2_IMPLEMENTATION_STATUS.md), [V2 results](docs/V2_TEST_RESULTS.md), [audio](docs/V2_AUDIO_MANIFEST.md), [V1 to V2 mapping](docs/V2_REPOSITORY_MAPPING.md), [V2 spec](docs/v2/README.md). V1 is kept at the git tag `v1`.
+Older versions: [V4 status](docs/V4_IMPLEMENTATION_STATUS.md), [V4 results](docs/V4_TEST_RESULTS.md), [V4 release](docs/V4_RELEASE_REPORT.md), [V3 to V4 mapping](docs/V4_REPOSITORY_MAPPING.md), [V4 spec](docs/v4/README.md), [V3 status](docs/V3_IMPLEMENTATION_STATUS.md), [V3 results](docs/V3_TEST_RESULTS.md), [V3 release](docs/V3_RELEASE_REPORT.md), [V2 to V3 mapping](docs/V3_REPOSITORY_MAPPING.md), [V3 spec](docs/v3/README.md), [V2 status](docs/V2_IMPLEMENTATION_STATUS.md), [V2 results](docs/V2_TEST_RESULTS.md), [audio](docs/V2_AUDIO_MANIFEST.md), [V1 to V2 mapping](docs/V2_REPOSITORY_MAPPING.md), [V2 spec](docs/v2/README.md). V1 is kept at the git tag `v1`.
