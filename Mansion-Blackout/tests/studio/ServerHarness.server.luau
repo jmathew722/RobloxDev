@@ -319,6 +319,17 @@ local function findPanel()
 	end
 	return panel, side
 end
+-- The ends of the house that is standing now.
+local function houseBox()
+	local box = { x0 = math.huge, x1 = -math.huge, z0 = math.huge, z1 = -math.huge }
+	for _, room in require(Services.MapService).layout.rooms do
+		if not room.sealed then
+			box.x0, box.x1 = math.min(box.x0, room.x0), math.max(box.x1, room.x1)
+			box.z0, box.z1 = math.min(box.z0, room.z0), math.max(box.z1, room.z1)
+		end
+	end
+	return box
+end
 local function putBot(bot, x, y, z)
 	bot.model.Humanoid:MoveTo(Vector3.new(x, y + 3, z))
 	bot.model:PivotTo(CFrame.new(x, y + 3.05, z))
@@ -1785,7 +1796,7 @@ local function taunts()
 			return speed() == 32
 		end)
 		local kit = state(me).roleState
-		local began = kit.screamUntil - 5
+		local began = kit.screamUntil - 4
 		local function at(seconds)
 			task.wait(began + seconds - workspace:GetServerTimeNow())
 		end
@@ -1795,13 +1806,15 @@ local function taunts()
 		check("still seen at 2.85 s", revealed() == myKey, revealed())
 		at(3.1)
 		check("unseen after 3 s, still fast", revealed() == "" and speed() == 32, revealed())
-		Movement.freeze(myKey, workspace:GetServerTimeNow() + 0.8)
-		task.wait(0.2)
+		Movement.freeze(myKey, workspace:GetServerTimeNow() + 0.4)
+		task.wait(0.15)
 		check("a freeze wins", speed() == 0 and root(me).Anchored, speed())
-		at(4.2)
+		at(3.7)
 		check("thawed into what is left of the sprint", speed() == 32, speed())
-		at(5.15)
-		check("back to walking after 5 s", speed() == 16, speed())
+		at(3.93)
+		check("still fast just before 4 s", speed() == 32, speed())
+		at(4.08)
+		check("back to walking after 4 s", speed() == 16, speed())
 		tell(me, "key", "RoleA")
 		task.wait(0.3)
 		check("the cooldown holds", speed() == 16)
@@ -1815,8 +1828,6 @@ local function taunts()
 		end
 		punchFrom(-12, -1, -20, -1)
 		check("too far away: no damage", Round.beastHealth() == 10, Round.beastHealth())
-		punchFrom(-16, -1, 0, -1)
-		check("facing away: no damage", Round.beastHealth() == 10)
 		local panel, side = findPanel()
 		local middle = (panel.lo + panel.hi) / 2
 		local function off(distance)
@@ -1836,19 +1847,43 @@ local function taunts()
 			Round.beastHealth() == 10 and state(me).roleState.punches == 0
 		)
 		putBot(beast, -20, 0, -1)
-		for count = 1, 3 do
-			punchFrom(-16, -1, -20, -1)
-			check(`punch {count} lands`, Round.beastHealth() == 10 - count, Round.beastHealth())
+		task.wait(0.5) -- let the body settle, so that only a punch could move it
+		for count, look in { { -20, -1 }, { 0, -1 }, { -16, 20 }, { -16, -20 }, { -20, 6 } } do
+			-- Straight at it, with the back to it, and to either side: it lands all the same, once.
+			local was = beast.model.HumanoidRootPart.Position
+			punchFrom(-16, -1, look[1], look[2])
+			check(
+				`punch {count} lands without aiming`,
+				Round.beastHealth() == 10 - count,
+				Round.beastHealth()
+			)
+			check(
+				`and {5 - count} are left to use`,
+				state(me).roleState.punches == count,
+				state(me).roleState.punches
+			)
+			local moved = (beast.model.HumanoidRootPart.Position - was).Magnitude
+			check("nobody is pulled along", moved < 1, moved)
 		end
 		check(
-			"thirty percent, said once under the crosshair",
-			string.find(state(me).feedback, "HIT") ~= nil or state(me).roleState.punches == 3,
+			"said once under the crosshair",
+			string.find(state(me).feedback, "HIT") ~= nil or state(me).roleState.punches == 5,
 			state(me).feedback
 		)
 		punchFrom(-16, -1, -20, -1)
-		tell(me, "rawRole", { Round.context().roundId, state(me).roleState.revision, 9999, "Punch", false })
-		task.wait(0.4)
-		check("a fourth does nothing", Round.beastHealth() == 7, Round.beastHealth())
+		for more = 1, 6 do
+			tell(
+				me,
+				"rawRole",
+				{ Round.context().roundId, state(me).roleState.revision, 9990 + more, "Punch", false }
+			)
+		end
+		task.wait(0.9)
+		check(
+			"a sixth does nothing, however often it is sent",
+			Round.beastHealth() == 5 and state(me).roleState.punches == 5,
+			Round.beastHealth()
+		)
 		tell(me, "rawRole", { Round.context().roundId, state(me).roleState.revision, 10001, "Alert", false })
 		tell(me, "rawRole", { Round.context().roundId, 99, 10002, "Scream", false })
 		tell(me, "rawRole", { 5, "x", 0 / 0, {}, "bad" })
@@ -2163,7 +2198,7 @@ local function taunts()
 	tell(me, "key", { "Rise", 0.25 })
 	task.wait(0.2)
 	check("up goes up", root(me).Position.Y > height + 3, root(me).Position.Y - height)
-	local box = require(ReplicatedStorage.Shared.FlightRules).bounds(require(Services.MapService).layout)
+	local box = houseBox()
 	local run_ = tell(me, "steer", { Vector3.new(1, 0, 0), 1.6 })
 	local rest = root(me).Position
 	check(
@@ -2185,10 +2220,30 @@ local function taunts()
 		(small.rest - small.released).Magnitude < 1.5,
 		(small.rest - small.released).Magnitude
 	)
-	task.spawn(tell, me, "key", { "Slow", 1.2 })
-	task.wait(0.1)
+	tell(me, "key", "Slow")
+	task.wait(0.5)
 	local slow = tell(me, "steer", { Vector3.new(1, 0, 0), 0.8 })
-	check("slow is slow", slow.top < 32, slow.top)
+	check("one tap, let go: still slow", slow.top > 20 and slow.top < 32, slow.top)
+	check(
+		"and the server and the button know",
+		state(me).roleState.flight == "SLOW"
+			and state(me).slowText == "SLOW ON"
+			and me.Character:GetAttribute("Gliding") == true,
+		state(me).slowText
+	)
+	tell(me, "key", { "Slow", 1.2 })
+	task.wait(0.3)
+	check("holding it changes it once", state(me).roleState.flight == "NORMAL", state(me).roleState.flight)
+	for _ = 1, 4 do
+		tell(me, "key", { "Slow", 0.05 })
+		task.wait(0.07)
+	end
+	task.wait(0.8)
+	check(
+		"four quick taps end where they began",
+		state(me).roleState.flight == "NORMAL" and state(me).slowText == "SLOW",
+		state(me).roleState.flight
+	)
 	putBot(mate, -28, 0, -20)
 	me.Character:PivotTo(CFrame.new(20, 6, -20))
 	task.wait(0.6)
@@ -5499,6 +5554,232 @@ local function v9()
 	end
 end
 
+-- V10. fists: the Beast's two hands. crew: a ProBot with Shout & Slap. house: an Angel against every wall of the
+-- house, with its camera, and what is left of the house when all of it is broken. look: stays up for pictures.
+local function v10()
+	local part = args.part
+	local Bots = require(Services.BotService)
+	local Taunt = require(Services.TauntService)
+	local Destruction = require(Services.DestructionService)
+	local FlightRules = require(ReplicatedStorage.Shared.FlightRules)
+	local CollectionService = game:GetService("CollectionService")
+	settings.IntermissionSeconds, settings.HideSeconds, settings.ResultsSeconds = 4, 3, 4
+	settings.HuntSeconds, settings.WheelEvery = args.seconds or 150, 99
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(1.5)
+	local me = Players:GetPlayers()[1]
+	local myKey = `H:{me.UserId}`
+	for _ = 1, args.count or 2 do
+		tell(me, "bots", if part == "crew" then 2 else 1)
+		task.wait(0.35)
+	end
+	local seeker = part == "fists" or part == "crew" or args.role == "Beast"
+	tell(me, "role", if seeker then "Beast" else "Hider")
+	check(
+		"the hunt starts",
+		waitFor(60, function()
+			return phase() == "HuntPhase"
+		end)
+	)
+	Bots.stop()
+	task.wait(0.5)
+	local others = {}
+	for _, actor in Round.activeHiders() do
+		if not actor.player then
+			table.insert(others, actor)
+		end
+	end
+	local function clean()
+		local errors = faults(state(me).errors)
+		check("client log is clean", #errors == 0, table.concat(errors, " | "))
+	end
+
+	if part == "fists" then
+		for index, actor in others do
+			putBot(actor, -30, 0, -14 - index * 4)
+		end
+		me.Character:SetAttribute("BeastWeapon", "Fist") -- a round starts on the Gun
+		task.wait(0.5)
+		local seen = tell(me, "fists", 1.5)
+		check("two hands, one of each", seen.hands == 2 and seen.models == 1, `{seen.hands} {seen.models}`)
+		check("they take turns", seen.turns >= 3, seen.turns)
+		check("never both out", seen.both < 0.35, seen.both)
+		check("clear of the middle", seen.nearest > 0.12, seen.nearest)
+		check(
+			"70 to 80 percent of the old size",
+			seen.size / 0.4 > 0.7 and seen.size / 0.4 < 0.8,
+			seen.size / 0.4
+		)
+		for _, weapon in { "Gun", "Scythe", "Flamethrower", "FlashStep", "Fist" } do
+			me.Character:SetAttribute("BeastWeapon", weapon)
+			task.wait(0.5)
+			local now = tell(me, "fists", 0.2)
+			check(
+				`{weapon}: one picture, {if weapon == "Fist" then 2 else 0} loose fists`,
+				now.models == 1 and now.hands == (if weapon == "Fist" then 2 else 0),
+				`{now.models} {now.hands}`
+			)
+		end
+		Round.tagMany({ key = myKey, player = me } :: any, others)
+		waitFor(6, function()
+			return phase() == "RoundEnd"
+		end)
+		task.wait(0.6)
+		local after = tell(me, "fists", 0.1)
+		check("nothing is left when the round ends", after.models == 0 and after.hands == 0, after.models)
+		clean()
+		return
+	elseif part == "crew" then
+		local bot, beast = others[1], Round.hunter()
+		Taunt.begin(Round.activeHiders(), { [bot.key] = "ShoutSlap" }, {})
+		put(me, -20, 0, -1)
+		bot.model.HumanoidRootPart.Anchored = true
+		putBot(others[2], -28, 0, -20)
+		local function press(x, action)
+			bot.model:PivotTo(CFrame.new(x, 3.05, -1) * CFrame.Angles(0, 1, 0))
+			task.wait(0.3)
+			Taunt.press(bot, action)
+			task.wait(0.75)
+		end
+		press(-11, "Punch")
+		check("too far: nothing", Round.beastHealth() == 10, Round.beastHealth())
+		for count = 1, 5 do
+			press(-16, "Punch")
+			check(`ProBot punch {count}`, Round.beastHealth() == 10 - count, Round.beastHealth())
+		end
+		press(-16, "Punch")
+		check("no sixth for a ProBot either", Round.beastHealth() == 5, Round.beastHealth())
+		bot.model.HumanoidRootPart.Anchored = false
+		Taunt.press(bot, "Scream")
+		task.wait(3.8)
+		check("its Scream runs as long", bot.model.Humanoid.WalkSpeed == 32, bot.model.Humanoid.WalkSpeed)
+		task.wait(0.4)
+		check("and no longer", bot.model.Humanoid.WalkSpeed == 16, bot.model.Humanoid.WalkSpeed)
+		check("the Beast is still the Beast", beast == Round.hunter())
+		clean()
+		return
+	end
+
+	-- Everything below: an Angel in the house.
+	local layout, beast = require(Services.MapService).layout, Round.hunter()
+	if not seeker then
+		putBot(beast, 0, 0, layout.seekerSpawn.z)
+		for index, actor in others do
+			putBot(actor, layout.seekerSpawn.x + index * 3, 0, layout.seekerSpawn.z - 5)
+		end
+		Taunt.begin(Round.activeHiders(), { [myKey] = "Angel" }, {})
+		put(me, 6, 0, layout.seekerSpawn.z)
+		task.wait(0.5)
+		Taunt.press({ key = myKey, player = me } :: any, "Arm")
+		task.wait(0.3)
+		root(me).Anchored = false
+		Round.tagMany(beast, { { key = myKey } })
+		check(
+			`{layout.variant}: an Angel`,
+			waitFor(3, function()
+				return state(me).flying
+			end)
+		)
+	end
+	if part == "look" then
+		workspace:SetAttribute("Looking", true)
+		while workspace:GetAttribute("Looking") and phase() == "HuntPhase" do
+			task.wait(0.2)
+		end
+		clean()
+		return
+	end
+	local home = me.Character:GetPivot()
+	local function shells()
+		local count = 0
+		for _, item in CollectionService:GetTagged("Shell") do
+			count += if item:IsDescendantOf(workspace)
+					and item.CanCollide
+					and item.Transparency == 0
+				then 1
+				else 0
+		end
+		return count
+	end
+	local whole = shells()
+	local function tour(name)
+		local seen = tell(me, "indoors", 9)
+		check(`{name}: the body never leaves`, seen.body == 0, `{seen.body} of {seen.frames}, {seen.bodyAt}`)
+		check(
+			`{name}: nor does the camera`,
+			seen.camera == 0,
+			`{seen.camera} of {seen.frames}, {seen.cameraAt}`
+		)
+		check(`{name}: the outside is never faded`, seen.faded == 0, seen.faded)
+		check(`{name}: it got about`, seen.top > 100 and seen.rooms >= 4, `{seen.top} {seen.rooms}`)
+		check(`{name}: no shaking when still`, seen.shake < 0.05, seen.shake)
+		check(
+			`{name}: the server agrees`,
+			FlightRules.inside(
+				layout,
+				root(me).Position.X,
+				root(me).Position.Y,
+				root(me).Position.Z,
+				FlightRules.LATE
+			)
+		)
+	end
+	tour("whole house")
+	for _, at in
+		{ Vector3.new(400, 6, 0), Vector3.new(0, 90, 0), Vector3.new(0, -60, 0), Vector3.new(0, 5, 144) }
+	do
+		tell(me, "throwTo", at)
+		task.wait(0.5)
+		local now = root(me).Position
+		check(
+			`thrown to {at}: back inside`,
+			FlightRules.inside(layout, now.X, now.Y, now.Z, FlightRules.LATE),
+			now
+		)
+	end
+	tell(me, "stall", 0.5)
+	local now = root(me).Position
+	check(
+		"a frozen device comes back inside",
+		FlightRules.inside(layout, now.X, now.Y, now.Z, FlightRules.LATE),
+		now
+	)
+	local ids, known = {}, {}
+	for _, box in layout.boxes do
+		if box.group and not known[box.group] then
+			known[box.group] = true
+			table.insert(ids, box.group)
+		end
+	end
+	local broken = Destruction.destroy(Round.context().roundId, ids, #ids, Vector3.new(0, 5, 0), "Flame")
+	info(`{broken} pieces broken`)
+	task.wait(1)
+	tour("broken house")
+	check("the outside still stands", shells() == whole and whole > 10, `{shells()} of {whole}`)
+	-- Movement for everybody else is what it was.
+	check("walking Hiders are not touched", others[1].model.Humanoid.WalkSpeed == 16)
+	me.Character:PivotTo(home)
+	Round.tagMany(beast, others)
+	waitFor(20, function()
+		return phase() == "WaitingForPlayers" or phase() == "Intermission"
+	end)
+	task.wait(1.5)
+	check(
+		"an ordinary body and camera in the lobby",
+		not me.Character:GetAttribute("Angel")
+			and not me.Character:GetAttribute("Gliding")
+			and not state(me).flying
+	)
+	check("no wings left over", tell(me, "wings") == 0)
+	clean()
+end
+
 task.spawn(function()
 	-- This script can run before the game's own server script has started the round machine.
 	while not pcall(Round.context) do
@@ -5517,6 +5798,7 @@ task.spawn(function()
 			elseif args.mode == "zones" then zones
 			elseif args.mode == "v8" then v8
 			elseif args.mode == "v9" then v9
+			elseif args.mode == "v10" then v10
 			elseif args.mode == "keep" then keep
 			elseif args.mode == "trade" then trade
 			elseif args.mode == "crew" then crew

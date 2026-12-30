@@ -330,6 +330,16 @@ ask.OnClientInvoke = function(command, value)
 			candidate = require(Controllers.RoleEffects).candidate,
 			flying = require(Controllers.AngelController).isFlying(),
 			flySpeed = require(Controllers.AngelController).speed,
+			slowText = (function()
+				local button = hud.actions.Slow.button
+				for _, item in { button, table.unpack(button:GetDescendants()) } do
+					local text = (item:IsA("TextLabel") or item:IsA("TextButton")) and item.Text or ""
+					if string.find(text, "SLOW") then
+						return text
+					end
+				end
+				return ""
+			end)(),
 			roleState = require(Controllers.RoleController).state,
 			duel = ClientState.duel,
 			challenges = profile.challenges,
@@ -507,6 +517,136 @@ ask.OnClientInvoke = function(command, value)
 		context[spec[1]]:Fire(true)
 		task.wait(spec[2])
 		context[spec[1]]:Fire(false)
+	elseif command == "fists" then
+		local hands = require(Controllers.VisionController).hands()
+		local seen = { hands = 0, models = 0, turns = 0, both = 0, nearest = 9, size = 0 }
+		local ahead, stop = "", os.clock() + value
+		local half = math.tan(math.rad(30))
+		while os.clock() < stop do
+			game:GetService("RunService").RenderStepped:Wait()
+			local depth, names = {}, 0
+			seen.models = 0
+			for _, item in hands:GetChildren() do
+				seen.models += if item.Name == "Viewmodel" then 1 else 0
+			end
+			for _, item in hands:GetDescendants() do
+				if item:IsA("Model") and (item.Name == "Right" or item.Name == "Left") then
+					names += 1
+					local at = item:GetPivot().Position
+					depth[item.Name] = -at.Z
+					local high = half * -at.Z
+					local width = 0.6 * item:GetScale()
+					seen.size = math.max(seen.size, if -at.Z < 2.52 then width / high else 0)
+					seen.nearest = math.min(seen.nearest, (math.abs(at.X) - width / 2) / high)
+				end
+			end
+			seen.hands = names
+			if depth.Right and depth.Left then
+				seen.both = math.max(seen.both, math.min(depth.Right, depth.Left) - 2.5)
+				local lead = if depth.Right > depth.Left + 0.5
+					then "Right"
+					elseif depth.Left > depth.Right + 0.5 then "Left"
+					else ahead
+				if lead ~= ahead then
+					seen.turns += 1
+					ahead = lead
+				end
+			end
+		end
+		return seen
+	elseif command == "wings" then
+		local count = 0
+		for _, item in workspace.RoleEffects:GetChildren() do
+			count += if item.Name == "Wings" then 1 else 0
+		end
+		return count
+	elseif command == "throwTo" then
+		player.Character:PivotTo(CFrame.new(value))
+	elseif command == "stall" then
+		-- Full speed at a wall while the device hangs.
+		player:Move(Vector3.new(1, 0, 0), false)
+		for _ = 1, 5 do
+			local stop = os.clock() + value
+			while os.clock() < stop do
+			end
+			task.wait()
+		end
+		player:Move(Vector3.zero, false)
+		task.wait(0.4)
+	elseif command == "indoors" then
+		-- Into every wall, corner, floor and roof at full speed with the camera swinging right round.
+		local RunService = game:GetService("RunService")
+		local CollectionService = game:GetService("CollectionService")
+		local FlightRules = require(ReplicatedStorage.Shared.FlightRules)
+		local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
+		local Angel = require(Controllers.AngelController)
+		local layout = MapLayout.build(ClientState.snapshot.mapId)
+		local seen = {
+			frames = 0,
+			body = 0,
+			camera = 0,
+			faded = 0,
+			top = 0,
+			rooms = 0,
+			shake = 0,
+			bodyAt = "",
+			cameraAt = "",
+		}
+		local been = {}
+		local began = os.clock()
+		local ways = {}
+		for turn = 0, 15 do
+			table.insert(ways, Vector3.new(math.cos(turn * 2.4), 0, math.sin(turn * 2.4)))
+		end
+		local eye = { side = 0.9, down = 0.4, up = 1.5 }
+		local root = player.Character.HumanoidRootPart
+		player.CameraMaxZoomDistance, player.CameraMinZoomDistance = 12, 12
+		RunService:BindToRenderStep("HarnessTour", Enum.RenderPriority.Input.Value + 1, function()
+			local t = os.clock() - began
+			local leg = math.floor(t / 0.55)
+			player:Move(ways[leg % #ways + 1], false)
+			Angel.up, Angel.down = leg % 5 == 1 or leg % 5 == 2, leg % 5 == 4
+			local camera = workspace.CurrentCamera
+			camera.CFrame = CFrame.new(camera.CFrame.Position)
+				* CFrame.Angles(0, t * 2.1, 0)
+				* CFrame.Angles(math.sin(t * 1.3) * 1.25, 0, 0)
+		end)
+		RunService:BindToRenderStep("HarnessTourLook", Enum.RenderPriority.Last.Value, function()
+			seen.frames += 1
+			local at, from = root.Position, workspace.CurrentCamera.CFrame.Position
+			seen.top = math.max(seen.top, root.AssemblyLinearVelocity.Magnitude)
+			local room = MapLayout.roomAt(layout, at.X, at.Y - 1, at.Z)
+			if room and not been[room.id] then
+				been[room.id] = true
+				seen.rooms += 1
+			end
+			if not FlightRules.inside(layout, at.X, at.Y, at.Z, FlightRules.LATE) then
+				seen.body += 1
+				seen.bodyAt = tostring(at)
+			end
+			if not FlightRules.inside(layout, from.X, from.Y, from.Z, eye) then
+				seen.camera += 1
+				seen.cameraAt = tostring(from)
+			end
+			for _, item in CollectionService:GetTagged("Shell") do
+				seen.faded += if item.LocalTransparencyModifier > 0 then 1 else 0
+			end
+		end)
+		task.wait(value)
+		RunService:UnbindFromRenderStep("HarnessTour")
+		player:Move(Vector3.new(1, 0, 0), false)
+		task.wait(0.8) -- pressed against the east wall
+		player:Move(Vector3.zero, false)
+		Angel.up, Angel.down = false, false
+		task.wait(0.4)
+		local still = root.Position
+		for _ = 1, 30 do
+			RunService.RenderStepped:Wait()
+			seen.shake = math.max(seen.shake, (root.Position - still).Magnitude)
+		end
+		RunService:UnbindFromRenderStep("HarnessTourLook")
+		player.CameraMinZoomDistance = 0.5
+		return seen
 	elseif command == "rawRole" then
 		remotes.RequestRoleAction:FireServer(table.unpack(value))
 	elseif command == "duel" then
