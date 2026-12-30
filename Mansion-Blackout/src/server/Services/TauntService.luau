@@ -8,10 +8,10 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local FlightRules = require(Shared.FlightRules)
 local NetNames = require(Shared.NetNames)
+local Syringe = require(Shared.Syringe)
 local TauntRules = require(Shared.TauntRules)
-local ContactRules = require(script.Parent.Parent.Logic.ContactRules)
 local ProximityRules = require(script.Parent.Parent.Logic.ProximityRules)
-local WeaponRules = require(script.Parent.Parent.Logic.WeaponRules)
+local WeaponRules = require(ReplicatedStorage.Shared.WeaponRules)
 local ActorService = require(script.Parent.ActorService)
 local BurstService = require(script.Parent.BurstService)
 local DetectionService = require(script.Parent.DetectionService)
@@ -23,6 +23,7 @@ local Settings = require(script.Parent.Settings)
 local SpawnService = require(script.Parent.SpawnService)
 
 local TauntService = {}
+TauntService.lastImpact = nil :: any -- where the last syringe ended; the Studio tests read this
 
 type Actor = ActorService.Actor
 -- One per Hider for the whole round, whatever they turn into.
@@ -51,12 +52,8 @@ type Flight = {
 	kit: Kit,
 	serial: number,
 	revision: number,
-	origin: Vector3,
-	direction: Vector3,
 	launchedAt: number,
-	life: number,
-	at: Vector3,
-	time: number,
+	path: Syringe.Flight,
 }
 type Impact = { flight: Flight, time: number, position: Vector3, beast: boolean }
 
@@ -84,6 +81,7 @@ local function publish(kit: Kit, note: string?)
 		screamReadyAt = kit.screamReadyAt,
 		punchReadyAt = kit.punchReadyAt,
 		punches = participant.punches,
+		width = kit.width,
 		injector = {
 			state = kit.injector.state,
 			session = kit.injector.session,
@@ -248,88 +246,37 @@ local function launch(kit: Kit, context: any, payload: any)
 	if not TauntRules.injectorFire(config, kit.injector, context.now, payload.session) then
 		return
 	end
-	local direction = Vector3.new(TauntRules.clampPitch(x, y, z, config.InjectorMaxPitch))
-	local origin = root.Position + Vector3.new(0, 1.2, 0) + direction * 0.8
 	serial += 1
-	local flight: Flight = {
+	local path = Syringe.launch(config, root.Position, Vector3.new(x, y, z), kit.width)
+	table.insert(flights, {
 		kit = kit,
 		serial = serial,
 		revision = round.participant(kit.actor).revision,
-		origin = origin,
-		direction = direction,
 		launchedAt = context.now,
-		life = TauntRules.flightTime(config, direction.X, direction.Z),
-		at = root.Position, -- the first step also checks the arm is not through a wall
-		time = 0,
-	}
-	table.insert(flights, flight)
+		path = path,
+	})
 	publish(kit)
-	cue(allies(), { kind = "Throw", key = kit.actor.key, from = origin, direction = direction })
+	cue(allies(), { kind = "Throw", key = kit.actor.key, from = path.origin, direction = path.direction })
 end
 
 -- Moves one syringe on and says what it met first, if anything.
 local function advance(flight: Flight, now: number, params: RaycastParams): Impact?
 	local beast = round.hunter()
-	local body = beast and ActorService.root(beast)
-	local target = math.min(now - flight.launchedAt, flight.life)
-	while flight.time < target do
-		local before = flight.time
-		local after = math.min(before + 1 / 60, target)
-		local x, y, z = TauntRules.flight(
-			config,
-			flight.origin.X,
-			flight.origin.Y,
-			flight.origin.Z,
-			flight.direction.X,
-			flight.direction.Y,
-			flight.direction.Z,
-			after
-		)
-		local from, to = flight.at, Vector3.new(x, y, z)
-		local step = to - from
-		local length = step.Magnitude
-		flight.at, flight.time = to, after
-		if length < 1e-4 then
-			continue
-		end
-		local wall = workspace:Raycast(from, step, params)
-		local reach = if wall then wall.Distance else length
-		if body then
-			local frame = CFrame.lookAt(
-				body.Position,
-				body.Position + (body.CFrame.LookVector * Vector3.new(1, 0, 1) + Vector3.new(0, 0, 1e-5)).Unit
-			)
-			local o, d = frame:PointToObjectSpace(from), frame:VectorToObjectSpace(step / length)
-			local radius, width = config.InjectorRadius, flight.kit.width
-			local hit = WeaponRules.rayBox(
-				o.X,
-				o.Y,
-				o.Z,
-				d.X,
-				d.Y,
-				d.Z,
-				(ContactRules.HALF_WIDTH + radius) * width,
-				ContactRules.HALF_HEIGHT + radius,
-				(ContactRules.HALF_DEPTH + radius) * width
-			)
-			-- The widened edge must not reach round a corner: something of the body has to be in the open.
-			if hit and hit <= reach then
-				local point = from + step / length * hit
-				if workspace:Raycast(point, body.Position - point, params) == nil then
-					local moment = flight.launchedAt + before + (after - before) * hit / length
-					return { flight = flight, time = moment, position = point, beast = true }
-				end
-			end
-		end
-		if wall then
-			local moment = flight.launchedAt + before + (after - before) * wall.Distance / length
-			return { flight = flight, time = moment, position = wall.Position, beast = false }
-		end
-	end
-	if flight.time >= flight.life then
-		return { flight = flight, time = flight.launchedAt + flight.life, position = flight.at, beast = false }
-	end
-	return nil
+	local contact = Syringe.advance(
+		config,
+		flight.path,
+		now - flight.launchedAt,
+		if beast then ActorService.root(beast) else nil,
+		params
+	)
+	return if contact
+		then {
+			flight = flight,
+			time = flight.launchedAt + contact.time,
+			position = contact.position,
+			beast = contact.kind == "Beast",
+		}
+		else nil
 end
 
 local function closeInjectors()
@@ -380,7 +327,7 @@ local function stepFlights()
 	for _, flight in flights do
 		local impact = if round.mayAct(flight.kit.actor, context.roundId, flight.revision, "Hider")
 			then advance(flight, context.now, params)
-			else { flight = flight, time = 0, position = flight.at, beast = false }
+			else { flight = flight, time = 0, position = flight.path.at, beast = false }
 		if impact then
 			table.insert(impacts, impact)
 		else
@@ -393,6 +340,7 @@ local function stepFlights()
 		return TauntRules.earlier(a.time, a.flight.serial, b.time, b.flight.serial)
 	end)
 	for _, impact in impacts do
+		TauntService.lastImpact = impact
 		if impact.beast then
 			extracted(impact, context)
 		end

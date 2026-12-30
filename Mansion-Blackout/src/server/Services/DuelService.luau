@@ -11,6 +11,7 @@ local WeaponModels = require(Shared.WeaponModels)
 local DuelRules = require(script.Parent.Parent.Logic.DuelRules)
 local DuelBuilder = require(script.Parent.Parent.Map.DuelBuilder)
 local ActorService = require(script.Parent.ActorService)
+local BulletService = require(script.Parent.BulletService)
 local DevService = require(script.Parent.DevService)
 local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
@@ -33,6 +34,7 @@ type Session = {
 	duel: DuelRules.Duel,
 	mood: string, -- what the robot is doing, for tests and the pose
 	leaving: boolean,
+	nextShotAt: number, -- its gun obeys the same second as every other
 }
 
 local ROBOT_SPEED, ROBOT_TIRED = 11, 4
@@ -118,36 +120,36 @@ local function face(root: BasePart, at: Vector3)
 	end
 end
 
--- The shot goes where the robot decided to aim, not where the person is by then.
+-- The shot goes where the robot decided to aim, not where the person is by then, and takes its time to get
+-- there: stepping aside or behind a pillar really works.
 local function shoot(session: Session, robotRoot: BasePart, aim: Vector3)
 	local origin = robotRoot.Position + Vector3.new(0, 1.5, 0)
 	local offset = aim - origin
-	if offset.Magnitude < 0.1 then
+	if offset.Magnitude < 0.1 or now() < session.nextShotAt then
 		return
 	end
+	session.nextShotAt = now() + config.GunCooldownSeconds
 	local direction = offset.Unit
-	local wall = workspace:Raycast(origin, direction * config.MaxShotDistance, ActorService.worldParams())
-	local reach = if wall then wall.Distance else config.MaxShotDistance
-	local target = ActorService.root(session.actor)
-	local hit = false
-	if target then
-		-- A narrow beam against a standard body: stepping aside or behind a pillar really works.
-		local rel = target.Position - origin
-		local along = rel:Dot(direction)
-		local miss = rel - direction * along
-		if
-			along > 0
-			and along <= reach + 0.5
-			and math.sqrt(miss.X ^ 2 + miss.Z ^ 2) <= 1.4
-			and math.abs(miss.Y) <= 3
-		then
-			hit = sees(robotRoot, target) ~= nil
-		end
-	end
-	cue(session, { kind = "RobotShot", from = origin, to = origin + direction * reach })
-	if hit and DuelRules.shot(session.duel, now()) then
-		conclude(session)
-	end
+	local id: string
+	id = BulletService.launch({
+		origin = origin,
+		direction = direction,
+		half = Vector3.new(1.2, 2.7, 0.8),
+		lateral = 1.4,
+		targets = function()
+			return { session.actor }
+		end,
+		valid = function()
+			return sessions[session.player] == session and not DuelRules.isOver(session.duel)
+		end,
+		ended = function(at, target, moment)
+			cue(session, { kind = "RobotShotEnd", id = id, at = at })
+			if target and DuelRules.shot(session.duel, moment) then
+				conclude(session)
+			end
+		end,
+	})
+	cue(session, { kind = "RobotShot", id = id, from = origin, direction = direction })
 end
 
 -- Patrol -> Notice -> Telegraph -> Burst -> Recover -> Reposition
@@ -196,8 +198,9 @@ local function brain(session: Session)
 				lastSeen = aimed
 				face(robotRoot, aimed)
 				mood("Telegraph")
-				cue(session, { kind = "RobotAim", seconds = config.DuelTelegraphSeconds })
-				task.wait(config.DuelTelegraphSeconds)
+				local wait = math.max(config.DuelTelegraphSeconds, session.nextShotAt - now())
+				cue(session, { kind = "RobotAim", seconds = wait })
+				task.wait(wait + 0.02)
 				if not alive() or not robotRoot.Parent then
 					return
 				end
@@ -306,6 +309,7 @@ function DuelService.begin(player: Player, isFree: (Player) -> boolean)
 			duel = DuelRules.new(config, now()),
 			mood = "Patrol",
 			leaving = false,
+			nextShotAt = 0,
 		}
 		sessions[player] = session
 		MovementService.begin(actor.key, config.HiderWalkSpeed, false)

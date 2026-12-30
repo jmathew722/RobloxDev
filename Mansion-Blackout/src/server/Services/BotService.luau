@@ -542,6 +542,7 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 	end
 	local memory: { at: Vector3, untilTime: number }? = nil
 	local reactAt, wasRevealed = 0, false
+	local lastEntry = 0
 	local clearingUntil = 0
 	local nextShot, nextScan = 0, os.clock() + random:NextNumber(1, 4)
 	while alive() do
@@ -575,12 +576,17 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 				target = other
 			end
 		end
+		local entry = if dazzled then nil else ProximityService.newestEntry(context.now)
 		if target and not wasRevealed then
 			reactAt = now + random:NextNumber(0.3, 0.8)
 		end
 		wasRevealed = target ~= nil
 		if target then
 			memory = { at = target.Position, untilTime = now + 14 }
+		elseif entry and entry.id ~= lastEntry then
+			-- Somebody came into its circle: it sees where, once, for as long as a person's arrow lasts.
+			lastEntry = entry.id
+			memory = { at = entry.at, untilTime = now + entry.untilAt - context.now }
 		elseif
 			memory
 			and (
@@ -623,7 +629,7 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 			then
 				face(root, memory.at)
 				shoot(round, actor, memory.at, 1.6)
-				nextShot = now + random:NextNumber(0.35, 0.7)
+				nextShot = now + config.GunCooldownSeconds + random:NextNumber(0, 0.4)
 			end
 		elseif action ~= "Clear" and (not walk.goal or walk.failed or arrived(walk, root)) then
 			-- Look around the nearest furniture when someone is near, otherwise wander the house.
@@ -645,7 +651,7 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 		end
 		-- Someone is near but unseen: try a shot at a likely hiding place in plain view.
 		if action == "Search" and now >= nextShot then
-			nextShot = now + random:NextNumber(0.7, 1.4)
+			nextShot = now + config.GunCooldownSeconds + random:NextNumber(0, 0.7)
 			for _ = 1, 8 do
 				local cover = MapService.layout.cover[random:NextInteger(1, #MapService.layout.cover)]
 				local at = spotAt(cover)

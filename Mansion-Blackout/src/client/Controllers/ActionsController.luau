@@ -25,7 +25,6 @@ local KEYS: { [string]: { string } } = {
 	Ability = { "R", "Y" },
 	RoleA = { "Q", "LB" },
 	RoleB = { "E", "RB" },
-	Cancel = { "X", "B" },
 	Rise = { "Space", "A" },
 	Sink = { "C", "B" },
 	Slow = { "Shift", "LT" },
@@ -38,7 +37,6 @@ local PHONE: { [string]: { number } } = {
 	Ability = { -306, -62 }, -- beside Fire, clear of the crosshair
 	RoleB = { -210, -62 },
 	RoleA = { -176, -164 },
-	Cancel = { -176, -164 },
 	Rise = { -64, -200 },
 	Sink = { -176, -164 },
 	Slow = { -306, -62 },
@@ -50,7 +48,6 @@ local TABLET: { [string]: { number } } = {
 	Ability = { -360, -150 },
 	RoleB = { -250, -90 },
 	RoleA = { -240, -210 },
-	Cancel = { -360, -150 },
 	Rise = { -110, -300 },
 	Sink = { -240, -210 },
 	Slow = { -360, -90 },
@@ -143,7 +140,7 @@ local function roleLooks(): { [string]: ActionButton.Look }
 		end
 		look.enabled = look.enabled and item.enabled
 		look.pips, look.pipsOf = item.pips, item.pipsOf
-		looks[if item.id == "Scream" then "RoleA" else "RoleB"] = look
+		looks[if RoleController.isSecond(item.id) then "RoleA" else "RoleB"] = look
 	end
 	local function plain(text: string, lit: boolean): ActionButton.Look
 		return {
@@ -153,9 +150,6 @@ local function roleLooks(): { [string]: ActionButton.Look }
 			ringColor = Theme.brass,
 			enabled = true,
 		}
-	end
-	if RoleController.isAiming() then
-		looks.Cancel = plain("CANCEL", false)
 	end
 	if AngelController.isFlying() then
 		looks.Rise = plain("UP", AngelController.up)
@@ -193,8 +187,8 @@ function ActionsController.draw(ui: any)
 			else
 				action.place(UDim2.new(0.5, (index - (shown + 1) / 2) * 98 * scale, 1, -(50 * scale + 26)))
 			end
-			-- With a mouse these are only signs: a click on the screen is the attack. So is the flame's ring on
-			-- a touch screen, and a thumb holding it goes through to the screen behind.
+			-- With a mouse these are only signs: a click on the screen is the attack. So is the ring of the
+			-- Scythe or the flame on a touch screen, and a thumb holding it goes through to the screen behind.
 			local presses = touch and not (holdFire and name == "Fire")
 			action.button.Interactable, action.button.Active = presses, presses
 		end

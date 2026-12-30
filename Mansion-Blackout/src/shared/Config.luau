@@ -7,23 +7,24 @@ return {
 	MinPlayers = 3, -- a round starts once this many are ready
 	MaxPlayers = 5, -- most in one round, Hunter included; also the server size on Roblox
 	IntermissionSeconds = 15,
-	HideSeconds = 20,
+	HideSeconds = 10, -- the head start
 	HuntSeconds = 180,
 	MapWaitSeconds = 8, -- longest a player is held still while the house loads on their device
 	ResultsSeconds = 8,
 	RespawnSeconds = 3,
 
-	ScanCooldownSeconds = 20,
+	ScanCooldownSeconds = 10, -- from one accepted scan to the next; the first is ready when the hunt starts
 	ScanRevealSeconds = 3,
 
 	ProximityRadius = 20,
 	ProximityCloseRadius = 10,
-	ProximityExitMargin = 2,
+	ProximityExitMargin = 1, -- leaving takes this much more than entering
 	ProximityVertical = 8,
+	EntrySeconds = 3, -- how long the Beast sees which way somebody came into its circle
 
-	GunCooldownSeconds = 1 / 3, -- exactly three shots a second
-	GunLateSeconds = 0.05, -- one this late keeps the rhythm of the last
-	GunEarlySeconds = 0.15, -- a request this early waits its turn, so network jitter loses no shots
+	GunCooldownSeconds = 1, -- one shot a second, for everybody who has the gun
+	GunEarlySeconds = 0.35, -- a request this early waits its turn, so network jitter loses no shots
+	GunBulletSpeed = 120, -- studs per second: a shot has to get there
 	MaxShotDistance = 90,
 	HitboxInflation = 0.75,
 	HitboxMaxRadius = 2.5,
@@ -147,7 +148,7 @@ return {
 	DuelCountdownSeconds = 3,
 	DuelTelegraphSeconds = 0.55,
 	DuelRecoverSeconds = 1.2,
-	DuelBurst = 2,
+	DuelBurst = 2, -- a shot a second, as with every gun
 
 	WheelEvery = 3, -- completed rounds between free wheel spins
 	WheelSpinSeconds = 3,

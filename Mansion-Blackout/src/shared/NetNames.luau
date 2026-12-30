@@ -29,6 +29,7 @@ return {
 	ScanRemove = "ScanRemove",
 	ScanWarning = "ScanWarning",
 	ProximityState = "ProximityState",
+	EntryCue = "EntryCue",
 	SpectatorState = "SpectatorState",
 	AbilityState = "AbilityState",
 	FreezeState = "FreezeState",

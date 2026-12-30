@@ -9,6 +9,7 @@ local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
 local Theme = require(script.Parent.Parent.UI.Theme)
+local BulletController = require(script.Parent.BulletController)
 local VisionController = require(script.Parent.VisionController)
 
 local EffectsController = {}
@@ -331,12 +332,13 @@ function EffectsController.init()
 		end
 		if data.kind == "Shot" then
 			local parent, color = effectParent()
-			local from = data.from
 			local camera = workspace.CurrentCamera
-			if camera and ClientState.viewingHunter() then
-				from = (camera.CFrame * CFrame.new(0.6, -0.6, -1.5)).Position
-			end
-			flash(parent, from, data.to, 0.14, color, 0.1)
+			local shown = if camera and ClientState.viewingHunter()
+				then (camera.CFrame * CFrame.new(0.6, -0.6, -1.5)).Position
+				else nil
+			BulletController.fire(data.id, data.from, data.direction, parent, color, shown)
+		elseif data.kind == "ShotEnd" then
+			BulletController.finish(data.id, data.at)
 		elseif data.kind == "Dash" then
 			dashTrail(data.from, data.to)
 		elseif data.kind == "SweepWindup" then

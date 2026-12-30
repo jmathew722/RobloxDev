@@ -36,7 +36,7 @@ A Hider who dies or leaves during the hunt is a forfeit, never a tag. A tag at o
 
 | Weapon | How it tags | What holds it back |
 |---|---|---|
-| Light Blaster | a shot, up to 90 studs | three shots a second, needs a clear line, a miss tells Hiders where the Beast is |
+| Light Blaster | a shot, up to 90 studs | one shot a second at 120 studs a second, stopped by the first wall, a miss tells Hiders where the Beast is |
 | Scythe | a dash of about 11 studs through people | every 2 s; stops at walls and edges; the room sweep needs 40 s and warns the room |
 | Fist | touching | no reach at all |
 | Flamethrower | 0.35 s inside the flame, 12 studs | 3 s to charge, 3 s of flame, 5 s to recharge even after a short burst; at most 6 pieces burnt per tank |

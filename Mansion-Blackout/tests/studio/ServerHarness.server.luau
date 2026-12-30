@@ -1132,7 +1132,7 @@ local function run()
 	task.wait(3.2)
 	h = state(hunter)
 	check("outlines gone after three seconds", h.revealed == 0 and h.baseline == 0, h.revealed)
-	check("second scan inside 20s rejected", h.scans == 1)
+	check("second scan inside 10s rejected", h.scans == 1)
 
 	-- Gun
 	put(a, 10, 0, -1, -20, -1)
@@ -1156,8 +1156,9 @@ local function run()
 		alive() == 2 and state(hunter).lastResult == "Miss",
 		state(hunter).lastResult
 	)
+	task.wait(0.6)
 	fireAt(hunter, root(a).Position + Vector3.new(0, 0, 3.6))
-	task.wait(0.5)
+	task.wait(1.1)
 	check("a wide shot misses", alive() == 2)
 	fireAt(hunter, root(a).Position + Vector3.new(0, 0, 1.6))
 	task.wait(0.6)
@@ -1215,14 +1216,14 @@ local function run()
 	put(hunter, -10, 0, -1, -30, -1) -- facing away, so the held fire cannot end the round
 	task.wait(0.8)
 	local before = state(hunter).shots
-	tell(hunter, "hold", 1.5)
+	tell(hunter, "hold", 3.5)
 	task.wait(0.5)
 	local during = state(hunter).shots - before
 	task.wait(1)
-	check("holding fires repeatedly at the set rate", during >= 4 and during <= 5, during)
+	check("holding fires repeatedly at the set rate", during == 4, during)
 	check("releasing stops", state(hunter).shots - before == during)
 	put(hunter, -10, 0, -1, 30, -1)
-	task.wait(0.8)
+	task.wait(1)
 	fireAt(hunter, root(b).Position)
 	check(
 		"tagging everyone ends the round",
@@ -1466,7 +1467,7 @@ local function full()
 		near(marks.hide - marks.intermission, 15),
 		marks.hide - marks.intermission
 	)
-	check("hiding lasts 20s", near(marks.hunt - marks.hide, 20), marks.hunt - marks.hide)
+	check("hiding lasts 10s", near(marks.hunt - marks.hide, 10), marks.hunt - marks.hide)
 	check("the hunt lasts 180s", near(marks.stop - marks.hunt, 180), marks.stop - marks.hunt)
 	task.wait(1.5)
 	for _, player in Players:GetPlayers() do
@@ -1829,7 +1830,7 @@ local function taunts()
 	end
 
 	if part == "extract" or part == "late" then
-		check("one button", state(me).buttons == "RoleB", state(me).buttons)
+		check("one button", state(me).buttons == "RoleA", state(me).buttons)
 		local function face()
 			put(me, -8, 0, -1, -20, -1)
 			tell(me, "aimAt", Vector3.new(-20, 3, -1))
@@ -1838,17 +1839,17 @@ local function taunts()
 		putBot(beast, -20, 0, -1)
 		task.wait(0.4)
 		face()
-		tell(me, "key", { "RoleB", 0.6 })
+		tell(me, "key", { "RoleA", 0.6 })
 		task.wait(0.2)
 		s = state(me)
 		check(
 			"first press only aims",
-			s.roleState.injector.state == "Aiming" and s.buttons == "Cancel RoleB",
+			s.roleState.injector.state == "Aiming" and s.buttons == "RoleA RoleB",
 			s.roleState.injector.state
 		)
-		tell(me, "key", "Cancel")
+		tell(me, "key", "RoleA")
 		task.wait(0.3)
-		check("cancel puts it away", state(me).roleState.injector.state == "Stowed")
+		check("AIM again puts it away", state(me).roleState.injector.state == "Stowed")
 		-- A wall in the way
 		local panel, side = findPanel()
 		local function off(distance)
@@ -1864,7 +1865,7 @@ local function taunts()
 		put(me, px, 0, pz, bx, bz)
 		tell(me, "aimAt", Vector3.new(bx, 3, bz))
 		task.wait(0.35)
-		tell(me, "key", "RoleB")
+		tell(me, "key", "RoleA")
 		task.wait(0.35)
 		tell(me, "key", "RoleB")
 		task.wait(1.2)
@@ -1879,7 +1880,7 @@ local function taunts()
 		local hits = 0
 		for attempt = 1, 3 do
 			face()
-			tell(me, "key", "RoleB")
+			tell(me, "key", "RoleA")
 			task.wait(0.3)
 			tell(me, "aimAt", Vector3.new(-20, 3, -1))
 			task.wait(0.05)
@@ -2196,7 +2197,7 @@ end
 local function bots()
 	local Bots = require(Services.BotService)
 	local count = args.count or 2
-	settings.HideSeconds, settings.HuntSeconds = 20, args.seconds or 60
+	settings.HideSeconds, settings.HuntSeconds = 10, args.seconds or 60
 	check(
 		"player loads",
 		waitFor(40, function()
@@ -2629,7 +2630,7 @@ local function crew()
 			put(player, -8, 0, -1, -20, -1)
 			tell(player, "aimAt", Vector3.new(-20, 3, -1))
 			task.wait(0.4)
-			tell(player, "key", "RoleB")
+			tell(player, "key", "RoleA")
 			task.wait(0.35)
 			tell(player, "key", "RoleB")
 			task.wait(1)
@@ -3623,19 +3624,19 @@ local function fields()
 			s.fields[2] == 1 and s.revealed == 0,
 			s.revealed
 		)
-		task.spawn(tell, me, "hold", 2.7) -- firing from before the burst until well after it
+		task.spawn(tell, me, "hold", 3.6) -- firing from before the burst until well after it
 		task.wait(1.95)
 		s = state(me)
 		check("black", s.mask == "Black", s.mask)
 		local through = s.shots
-		task.wait(0.75)
-		check("shots go on through the burst", state(me).shots - through >= 2, state(me).shots - through)
+		task.wait(1.3)
+		check("shots go on through the burst", state(me).shots - through >= 1, state(me).shots - through)
 		task.wait(0.3)
 		check("the buttons stay", s.buttons ~= "", s.buttons)
 		local shots = s.shots
 		tell(me, "hold", 1.05)
 		task.wait(0.2)
-		check("the gun still fires", state(me).shots - shots >= 3, state(me).shots - shots)
+		check("the gun still fires", state(me).shots - shots >= 1, state(me).shots - shots)
 		local moved = tell(me, "steer", { Vector3.new(1, 0, 0), 0.4 })
 		check("and the legs still walk", moved.top > 12, moved.top)
 		task.wait(2)
@@ -3673,12 +3674,7 @@ local function fields()
 		local held = tell(me, "hold", 9.95)
 		task.wait(0.4)
 		local count = state(me).shots - shots
-		-- The first shot leaves at once, so a hold a hair over ten seconds fairly holds 31.
-		check(
-			"ten seconds held is thirty shots",
-			count >= 29 and count <= math.floor(held * 3) + 1,
-			string.format("%d in %.3f s", count, held)
-		)
+		check("ten seconds held is ten shots", count == 10, string.format("%d in %.3f s", count, held))
 		task.wait(0.5)
 		check("and none after letting go", state(me).shots - shots == count)
 		shots = state(me).shots
@@ -3687,7 +3683,7 @@ local function fields()
 			tell(me, "raw", { "Fire", Vector3.new(1, 0, 0) })
 		end
 		task.wait(0.5)
-		local most = math.floor((os.clock() - began) * 3) + 1
+		local most = math.floor(os.clock() - began) + 1
 		count = state(me).shots - shots
 		check("hammering the remote is no faster", count <= most, `{count} of at most {most}`)
 	end
@@ -4158,6 +4154,320 @@ local function zones()
 	clean()
 end
 
+-- V8: bullets with a flight, arrows to where somebody came in, and a guide that ends where the throw does.
+-- One person with bots that stand where they are put.
+local function v8()
+	local part = args.part
+	local Bots = require(Services.BotService)
+	local Actors = require(Services.ActorService)
+	local Taunt = require(Services.TauntService)
+	settings.IntermissionSeconds, settings.HideSeconds = 4, 3
+	settings.HuntSeconds = args.seconds or 100
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(2)
+	local me = Players:GetPlayers()[1]
+	local mine = Actors.ofPlayer(me)
+	if part == "guide" then
+		Profiles.testSetWins(me, 60, 60)
+		task.wait(1)
+		tell(me, "buy", "Extractor")
+		task.wait(2.5)
+		tell(me, "loadout", { "taunt", "Extractor" })
+	end
+	for _ = 1, 4 do
+		tell(me, "bots", 1)
+		task.wait(0.35)
+	end
+	tell(me, "role", if part == "guide" then "Hider" else "Beast")
+	check(
+		"the hunt starts",
+		waitFor(60, function()
+			return phase() == "HuntPhase"
+		end)
+	)
+	local huntAt = workspace:GetServerTimeNow()
+	Bots.stop()
+	local function out(actor)
+		return Round.statusOf(actor) ~= "Active"
+	end
+	local function hold(actor, x, y, z)
+		putBot(actor, x, y, z)
+		actor.model.HumanoidRootPart.Anchored = true
+	end
+	local function clean()
+		local errors = state(me).errors
+		check("client log is clean", #errors == 0, table.concat(errors, " | "))
+	end
+	local function block(size, at)
+		local item = Instance.new("Part")
+		item.Anchored, item.Size, item.Position = true, size, at
+		item.Parent = workspace
+		return item
+	end
+	-- A long flat strip in the sky, away from everything.
+	block(Vector3.new(400, 2, 60), Vector3.new(0, 300, 0))
+	local bots = {}
+	for _, actor in Round.activeHiders() do
+		if actor ~= mine then
+			table.insert(bots, actor)
+			hold(actor, 150, 301, #bots * 6 - 30)
+		end
+	end
+
+	if part == "gun" then
+		put(me, 0, 301, 0, 50, 0)
+		task.wait(1)
+		local function fire(at)
+			local head = me.Character.Head.Position
+			local before = state(me).lastResult
+			tell(me, "raw", { "Fire", (at - head).Unit })
+			return workspace:GetServerTimeNow(), before
+		end
+		for index, distance in { 20, 80 } do
+			local bot = bots[index]
+			hold(bot, distance, 301, 0)
+			task.wait(0.3)
+			local gap = distance - 0.6 - settings.HitboxInflation -- the front of the box, side on
+			local began = fire(bot.model.HumanoidRootPart.Position)
+			check(`{distance} studs: nothing is hit at the click`, not out(bot))
+			waitFor(2, function()
+				return out(bot)
+			end)
+			local took = workspace:GetServerTimeNow() - began
+			check(
+				`{distance} studs: hit when the bullet gets there`,
+				out(bot) and math.abs(took - gap / 120) < 0.09,
+				string.format("%.3f s, %.3f expected", took, gap / 120)
+			)
+			task.wait(1.2)
+		end
+		local bot = bots[3]
+		hold(bot, 80, 301, 0)
+		local target = Vector3.new(80, 304.2, 0)
+		local wall = block(Vector3.new(0.2, 12, 12), Vector3.new(78, 306, 0))
+		fire(target)
+		task.wait(1.1)
+		check("a wall two tenths of a stud thick stops it", not out(bot) and state(me).lastResult == "Miss")
+		wall.Position = Vector3.new(60, 330, 0)
+		fire(target)
+		task.wait(0.2)
+		wall.Position = Vector3.new(60, 306, 0)
+		task.wait(0.9)
+		check("a wall that closes before it arrives stops it", not out(bot))
+		wall.Material, wall.Transparency = Enum.Material.Glass, 0.6
+		fire(target)
+		task.wait(1.1)
+		check("glass stops it", not out(bot))
+		-- The edge: a sliver of shoulder outside, the aim just inside.
+		wall.Size, wall.Position = Vector3.new(1, 12, 12), Vector3.new(78.5, 306, -6)
+		fire(Vector3.new(78, 304.2, -0.4))
+		task.wait(1.1)
+		check("aimed at the edge of a wall: the wall", not out(bot))
+		-- The muzzle through a wall
+		local near = block(Vector3.new(0.4, 12, 12), Vector3.new(1.2, 306, 0))
+		me.Character:PivotTo(CFrame.lookAt(Vector3.new(0.2, 304.2, 0), Vector3.new(50, 304.2, 0)))
+		wall.Position = Vector3.new(60, 330, 0)
+		task.wait(0.3)
+		fire(target)
+		task.wait(1.1)
+		check("nothing shoots through the wall in front of the muzzle", not out(bot))
+		near:Destroy()
+		put(me, 0, 301, 0, 50, 0)
+		wall.Size, wall.Position = Vector3.new(0.2, 12, 12), Vector3.new(60, 306, 0)
+		task.wait(0.3)
+		fire(target)
+		task.wait(0.2)
+		wall:Destroy()
+		task.wait(0.9)
+		check("a door that opens before it arrives lets it by", out(bot))
+		task.wait(0.3)
+		local shots = state(me).shots
+		local began = fire(Vector3.new(0, 330, 50))
+		task.wait(0.55)
+		fire(Vector3.new(0, 330, 50))
+		task.wait(0.1)
+		check("pressed again after 0.55 s: no shot", state(me).shots == shots + 1)
+		task.wait(1.05 - (workspace:GetServerTimeNow() - began))
+		fire(Vector3.new(0, 330, 50))
+		task.wait(0.2)
+		check("after a second: one", state(me).shots == shots + 2, state(me).shots - shots)
+		-- The round ends with one in the air.
+		local Bullets = require(Services.BulletService)
+		task.wait(1)
+		fire(Vector3.new(0, 330, 50))
+		task.wait(0.1)
+		local up = Bullets.count()
+		Round.tagMany(mine, { bots[4] })
+		task.wait(0.3)
+		check("the end of the round takes bullets with it", up == 1 and Bullets.count() == 0, up)
+		check("and their pictures", state(me).bullets == 0, state(me).bullets)
+		check("the Beast won", phase() == "RoundEnd")
+	elseif part == "entry" then
+		check(
+			"the first scan is ready with the hunt",
+			(function()
+				tell(me, "scan")
+				task.wait(0.4)
+				return state(me).scans == 1
+			end)()
+		)
+		local scannedAt = workspace:GetServerTimeNow()
+		put(me, 0, 301, 0, 0, -50) -- facing north
+		tell(me, "look", Vector3.new(0, 0, -1))
+		task.wait(1)
+		check("nobody near, no arrow", state(me).arrows[1] == 0)
+		local a, b = bots[1], bots[2]
+		local function walk(bot, x0, z0, x1, z1, seconds)
+			local began = os.clock()
+			while true do
+				local t = math.min((os.clock() - began) / seconds, 1)
+				hold(bot, x0 + (x1 - x0) * t, 301, z0 + (z1 - z0) * t)
+				if t >= 1 then
+					return
+				end
+				task.wait()
+			end
+		end
+		walk(a, 26, 0, 15, 0, 0.7)
+		local at = workspace:GetServerTimeNow()
+		task.wait(0.25)
+		local s = state(me)
+		check("one arrow to the east", s.arrows[1] == 1 and math.abs(s.arrows[2] - 90) < 4, s.arrows[2])
+		check("the boost", me.Character.Humanoid.WalkSpeed == 17 * 1.25, me.Character.Humanoid.WalkSpeed)
+		walk(a, 15, 0, 0, -15, 0.5)
+		task.wait(0.15)
+		s = state(me)
+		check("it does not follow them", s.arrows[1] == 1 and math.abs(s.arrows[2] - 90) < 4, s.arrows[2])
+		tell(me, "look", Vector3.new(1, 0, 0))
+		task.wait(0.2)
+		s = state(me)
+		check("turning to face it brings it to the top", math.abs(s.arrows[2] or 99) < 6, s.arrows[2])
+		tell(me, "look", Vector3.new(0, 0, -1))
+		walk(b, 0, 26, 0, 15, 0.5)
+		task.wait(0.2)
+		s = state(me)
+		check(
+			"a second one has an arrow of their own",
+			s.arrows[1] == 2 and math.abs(math.abs(s.arrows[2]) - 180) < 4,
+			`{s.arrows[1]} {s.arrows[2]}`
+		)
+		waitFor(3, function()
+			return state(me).arrows[1] < 2
+		end)
+		local lasted = workspace:GetServerTimeNow() - at
+		check("three seconds", lasted > 2.5 and lasted < 3.35, lasted)
+		task.wait(1.2)
+		check("then none, though both are still inside", state(me).arrows[1] == 0 and state(me).tier == 1)
+		for _ = 1, 6 do
+			walk(a, 0, -20.4, 0, -19.6, 0.2)
+			walk(a, 0, -19.6, 0, -20.4, 0.2)
+		end
+		check("shuffling at the edge is no new entry", state(me).arrows[1] == 0)
+		walk(a, 0, -20.4, -24, 0, 0.6)
+		task.wait(0.3)
+		walk(a, -24, 0, -18, 0, 0.4)
+		task.wait(0.25)
+		s = state(me)
+		check("a real return is", s.arrows[1] == 1 and math.abs(s.arrows[2] + 90) < 5, s.arrows[2])
+		Round.tagMany(mine, { a })
+		task.wait(0.3)
+		check("it goes when they are caught", state(me).arrows[1] == 0)
+		hold(b, 150, 301, 0)
+		task.wait(0.4)
+		check("the last one out ends the boost", me.Character.Humanoid.WalkSpeed == 17)
+		-- Now the Beast walks up to somebody who stands still.
+		hold(bots[3], 30, 301, 0)
+		tell(me, "look", Vector3.new(0, 0, -1))
+		root(me).Anchored = false
+		task.wait(0.2)
+		tell(me, "steer", { Vector3.new(1, 0, 0), 1 })
+		task.wait(0.2)
+		s = state(me)
+		check("the Beast coming to them counts too", s.arrows[1] == 1, s.arrows[1])
+		-- Scan times
+		task.wait(math.max(0, 9.2 - (workspace:GetServerTimeNow() - scannedAt)))
+		local before = state(me).scans
+		tell(me, "rawScan")
+		task.wait(0.15)
+		check("no second scan before ten seconds", state(me).scans == before, state(me).scans)
+		task.wait(math.max(0, 10.5 - (workspace:GetServerTimeNow() - scannedAt)))
+		tell(me, "rawScan")
+		task.wait(0.4)
+		check("a second one after ten", state(me).scans == before + 1, state(me).scans)
+	elseif part == "guide" then
+		local beast = Round.hunter()
+		hold(beast, 150, 301, 20)
+		put(me, 0, 301, 0, 50, 0)
+		local wall = block(Vector3.new(1, 30, 30), Vector3.new(20, 310, 0))
+		local function try(name, target, kind)
+			tell(me, "aimAt", target)
+			task.wait(0.3)
+			tell(me, "key", "RoleA")
+			task.wait(0.45)
+			local guide = state(me).guide
+			Taunt.lastImpact = nil
+			tell(me, "key", "RoleB")
+			tell(me, "key", "RoleB")
+			waitFor(2, function()
+				return Taunt.lastImpact ~= nil
+			end)
+			local impact = Taunt.lastImpact
+			local apart = if guide and impact then (guide.at - impact.position).Magnitude else 99
+			check(
+				`{name}: the guide ends where the throw does`,
+				apart <= 0.5 and guide.kind == kind,
+				string.format("%.3f studs, %s", apart, guide and guide.kind or "no guide")
+			)
+			task.wait(1.1)
+			return guide
+		end
+		for _, distance in { 8, 20, 34 } do
+			wall.Position = Vector3.new(distance + 0.5, 310, 0)
+			local guide = try(`{distance} studs`, Vector3.new(distance, 304, 0), "Ring")
+			check(`{distance} studs: in reach`, guide and guide.reaches)
+		end
+		wall.Position = Vector3.new(0, 350, 0)
+		local guide = try("out of reach", Vector3.new(70, 312, 0), "Bracket")
+		check("and says so", guide and not guide.reaches)
+		wall.Size, wall.Position = Vector3.new(60, 1, 30), Vector3.new(20, 308.5, 0)
+		try("a low ceiling", Vector3.new(30, 308, 0), "Ring")
+		wall.Position = Vector3.new(0, 350, 0)
+		try("nearly straight up", Vector3.new(0.4, 340, 0), "Bracket")
+		wall.Size, wall.Position = Vector3.new(0.4, 12, 12), Vector3.new(0.6, 306, 0)
+		try("right behind a wall", Vector3.new(30, 304, 0), "Cross")
+		wall.Position = Vector3.new(0, 350, 0)
+		hold(beast, 15, 301, 0)
+		try("the Beast itself", Vector3.new(15, 304, 0), "Ring")
+		check("that one counts", state(me).roleState.injector.hits == 1, state(me).roleState.injector.hits)
+		tell(me, "key", "RoleA")
+		task.wait(0.4)
+		check("the guide is up", state(me).guide ~= nil)
+		root(me).Anchored = false
+		tell(me, "aimAt")
+		check("walking goes on while aiming", tell(me, "steer", { Vector3.new(0, 0, 1), 0.5 }).top > 14)
+		check(
+			"jumping too",
+			(function()
+				local y = root(me).Position.Y
+				tell(me, "jump")
+				task.wait(0.25)
+				return root(me).Position.Y > y + 1
+			end)()
+		)
+		Round.tagMany(beast, { mine })
+		task.wait(0.4)
+		check("caught: no guide left", state(me).guide == nil and state(me).buttons == "")
+	end
+	print("[HARNESS] hunt began", huntAt)
+	clean()
+end
+
 task.spawn(function()
 	-- This script can run before the game's own server script has started the round machine.
 	while not pcall(Round.context) do
@@ -4174,6 +4484,7 @@ task.spawn(function()
 			elseif args.mode == "taunts" then taunts
 			elseif args.mode == "fields" then fields
 			elseif args.mode == "zones" then zones
+			elseif args.mode == "v8" then v8
 			elseif args.mode == "crew" then crew
 			elseif args.mode == "beside" then beside
 			elseif args.mode == "wishes" then wishes

@@ -115,7 +115,7 @@ export type AttackFeedback = {
 	roundId: string,
 	sequence: number,
 	attack: AttackId,
-	result: "Hit" | "Miss" | "Windup" | "Empty" | "NoRoom" | "Cancelled",
+	result: "Started" | "Hit" | "Miss" | "Windup" | "Empty" | "NoRoom" | "Cancelled",
 	tagged: number,
 	nextShotAt: number,
 	nextDashAt: number,
@@ -123,6 +123,9 @@ export type AttackFeedback = {
 }
 
 export type Spectating = { roundId: string, targetKey: string?, role: PlayerRole?, name: string? }
+
+-- Where somebody came into the Beast's circle. Without `at`, that arrow is over.
+export type EntryCue = { roundId: string, id: number, at: Vector3?, untilAt: number?, replaces: number? }
 
 export type AbilityState = {
 	roundId: string,
@@ -144,6 +147,7 @@ export type RoleState = {
 	screamReadyAt: number,
 	punchReadyAt: number,
 	punches: number,
+	width: number, -- how much wider Skull makes what they throw
 	injector: { state: "Stowed" | "Aiming" | "Recovering", session: number, hits: number, readyAt: number },
 	seatTaken: boolean,
 	armedUntil: number,

@@ -1,6 +1,6 @@
 --!strict
--- Shooting on a touch screen, without a button: hold the right half of the screen to fire and drag the same
--- thumb to aim. The touch is only watched, never taken, so Roblox's own camera keeps turning with it and the
+-- Shooting on a touch screen, without a button: hold the right half of the screen to attack and drag the
+-- same thumb to aim. The touch is only watched, never taken, so Roblox's own camera keeps turning with it and the
 -- thumbstick keeps walking. Touches that land on a button belong to the button. HoldRules has the rules.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,8 +12,8 @@ local ClientState = require(script.Parent.Parent.ClientState)
 
 local HoldFireController = {}
 
--- The Scythe keeps its button: a dash on every look around would throw the Beast about.
-local WEAPONS: { [string]: boolean } = { Gun = true, Flamethrower = true }
+-- The Fist and Flash Step have nothing to hold.
+local WEAPONS: { [string]: boolean } = { Gun = true, Scythe = true, Flamethrower = true }
 
 local hold = HoldRules.new()
 local weapon = ""

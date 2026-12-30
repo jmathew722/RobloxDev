@@ -11,9 +11,9 @@ local LobbyBuilder = {}
 
 local RULES = [[3 to 5 players. One is the Beast. Everyone else hides. Short of people? Add bots to practise.
 
-BEAST: you see only white outlines in the dark. Tag every Hider before time runs out. Scan every 20 seconds to reveal them.
+BEAST: you see only white outlines in the dark. Tag every Hider before time runs out. Scan every 10 seconds to reveal them.
 
-HIDERS: you have 20 seconds to hide, then 3 minutes to survive. Stay out of the Beast's circle. Taunt Roles let you scream, turn into an Angel, or change sides.
+HIDERS: you have 10 seconds to hide, then 3 minutes to survive. Stay out of the Beast's circle. Taunt Roles let you scream, turn into an Angel, or change sides.
 
 WINS UNLOCK, FREE: Scythe 3, Freeze B Circle 5, Wallbreaker 7, Fist 10. Each win also pays a trophy: spend them on Taunt Roles, Beast stats and the Flamethrower. Every third round spins the wheel for more. Rounds with bots are practice and save nothing.]]
 

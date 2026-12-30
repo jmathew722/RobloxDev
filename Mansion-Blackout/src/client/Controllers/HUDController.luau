@@ -162,6 +162,7 @@ local WEAPON_HELP: { [string]: string } = {
 
 local TOUCH_HELP: { [string]: string } = {
 	Gun = "Hold the right side of the screen to fire, and drag the same thumb to aim.",
+	Scythe = "Hold the right side of the screen to dash every two seconds, and sweep a whole room with SWEEP.",
 	Flamethrower = "Hold the right side of the screen for 3 seconds to light the flame, and keep holding to burn.",
 }
 
@@ -184,7 +185,7 @@ local TAUNT_HELP: { [string]: string } = {
 	Angel = "Get near the Beast and press ARM. If it tags you within 15 seconds, you come back as a flying protector.",
 	SelfDestruct = `BLAST roots you for {Config.BombFuseSeconds} seconds, then explodes: you die, a Beast in the ring loses half its full health, and teammates in it die too. It slows the Beast, who sees you for the last {Config.BombWarnSeconds} seconds; a tag stops it. One use for the whole team.`,
 	Flashbang = `FLASH leaves a device that goes off in {Config.FlashFuseSeconds} seconds. In the double ring, the Beast sees black for {Config.FlashBlackSeconds} seconds and everyone else, you too, sees white for {Config.FlashWhiteSeconds}. One each per round.`,
-	Extractor = "First press aims, second press throws. Land 3 syringes on the Beast first and you become the Mini Beast.",
+	Extractor = "AIM shows where a throw would land and THROW throws it. AIM again puts it away. Land 3 syringes on the Beast first and you become the Mini Beast.",
 }
 
 local SHELF: { [string]: string } = {
@@ -783,6 +784,9 @@ function HUDController.init()
 		Cancelled = "sweep cancelled",
 	}
 	WeaponController.onResult = function(data: Types.AttackFeedback)
+		if data.result == "Started" then
+			return
+		end
 		HUDController.feedback(
 			if data.attack == "RoomSweep" and data.result == "Hit"
 				then `SWEPT {data.tagged}`

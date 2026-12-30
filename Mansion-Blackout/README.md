@@ -12,9 +12,9 @@ Hide-and-seek for 3 to 5 players on Roblox. One player is the **Beast**, who see
 
 ## Rules
 
-- Hiders get 20 seconds to hide, then must survive **3 minutes**.
+- Hiders get 10 seconds to hide, then must survive **3 minutes**.
 - The map grows with the lobby: 3 get a compact house, 4 a medium one, 5 a two-storey mansion.
-- The Beast never sees a Hider, except for 3 seconds after a **scan** (every 20 seconds), when every Hider is outlined through walls.
+- The Beast never sees a Hider, except for 3 seconds after a **scan** (every 10 seconds), when every Hider is outlined through walls.
 - The **B Circle**, 20 studs around the Beast, speeds the Beast up 1.25x while anyone is inside. The Beast learns only that someone is near.
 - Hiders can fight back a little: each may bring one **Taunt Role** (below). Ten punches from the team knock the Beast out and end the round.
 - Hiders who survive get a win. The Beast gets one only by tagging everyone. Every win also pays one **trophy**.
@@ -28,7 +28,7 @@ One item per slot, chosen in the lobby. It applies when you are the Beast. Lifet
 
 | Slot | Items |
 |---|---|
-| Weapon | Blaster (free, three shots a second), Scythe (3 wins: dash through Hiders, sweep a room), Fist (10 wins: touch to tag, no button), Flamethrower (35 trophies: hold 3 s to charge, 3 s of flame, 5 s to recharge), Flash Step (10 trophies: 1.5x speed, walk through inner walls and see the house more clearly, but no attack) |
+| Weapon | Blaster (free, one shot a second that takes time to arrive), Scythe (3 wins: dash through Hiders, sweep a room), Fist (10 wins: touch to tag, no button), Flamethrower (35 trophies: hold 3 s to charge, 3 s of flame, 5 s to recharge), Flash Step (10 trophies: 1.5x speed, walk through inner walls and see the house more clearly, but no attack) |
 | B Circle | Boost (free), Freeze (5 wins: whoever enters is held for 2 seconds), Dead Zone (20 trophies: wears down everyone inside; 7 seconds from full health, 4 with Flash Step) |
 | Ability | Wallbreaker (7 wins: 5 seconds at double speed, smashing inner walls and furniture until the round ends) |
 | Skin | Default, Fire (10 trophies, once), Ice and Electric (Roblox game pass, or won). Looks only |

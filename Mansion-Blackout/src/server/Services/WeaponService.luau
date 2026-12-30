@@ -7,13 +7,15 @@ local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local RoomRules = require(ReplicatedStorage.Shared.RoomRules)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local StatsRules = require(ReplicatedStorage.Shared.StatsRules)
-local ContactRules = require(script.Parent.Parent.Logic.ContactRules)
-local WeaponRules = require(script.Parent.Parent.Logic.WeaponRules)
+local ContactRules = require(ReplicatedStorage.Shared.ContactRules)
+local WeaponRules = require(ReplicatedStorage.Shared.WeaponRules)
 local MapService = require(script.Parent.MapService)
 local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
 local ActorService = require(script.Parent.ActorService)
 local Settings = require(script.Parent.Settings)
+
+local BulletService = require(script.Parent.BulletService)
 
 local WeaponService = {}
 
@@ -142,48 +144,6 @@ local function clearLine(from: Vector3, to: Vector3, params: RaycastParams): boo
 	return workspace:Raycast(from, to - from, params) == nil
 end
 
--- The nearest Hider whose forgiving volume the aim crosses AND who has a really exposed body point
--- close to the aim line. The second test stops the generous volume reaching through a wall.
-local function aimAt(
-	origin: Vector3,
-	direction: Vector3,
-	hiders: { Actor },
-	params: RaycastParams,
-	blocked: number
-): (Actor?, number)
-	local best: Actor? = nil
-	local bestDistance = math.huge
-	local hx, hy, hz =
-		WeaponRules.hitHalfExtents(StatsRules.gunInflation(config, stats), config.HitboxMaxRadius)
-	hx, hz = hx * width, hz * width
-	for _, hider in hiders do
-		local root = ActorService.root(hider)
-		if not root then
-			continue
-		end
-		local flat = root.CFrame.LookVector * Vector3.new(1, 0, 1)
-		local centre = root.Position - Vector3.new(0, 0.25, 0)
-		local frame =
-			CFrame.lookAt(centre, centre + if flat.Magnitude > 0.01 then flat.Unit else Vector3.zAxis)
-		local o, d = frame:PointToObjectSpace(origin), frame:VectorToObjectSpace(direction)
-		local t = WeaponRules.rayBox(o.X, o.Y, o.Z, d.X, d.Y, d.Z, hx, hy, hz)
-		if not t or t > config.MaxShotDistance or t > blocked or t >= bestDistance then
-			continue
-		end
-		local side = frame.RightVector * 0.85
-		for _, offset in { Vector3.zero, Vector3.new(0, 1.6, 0), side, -side, Vector3.new(0, -2, 0) } do
-			local point = root.Position + offset
-			local rel = point - origin
-			local lateral = WeaponRules.lateral(rel.X, rel.Y, rel.Z, direction.X, direction.Y, direction.Z)
-			if lateral <= config.AimAssistLateral * width and clearLine(origin, point, params) then
-				best, bestDistance = hider, t
-				break
-			end
-		end
-	end
-	return best, bestDistance
-end
-
 local function feedback(actor: Actor, roundId: string, attack: string, result: string, tagged: number)
 	sequence += 1
 	NetworkService.send(NetNames.AttackFeedback, actor.player, {
@@ -226,7 +186,7 @@ local function fire(actor: Actor, root: BasePart, roundId: string, aim: any, con
 	end
 	if context.now < ready.Fire then
 		-- Held fire arrives a little early or late with the network. A shot that is only just early waits
-		-- its turn; one shot at most is ever waiting, so nothing builds up and nothing fires faster.
+		-- its turn; one at most is ever waiting, so nothing builds up and nothing fires faster.
 		local wait = ready.Fire - context.now
 		if wait <= config.GunEarlySeconds and not shotWaiting then
 			shotWaiting = true
@@ -242,31 +202,45 @@ local function fire(actor: Actor, root: BasePart, roundId: string, aim: any, con
 	elseif context.now >= context.deadline then
 		return
 	end
-	-- Counted from when it was due if that was only just now, so jitter does not stretch the rhythm. After a
-	-- real pause it starts afresh: missed shots are never made up.
-	ready.Fire = math.max(ready.Fire, context.now - config.GunLateSeconds) + config.GunCooldownSeconds
+	-- A full second from this shot, whatever came before: missed shots are never made up.
+	ready.Fire = context.now + config.GunCooldownSeconds
 	local direction = Vector3.new(x, y, z)
 	local origin = head.Position
-	local params = ActorService.worldParams()
-	local audienceNow = audience(round)
-	local finish = origin + direction * config.MaxShotDistance
-	local target: Actor? = nil
-	-- A head pushed through a wall must not shoot from the far side.
-	if clearLine(root.Position, origin, params) then
-		local wall = workspace:Raycast(origin, direction * config.MaxShotDistance, params)
-		if wall then
-			finish = wall.Position
+	local token = generation
+	local function everyone(): { Player }
+		local list = audience(round)
+		if actor.player then
+			table.insert(list, actor.player)
 		end
-		local distance
-		target, distance =
-			aimAt(origin, direction, round.activeHiders(), params, if wall then wall.Distance else math.huge)
-		if target then
-			finish = origin + direction * distance
-		end
+		return list
 	end
-	local tagged = if target then #round.tagMany(actor, { target }) else 0
-	feedback(actor, roundId, "Fire", if tagged > 0 then "Hit" else "Miss", tagged)
-	cue(audienceNow, { roundId = roundId, kind = "Shot", from = origin, to = finish })
+	feedback(actor, roundId, "Fire", "Started", 0)
+	-- A head pushed through a wall must not shoot from the far side: that bullet stays where it is.
+	if not clearLine(root.Position, origin, ActorService.worldParams()) then
+		feedback(actor, roundId, "Fire", "Miss", 0)
+		return
+	end
+	local hx, hy, hz =
+		WeaponRules.hitHalfExtents(StatsRules.gunInflation(config, stats), config.HitboxMaxRadius)
+	local id: string
+	id = BulletService.launch({
+		origin = origin,
+		direction = direction,
+		half = Vector3.new(hx * width, hy, hz * width),
+		lateral = config.AimAssistLateral * width,
+		targets = round.activeHiders,
+		valid = function()
+			local current = round.context()
+			return token == generation and current.phase == "HuntPhase" and current.roundId == roundId
+		end,
+		ended = function(at, target, moment)
+			-- Judged at the moment it arrived, so the end of the round comes first at the very same time.
+			local tagged = if target then #round.drain(roundId, { target.key }, moment) else 0
+			cue(everyone(), { roundId = roundId, kind = "ShotEnd", id = id, at = at })
+			feedback(actor, roundId, "Fire", if tagged > 0 then "Hit" else "Miss", tagged)
+		end,
+	})
+	cue(everyone(), { roundId = roundId, kind = "Shot", id = id, from = origin, direction = direction })
 end
 
 -- How far a body can really dash from here: up to the first solid thing, and never off an edge.

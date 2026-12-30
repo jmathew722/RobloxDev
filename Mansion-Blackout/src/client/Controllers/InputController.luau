@@ -72,43 +72,34 @@ local function roles(buttons: { [string]: GuiButton })
 			RoleController.press(id)
 		end
 	end
-	-- "A" is the scream; "B" is whatever else this role does.
-	local function other(): string?
+	-- "A" is the scream or the aim; "B" is whatever else this role does.
+	local function find(second: boolean): string?
 		for _, button in RoleController.buttons() do
-			if button.id ~= "Scream" then
+			if RoleController.isSecond(button.id) == second then
 				return button.id
 			end
 		end
 		return nil
 	end
 	action(role, "RoleA", { Enum.KeyCode.Q, Enum.KeyCode.ButtonL1 }, buttons.RoleA).Pressed:Connect(function()
-		for _, button in RoleController.buttons() do
-			if button.id == "Scream" then
-				press("Scream")
-			end
-		end
+		press(find(true))
 	end)
-	local main = action(role, "RoleB", { Enum.KeyCode.E, Enum.KeyCode.ButtonR1 }, buttons.RoleB)
-	main.Pressed:Connect(function()
-		press(other())
+	action(role, "RoleB", { Enum.KeyCode.E, Enum.KeyCode.ButtonR1 }, buttons.RoleB).Pressed:Connect(function()
+		press(find(false))
 	end)
-	main.Released:Connect(RoleController.release)
 	-- The mouse does only what a mouse is for: hitting and throwing.
 	local click = action(role, "RoleClick", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 })
 	click.Pressed:Connect(function()
-		local id = other()
-		if id == "Punch" or id == "Inject" then
+		local id = find(false)
+		if id == "Punch" or id == "Throw" then
 			press(id)
 		end
 	end)
-	click.Released:Connect(RoleController.release)
-	action(role, "Cancel", { Enum.KeyCode.X, Enum.KeyCode.ButtonB }, buttons.Cancel).Pressed:Connect(
-		function()
-			if not typing() then
-				RoleController.cancel()
-			end
+	action(role, "Cancel", { Enum.KeyCode.X, Enum.KeyCode.ButtonB }).Pressed:Connect(function()
+		if not typing() then
+			RoleController.cancel()
 		end
-	)
+	end)
 
 	for name, spec in
 		{

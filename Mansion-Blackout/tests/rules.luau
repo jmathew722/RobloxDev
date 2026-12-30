@@ -3,7 +3,7 @@ local process = require("@lune/process")
 local RoundRules = require("../src/shared/RoundRules")
 local TimeFormat = require("../src/shared/TimeFormat")
 local RoundMachine = require("../src/server/Logic/RoundMachine")
-local WeaponRules = require("../src/server/Logic/WeaponRules")
+local WeaponRules = require("../src/shared/WeaponRules")
 local ScanRules = require("../src/server/Logic/ScanRules")
 local ProximityRules = require("../src/server/Logic/ProximityRules")
 local ProfileRules = require("../src/shared/ProfileRules")
@@ -12,7 +12,9 @@ local WheelRules = require("../src/shared/WheelRules")
 local ActorRules = require("../src/shared/ActorRules")
 local MovementRules = require("../src/server/Logic/MovementRules")
 local CircleRules = require("../src/server/Logic/CircleRules")
-local ContactRules = require("../src/server/Logic/ContactRules")
+local BulletRules = require("../src/shared/BulletRules")
+local EntryRules = require("../src/shared/EntryRules")
+local ContactRules = require("../src/shared/ContactRules")
 local BotRules = require("../src/server/Logic/BotRules")
 local SpectatorRules = require("../src/server/Logic/SpectatorRules")
 local RoomRules = require("../src/shared/RoomRules")
@@ -269,11 +271,11 @@ test("a sixth ready player is not in the roster", function()
 	eq(#w.machine.roster, 5)
 	eq(w.machine.participants[6], nil)
 end)
-test("hide phase lasts 20s and rejects tags", function()
+test("hide phase lasts 10s and rejects tags", function()
 	local w = world()
 	w.toHide()
 	eq(w.machine:tag(w.machine.roundId, 1, 2), false)
-	w.advance(19.9)
+	w.advance(9.9)
 	eq(w.machine.phase, "HidePhase")
 	w.advance(0.1)
 	eq(w.machine.phase, "HuntPhase")
@@ -285,10 +287,10 @@ test("balance numbers match the specification", function()
 			MinPlayers = 3,
 			MaxPlayers = 5,
 			IntermissionSeconds = 15,
-			HideSeconds = 20,
+			HideSeconds = 10,
 			HuntSeconds = 180,
 			ResultsSeconds = 8,
-			ScanCooldownSeconds = 20,
+			ScanCooldownSeconds = 10,
 			ScanRevealSeconds = 3,
 			ProximityRadius = 20,
 			CircleSpeed = 1.25,
@@ -297,7 +299,9 @@ test("balance numbers match the specification", function()
 			WheelEvery = 3,
 			IcePassPrice = 10,
 			SweepCooldownSeconds = 40,
-			GunCooldownSeconds = 1 / 3,
+			GunCooldownSeconds = 1,
+			GunBulletSpeed = 120,
+			EntrySeconds = 3,
 			DashCooldownSeconds = 2,
 			FlameChargeSeconds = 3,
 			FlameFireSeconds = 3,
@@ -471,13 +475,13 @@ test("circle: boundary, hysteresis and floors", function()
 	end
 	eq(tier(0, 20), 1)
 	eq(tier(0, 20.1), 0)
-	eq(tier(1, 21.9), 1, "stays until past the margin")
-	eq(tier(1, 22.1), 0)
+	eq(tier(1, 20.9), 1, "stays until past the margin")
+	eq(tier(1, 21.1), 0)
 	eq(tier(0, 8), 2)
-	eq(tier(2, 11.9), 2)
+	eq(tier(2, 10.9), 2)
 	eq(tier(0, 0, 9), 0, "floor above")
 end)
-test("scan: 20s cooldown, 3s reveal, never past the deadline", function()
+test("scan: 10s cooldown, 3s reveal, never past the deadline", function()
 	eq(ScanRules.canScan(69.9, 70, 999), false)
 	eq(ScanRules.canScan(70, 70, 999), true)
 	eq(ScanRules.canScan(999, 70, 999), false)
@@ -2216,6 +2220,49 @@ test("V7 items: prices, ownership and what an older save keeps", function()
 	eq(read.ownedCircles.DeadZone and read.ownedWeapons.FlashStep, true, "back from the receipts")
 	eq(Catalog.isHarmless({ weapon = "FlashStep", circle = "Boost" }), true, "harmless")
 	eq(Catalog.isHarmless({ weapon = "FlashStep", circle = "DeadZone" }), false, "deadly")
+end)
+
+test("V8 bullets: the first thing met, and a wall wins a tie", function()
+	eq(BulletRules.impact(5, 7, 10), "Cover")
+	eq(BulletRules.impact(5, 5, 10), "Cover", "the same distance")
+	eq(BulletRules.impact(6, 5, 10), "Body")
+	eq(BulletRules.impact(nil, 5, 10), "Body")
+	eq(BulletRules.impact(11, 12, 10), "Flight", "not there yet")
+	eq(BulletRules.impact(nil, nil, 10), "Flight")
+	eq(BulletRules.travelled(120, 90, 0), 0, "nothing at the click")
+	eq(BulletRules.travelled(120, 90, 0.25), 30)
+	eq(BulletRules.travelled(120, 90, 5), 90, "the end of its range")
+end)
+test("V8 entries: the crossing, not the end of the step, and never from inside", function()
+	eq(EntryRules.enter(30, 0, -20, 0, 20), 0.5, "halfway")
+	eq(EntryRules.enter(30, 0, -60, 0, 20), 1 / 6, "straight through and out again")
+	eq(EntryRules.enter(10, 0, -5, 0, 20), nil, "already inside")
+	eq(EntryRules.enter(30, 0, 5, 0, 20), nil, "walking away")
+	eq(EntryRules.enter(30, 30, 0, -60, 20), nil, "past the side")
+	eq(EntryRules.enter(30, 0, 0, 0, 20), nil, "standing still")
+	-- Looking north (-z), east is to the right.
+	eq(math.deg(EntryRules.bearing(1, 0, 0, -1, 1, 0)), 90, "east")
+	eq(math.deg(EntryRules.bearing(0, -1, 0, -1, 1, 0)), 0, "ahead")
+	eq(math.deg(EntryRules.bearing(-1, 0, 0, -1, 1, 0)), -90, "west")
+end)
+test("V8 aim help: what a throw can reach", function()
+	for _, across in { 8, 20, 30 } do
+		eq(TauntRules.reaches(Config, across, 0), true, tostring(across))
+		local pitch = TauntRules.solve(Config, across, 0)
+		local x, y = TauntRules.flight(
+			Config,
+			0,
+			0,
+			0,
+			math.cos(pitch),
+			math.sin(pitch),
+			0,
+			across / (math.cos(pitch) * Config.InjectorSpeed)
+		)
+		eq(math.abs(x - across) < 0.01 and math.abs(y) < 0.01, true, "lands on it")
+	end
+	eq(TauntRules.reaches(Config, 60, 0), false, "too far")
+	eq(TauntRules.reaches(Config, 10, 40), false, "too high")
 end)
 
 print(`rules: {passed} passed, {failed} failed`)

@@ -32,7 +32,6 @@ RoleController.candidate = nil :: (() -> string?)? -- who an Angel would protect
 RoleController.onNote = nil :: ((string) -> ())?
 
 local sequence = 0
-local readyForLaunch = false -- the first press has been let go
 local askedAt = 0 -- a device was asked for and the answer is still on its way
 
 -- The state, when it belongs to the round and role on screen.
@@ -71,13 +70,19 @@ function RoleController.isAiming(): boolean
 	return state ~= nil and state.role == "Hider" and state.injector.state == "Aiming"
 end
 
--- Where a throw starts and which way it goes: an arc that lands on whatever the middle of the screen is on.
-function RoleController.aim(): (Vector3?, Vector3?)
+-- The buttons that sit apart from the main one, on their own key.
+function RoleController.isSecond(id: string): boolean
+	return id == "Scream" or id == "Aim"
+end
+
+-- Which way a throw goes: an arc that lands on whatever the middle of the screen is on. Also where the
+-- thrower stands, and whether the arc gets there at all.
+function RoleController.aim(): (Vector3?, Vector3?, boolean)
 	local camera = workspace.CurrentCamera
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not camera or not root or not root:IsA("BasePart") then
-		return nil, nil
+		return nil, nil, false
 	end
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { character :: Instance }
@@ -89,12 +94,22 @@ function RoleController.aim(): (Vector3?, Vector3?)
 	local origin = root.Position + Vector3.new(0, 1.2, 0)
 	local offset = target - origin
 	local flat = Vector3.new(offset.X, 0, offset.Z)
-	local ahead = if flat.Magnitude > 0.5 then flat.Unit else (look * Vector3.new(1, 0, 1)).Unit
-	local pitch = TauntRules.solve(Config, flat.Magnitude, offset.Y)
+	local level = look * Vector3.new(1, 0, 1)
+	local ahead = if flat.Magnitude > 0.5
+		then flat.Unit
+		elseif level.Magnitude > 1e-3 then level.Unit
+		else root.CFrame.LookVector
+	-- Twice: the syringe starts a little way along the very direction being worked out.
 	local limit = math.rad(Config.InjectorMaxPitch)
-	pitch = math.clamp(pitch, -limit, limit)
+	local pitch, reaches = 0, false
+	for _ = 1, 3 do
+		local across = flat.Magnitude - math.cos(pitch) * 0.8
+		local up = offset.Y - math.sin(pitch) * 0.8
+		pitch = math.clamp(TauntRules.solve(Config, across, up), -limit, limit)
+		reaches = TauntRules.reaches(Config, across, up)
+	end
 	local direction = ahead * math.cos(pitch) + Vector3.new(0, math.sin(pitch), 0)
-	return origin + direction * 0.8, direction.Unit
+	return root.Position, direction.Unit, reaches
 end
 
 -- Changes whenever the set of controls does, so that a held key never carries over. "" for none.
@@ -162,14 +177,14 @@ function RoleController.buttons(): { Button }
 		return { scream, punch }
 	elseif state.taunt == "Extractor" and not state.seatTaken then
 		local aiming = state.injector.state == "Aiming"
-		local throw = button(
-			"Inject",
-			if aiming then "THROW" else "AIM",
+		local aim = button(
+			"Aim",
+			if aiming then "PUT AWAY" else "AIM",
 			if state.injector.state == "Recovering" then state.injector.readyAt else 0,
 			Config.InjectorRecoverySeconds
 		)
-		throw.pips, throw.pipsOf = state.injector.hits, Config.InjectorHits
-		return { throw }
+		aim.pips, aim.pipsOf = state.injector.hits, Config.InjectorHits
+		return if aiming then { aim, button("Throw", "THROW", 0, 1) } else { aim }
 	elseif state.taunt == "SelfDestruct" then
 		local plant = button("Plant", if state.bombSpent then "USED" else "BLAST", 0, 1)
 		plant.activeUntil, plant.activeLength = state.plantedUntil, Config.BombFuseSeconds
@@ -218,29 +233,17 @@ function RoleController.press(id: string)
 			send(id)
 		end
 		return
-	elseif id ~= "Inject" then
-		send(id)
-		return
-	end
-	if not state then
-		return
-	elseif state.injector.state == "Aiming" then
-		if readyForLaunch then
-			local _, direction = RoleController.aim()
-			if direction then
-				readyForLaunch = false
-				send("Launch", { aim = direction, session = state.injector.session })
-			end
+	elseif id == "Aim" then
+		send(if RoleController.isAiming() then "Cancel" else "Aim")
+	elseif id == "Throw" then
+		local _, direction = RoleController.aim()
+		if state and direction and RoleController.isAiming() then
+			-- Named by its aim, so a doubled press throws once.
+			send("Launch", { aim = direction, session = state.injector.session })
 		end
 	else
-		readyForLaunch = false
-		send("Aim")
+		send(id)
 	end
-end
-
--- Letting go never throws; it only makes the next press count.
-function RoleController.release()
-	readyForLaunch = true
 end
 
 function RoleController.cancel()
@@ -254,8 +257,6 @@ function RoleController.init()
 		local old = RoleController.state
 		if old and old.roundId == state.roundId and state.revision < old.revision then
 			return
-		elseif not old or old.revision ~= state.revision or old.roundId ~= state.roundId then
-			readyForLaunch = false -- a button held through a change of role does nothing new
 		end
 		RoleController.state = state
 		askedAt = 0
@@ -269,7 +270,6 @@ function RoleController.init()
 	ClientState.onChange(function(new, old)
 		if new.roundId ~= old.roundId then
 			RoleController.state = nil
-			readyForLaunch = false
 		end
 	end)
 end

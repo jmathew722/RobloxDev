@@ -3,7 +3,7 @@
 -- server compares two standard body shapes, so ping, costumes and the punching arms change nothing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StatsRules = require(ReplicatedStorage.Shared.StatsRules)
-local ContactRules = require(script.Parent.Parent.Logic.ContactRules)
+local ContactRules = require(ReplicatedStorage.Shared.ContactRules)
 local ActorService = require(script.Parent.ActorService)
 local Settings = require(script.Parent.Settings)
 local WeaponService = require(script.Parent.WeaponService)

@@ -49,8 +49,12 @@ remotes.ScanWarning.OnClientEvent:Connect(function()
 	seen.warnings += 1
 end)
 remotes.AttackFeedback.OnClientEvent:Connect(function(feedback)
-	seen.shots += 1
-	seen.lastResult = feedback.result
+	if feedback.result == "Started" or feedback.attack ~= "Fire" then
+		seen.shots += 1
+	end
+	if feedback.result ~= "Started" then
+		seen.lastResult = feedback.result
+	end
 end)
 
 -- Shows any HUD state without a real round, for checking layouts on emulated devices. Run with
@@ -147,6 +151,7 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 			role = workspace:GetAttribute("HudRole") or "Hider",
 			status = "Active",
 			taunt = taunt,
+			width = 1,
 			screamUntil = now + 4,
 			exposedUntil = now + 2,
 			screamReadyAt = now + 19,
@@ -315,6 +320,10 @@ ask.OnClientInvoke = function(command, value)
 			challenges = profile.challenges,
 			body = hud.cardBody.Text,
 			seatHolder = snapshot.seatHolder,
+			arrows = { require(Controllers.EntryController).shown() },
+			guide = require(Controllers.RoleEffects).guide,
+			bullets = require(Controllers.BulletController).count(),
+			eye = hud.eye and hud.eye.Visible,
 			aim = { require(Controllers.RoleController).aim() },
 			wish = snapshot.rolePreference,
 			look = workspace.CurrentCamera.CFrame.LookVector,

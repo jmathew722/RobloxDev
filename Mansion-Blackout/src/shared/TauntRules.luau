@@ -107,6 +107,20 @@ function TauntRules.solve(config: any, across: number, up: number): number
 	return if root < 0 then math.pi / 4 else math.atan((v2 - math.sqrt(root)) / (g * across))
 end
 
+-- Can a throw land there at all, before its life or its range runs out?
+function TauntRules.reaches(config: any, across: number, up: number): boolean
+	local v2, g = config.InjectorSpeed ^ 2, config.InjectorGravity
+	if across < 0.5 then
+		return math.abs(up) < 8
+	elseif v2 * v2 - g * (g * across * across + 2 * up * v2) < 0 then
+		return false
+	end
+	local pitch = TauntRules.solve(config, across, up)
+	return math.abs(pitch) <= math.rad(config.InjectorMaxPitch)
+		and across
+			<= math.cos(pitch) * config.InjectorSpeed * TauntRules.flightTime(config, math.cos(pitch), 0) + 0.01
+end
+
 -- How long it may fly: until its life or its horizontal range runs out.
 function TauntRules.flightTime(config: any, dx: number, dz: number): number
 	local across = math.sqrt(dx * dx + dz * dz) * config.InjectorSpeed

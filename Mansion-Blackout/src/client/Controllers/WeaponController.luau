@@ -59,9 +59,8 @@ function WeaponController.request()
 			send("Dash")
 		end
 	elseif ClientState.now() >= WeaponController.nextShotAt then
-		-- Counted from when it was due, so a held trigger keeps an even three a second at any frame rate.
-		local due = math.max(WeaponController.nextShotAt, ClientState.now() - 0.05)
-		WeaponController.nextShotAt = due + Config.GunCooldownSeconds
+		-- A full second from this shot. After a stall it carries on from now: nothing is made up.
+		WeaponController.nextShotAt = ClientState.now() + Config.GunCooldownSeconds
 		send("Fire", camera.CFrame.LookVector)
 	end
 end

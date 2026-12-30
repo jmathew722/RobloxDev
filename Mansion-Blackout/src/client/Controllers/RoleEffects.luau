@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage.Shared
 local ActorRules = require(Shared.ActorRules)
 local Config = require(Shared.Config)
 local NetNames = require(Shared.NetNames)
+local Syringe = require(Shared.Syringe)
 local TauntRules = require(Shared.TauntRules)
 local Types = require(Shared.Types)
 local Actors = require(script.Parent.Parent.Actors)
@@ -18,8 +19,10 @@ local remote = require(script.Parent.Parent.Net)
 local Rig = require(script.Parent.Parent.Rig)
 local Rings = require(script.Parent.Parent.Rings)
 local Theme = require(script.Parent.Parent.UI.Theme)
+local BulletController = require(script.Parent.BulletController)
 local FieldController = require(script.Parent.FieldController)
 local HUDController = require(script.Parent.HUDController)
+local MaskController = require(script.Parent.MaskController)
 local RoleController = require(script.Parent.RoleController)
 local SoundController = require(script.Parent.SoundController)
 
@@ -532,41 +535,85 @@ local function fly(key: string, from: Vector3, direction: Vector3)
 	end)
 end
 
+local AMBER = Color3.fromRGB(255, 190, 90)
 local dots: { Part } = {}
-local landing: Part
+-- How the guide ends: a ring where it lands, a cross when something is right in the way, four corners
+-- round nothing where it runs out of reach.
+local endings: { [string]: { { part: Part, at: CFrame } } } = {}
+RoleEffects.guide = nil :: { kind: string, at: Vector3, reaches: boolean }? -- for the Studio tests
 
--- The path of the throw, on the thrower's own screen only.
+local function buildGuide()
+	for index = 1, 18 do
+		dots[index] = part(Vector3.one * 0.16, GREEN)
+		dots[index].Shape = Enum.PartType.Ball
+	end
+	local function add(kind: string, size: Vector3, at: CFrame)
+		endings[kind] = endings[kind] or {}
+		table.insert(endings[kind], { part = part(size, GREEN, 0.25), at = at })
+	end
+	for index = 0, 11 do
+		local turn = CFrame.Angles(0, 0, index * math.pi / 6)
+		add("Ring", Vector3.new(0.34, 0.09, 0.05), turn * CFrame.new(0, 0.62, 0))
+	end
+	for _, side in { -1, 1 } do
+		add("Cross", Vector3.new(1.1, 0.12, 0.05), CFrame.Angles(0, 0, side * math.pi / 4))
+		for _, up in { -1, 1 } do
+			add("Bracket", Vector3.new(0.34, 0.08, 0.05), CFrame.new(side * 0.5, up * 0.62, 0))
+			add("Bracket", Vector3.new(0.08, 0.34, 0.05), CFrame.new(side * 0.63, up * 0.49, 0))
+		end
+	end
+end
+
+-- The path of the throw, on the thrower's own screen only: the very flight the server would work out.
 local function drawArc()
-	local from, direction = RoleController.aim()
-	if not RoleController.isAiming() or not from or not direction then
-		for _, dot in dots do
-			dot.Parent = nil
-		end
-		landing.Parent = nil
-		return
+	local role = RoleController.current()
+	local from, aim, reaches = RoleController.aim()
+	local shown = role ~= nil
+		and RoleController.isAiming()
+		and from ~= nil
+		and aim ~= nil
+		and not MaskController.isOn()
+	local kind, at, normal = "", Vector3.zero, Vector3.yAxis
+	local points: { Vector3 } = {}
+	if shown and role and from and aim then
+		local flight = Syringe.launch(Config, from, aim, role.width)
+		local start = flight.origin
+		local contact
+		points, contact = Syringe.trace(Config, flight, Actors.root(ClientState.snapshot.hunterKey), solid())
+		at, normal = contact.position, contact.normal
+		kind = if contact.kind == "Range"
+			then "Bracket"
+			elseif contact.kind == "Wall" and contact.time <= 1 / 60 + 1e-6 then "Cross"
+			else "Ring"
+		RoleController.reach = ((at - start) * Vector3.new(1, 0, 1)).Magnitude
+		RoleEffects.guide = { kind = kind, at = at, reaches = reaches }
+	else
+		RoleEffects.guide = nil
 	end
-	local params = solid()
-	local life = TauntRules.flightTime(Config, direction.X, direction.Z)
-	local at: Vector3 = from
-	local over = false
+	local color = if reaches or kind == "Ring" and #points < 6 then GREEN else AMBER
 	for index, dot in dots do
-		local following = pointOn(from, direction, index / #dots * life)
-		local hit = if over then nil else workspace:Raycast(at, following - at, params)
-		if hit then
-			over = true
-			landing.CFrame = CFrame.lookAt(hit.Position, hit.Position + hit.Normal)
-			following = hit.Position
-		elseif over then
-			dot.Parent = nil
-			continue
+		local point = points[index * 3]
+		dot.Parent = if point then folder else nil
+		if point then
+			dot.Position = point
+			dot.Color = color
+			dot.Transparency = 0.2 + index / #dots * 0.45
 		end
-		dot.Position = following
-		dot.Transparency = 0.15 + index / #dots * 0.5
-		dot.Parent = folder
-		at = following
 	end
-	landing.Parent = if over then folder else nil
-	RoleController.reach = ((at - from) * Vector3.new(1, 0, 1)).Magnitude
+	local camera = workspace.CurrentCamera
+	for name, pieces in endings do
+		local on = name == kind
+		-- Rings and crosses lie on what they met; the corners face the thrower.
+		local face = if name == "Bracket" and camera then -camera.CFrame.LookVector else normal
+		local frame = CFrame.lookAt(at + normal * 0.04, at + normal * 0.04 + face)
+		for _, piece in pieces do
+			piece.part.Parent = if on then folder else nil
+			if on then
+				piece.part.CFrame = frame * piece.at
+				piece.part.Color = color
+			end
+		end
+	end
 end
 
 -- ---------------------------------------------------------------- markers only some may see
@@ -885,12 +932,10 @@ local function hears(data: any)
 		robotAims(data.seconds)
 		SoundController.play("RobotAim")
 	elseif kind == "RobotShot" then
-		local line =
-			part(Vector3.new(0.16, 0.16, (data.to - data.from).Magnitude), Color3.fromRGB(176, 140, 255))
-		line.CFrame = CFrame.lookAt((data.from + data.to) / 2, data.to)
-		line.Parent = folder
-		task.delay(0.1, line.Destroy, line)
+		BulletController.fire(data.id, data.from, data.direction, folder, Color3.fromRGB(176, 140, 255))
 		SoundController.play("Shot")
+	elseif kind == "RobotShotEnd" then
+		BulletController.finish(data.id, data.at)
 	end
 end
 
@@ -898,11 +943,7 @@ function RoleEffects.init()
 	folder = Instance.new("Folder")
 	folder.Name = "RoleEffects"
 	folder.Parent = workspace
-	for index = 1, 16 do
-		dots[index] = part(Vector3.one * 0.18, GREEN)
-		dots[index].Shape = Enum.PartType.Ball
-	end
-	landing = part(Vector3.new(1.2, 1.2, 0.06), GREEN, 0.4)
+	buildGuide()
 	protectRing = newRing(Config.ProtectRadius, 40, 0.7, GOLD, 0.16)
 	RoleController.candidate = function()
 		return RoleEffects.candidate

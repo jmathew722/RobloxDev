@@ -28,7 +28,7 @@ Catalog.default =
 
 Catalog.items = {
 	weapon = {
-		{ id = "Gun", name = "Light Blaster", blurb = "Hold to fire. Three shots a second." },
+		{ id = "Gun", name = "Light Blaster", blurb = "Hold to fire: a shot a second. Walls stop it." },
 		{ id = "Scythe", name = "Scythe", blurb = "Dash through Hiders, or sweep a whole room.", wins = 3 },
 		{ id = "Fist", name = "Fist", blurb = "No button. Touching a Hider tags them.", wins = 10 },
 		{
