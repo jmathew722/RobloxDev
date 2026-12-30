@@ -28,17 +28,18 @@ One item per slot, chosen in the lobby. It applies when you are the Beast. Lifet
 
 | Slot | Items |
 |---|---|
-| Weapon | Blaster (free, three shots a second), Scythe (3 wins: dash through Hiders, sweep a room), Fist (10 wins: touch to tag, no button), Flamethrower (35 trophies: hold 3 s to charge, 3 s of flame, 5 s to recharge) |
-| B Circle | Boost (free), Freeze (5 wins: whoever enters is held for 2 seconds) |
+| Weapon | Blaster (free, three shots a second), Scythe (3 wins: dash through Hiders, sweep a room), Fist (10 wins: touch to tag, no button), Flamethrower (35 trophies: hold 3 s to charge, 3 s of flame, 5 s to recharge), Flash Step (10 trophies: 1.5x speed, walk through inner walls and see the house more clearly, but no attack) |
+| B Circle | Boost (free), Freeze (5 wins: whoever enters is held for 2 seconds), Dead Zone (20 trophies: wears down everyone inside; 7 seconds from full health, 4 with Flash Step) |
 | Ability | Wallbreaker (7 wins: 5 seconds at double speed, smashing inner walls and furniture until the round ends) |
 | Skin | Default, Fire (10 trophies, once), Ice and Electric (Roblox game pass, or won). Looks only |
 
 ### Taunt Roles, for when you hide
 
-Bought once with trophies, one per round.
+Bought once with trophies, one per round. Dash is free.
 
 | Role | Trophies | What it does |
 |---|---|---|
+| Dash | free | 20 studs forward in a blink, through one inner wall or piece of furniture. Every 8 seconds |
 | Shout & Slap | 5 | SCREAM: double speed for 5 seconds, but the Beast sees you for 3. PUNCH: three hits each |
 | Angel | 10 | ARM near the Beast; if it tags you within 15 seconds you return as a flying Angel who can shield a Hider for 5 seconds |
 | Beast Cell Extractor | 40 | Throw syringes. The first to land three becomes the Mini Beast, changes sides and can point out the nearest Hider |
@@ -87,6 +88,6 @@ Studio keeps wins in memory, so testing never touches real players' saves.
 
 ## Docs
 
-[status](docs/V6_STATUS.md), [test results](docs/V6_TEST_RESULTS.md), [release report](docs/V6_RELEASE_REPORT.md), [test plan](docs/TEST_PLAN.md), [architecture](docs/ARCHITECTURE.md), [design](docs/GAME_DESIGN.md), [maps](docs/MAP_LAYOUT.md), [network](docs/NETWORK_CONTRACTS.md), [V5 to V6 mapping](docs/V6_MAPPING.md), [V6 spec](docs/v6/START_HERE.md).
+[status](docs/V7_STATUS.md), [test results](docs/V7_TEST_RESULTS.md), [test plan](docs/TEST_PLAN.md), [architecture](docs/ARCHITECTURE.md), [design](docs/GAME_DESIGN.md), [maps](docs/MAP_LAYOUT.md), [network](docs/NETWORK_CONTRACTS.md), [V6 to V7 mapping](docs/V7_MAPPING.md), [V7 spec](docs/v7/START_HERE.md).
 
-Older versions: [V5 status](docs/V5_STATUS.md), [V5 results](docs/V5_TEST_RESULTS.md), [V5 release](docs/V5_RELEASE_REPORT.md), [V5 log](docs/V5_PROGRESS.md), [V4 to V5 mapping](docs/V5_REPOSITORY_MAPPING.md), [V5 spec](docs/v5/START_HERE.md), [V4 status](docs/V4_IMPLEMENTATION_STATUS.md), [V4 results](docs/V4_TEST_RESULTS.md), [V4 release](docs/V4_RELEASE_REPORT.md), [V3 to V4 mapping](docs/V4_REPOSITORY_MAPPING.md), [V4 spec](docs/v4/README.md), [V3 status](docs/V3_IMPLEMENTATION_STATUS.md), [V3 results](docs/V3_TEST_RESULTS.md), [V3 release](docs/V3_RELEASE_REPORT.md), [V2 to V3 mapping](docs/V3_REPOSITORY_MAPPING.md), [V3 spec](docs/v3/README.md), [V2 status](docs/V2_IMPLEMENTATION_STATUS.md), [V2 results](docs/V2_TEST_RESULTS.md), [audio](docs/V2_AUDIO_MANIFEST.md), [V1 to V2 mapping](docs/V2_REPOSITORY_MAPPING.md), [V2 spec](docs/v2/README.md). V1 is kept at the git tag `v1`.
+Older versions: [V6 status](docs/V6_STATUS.md), [V6 results](docs/V6_TEST_RESULTS.md), [V6 release](docs/V6_RELEASE_REPORT.md), [V5 to V6 mapping](docs/V6_MAPPING.md), [V6 spec](docs/v6/START_HERE.md), [V5 status](docs/V5_STATUS.md), [V5 results](docs/V5_TEST_RESULTS.md), [V5 release](docs/V5_RELEASE_REPORT.md), [V5 log](docs/V5_PROGRESS.md), [V4 to V5 mapping](docs/V5_REPOSITORY_MAPPING.md), [V5 spec](docs/v5/START_HERE.md), [V4 status](docs/V4_IMPLEMENTATION_STATUS.md), [V4 results](docs/V4_TEST_RESULTS.md), [V4 release](docs/V4_RELEASE_REPORT.md), [V3 to V4 mapping](docs/V4_REPOSITORY_MAPPING.md), [V4 spec](docs/v4/README.md), [V3 status](docs/V3_IMPLEMENTATION_STATUS.md), [V3 results](docs/V3_TEST_RESULTS.md), [V3 release](docs/V3_RELEASE_REPORT.md), [V2 to V3 mapping](docs/V3_REPOSITORY_MAPPING.md), [V3 spec](docs/v3/README.md), [V2 status](docs/V2_IMPLEMENTATION_STATUS.md), [V2 results](docs/V2_TEST_RESULTS.md), [audio](docs/V2_AUDIO_MANIFEST.md), [V1 to V2 mapping](docs/V2_REPOSITORY_MAPPING.md), [V2 spec](docs/v2/README.md). V1 is kept at the git tag `v1`.

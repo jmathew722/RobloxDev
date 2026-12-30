@@ -581,7 +581,15 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 		wasRevealed = target ~= nil
 		if target then
 			memory = { at = target.Position, untilTime = now + 14 }
-		elseif memory and (now > memory.untilTime or (memory.at - root.Position).Magnitude < 4) then
+		elseif
+			memory
+			and (
+				now > memory.untilTime
+				or (memory.at - root.Position).Magnitude < 4
+				-- No way there: look elsewhere instead of standing about until it is forgotten.
+				or (walk.failed and walk.goal and (walk.goal - memory.at).Magnitude < 3)
+			)
+		then
 			memory = nil
 		end
 		local action = BotRules.beast({

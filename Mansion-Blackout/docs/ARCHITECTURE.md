@@ -46,6 +46,8 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 
 **Admin Room:** getting in needs the right code *and* being on the server's developer list; the code alone is worth nothing. The permit is a collision group on that one character and ends on leaving, respawning or the round locking.
 
+**Dead Zone, Flash Step and Dash:** `ZoneService` counts whole seconds inside the ring; `RoundService.due()` settles it, the devices and the clock strictly in order of time. `FlashStepService` lets one character through the inner walls' collision group and puts it back beside a wall if its time ends inside one. `BurstService` asks `DashRules` how far a Dash may go, and `MovementService` carries the body there on the server.
+
 **Bots** know what a person in their place could: a Hider bot what it sees and its own heartbeat; a Beast bot a scan's result, "someone is near", and the last place it saw someone. They walk with `PathfindingService` at player speeds.
 
 ## Client (`src/client`)
@@ -56,6 +58,7 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 - `ScanController` owns a second, see-through ViewportFrame with only the revealed Hiders, so they show through walls and vanish on time.
 - `ActionsController` shows the action buttons, the only thing of the game's own on screen during a round. `RoleController` holds the player's role state, `RoleEffects` draws what everyone sees of it (wings, rings, syringes), `AngelController` flies.
 - `FieldController` draws the rings and warnings, `MaskController` the black or white sheet of a Flashbang, under the buttons and over the world.
+- `ZoneController` draws the Dead Zone's ring for everyone and the Hider's own gauge.
 - `PoseController` poses the Beast's joints on every client (punches, dash, flame) from attributes the server sets on the character. Looks only.
 - `HoldFireController` is the trigger on touch screens: it watches a thumb on the right half of the screen (`HoldRules`: held 0.14 s, one finger, not on a button) without taking the touch, so the camera and thumbstick keep working.
 - `CameraController` is the only code that moves the camera.
