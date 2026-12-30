@@ -8,7 +8,7 @@
 | Repository | branch `V5` of github.com/jmathew722/RobloxDev; not merged into `main` |
 | V5 commit | `ffface5dc484294ee234747fdbd0bed662667a0e`, confirmed on the remote |
 | Published to | universe 10796476059, place 99136580835216 |
-| Live version | **18**, published 30 December 2026 02:30 UTC, marked Published in Creator Hub |
+| Live version | **18**, published 30 December 2026 03:30 UTC, marked Published in Creator Hub |
 | Checks | [V5_TEST_RESULTS.md](V5_TEST_RESULTS.md) |
 
 Version 17 is an unpublished save made five minutes after V4 went out. There is no automatic build or release on GitHub.
