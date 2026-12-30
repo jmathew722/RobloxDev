@@ -163,14 +163,14 @@ local WEAPON_HELP: { [string]: string } = {
 	Gun = "Hold to fire your light blaster.",
 	Scythe = "Dash through Hiders with your Scythe, and sweep a whole room with E, RB or SWEEP.",
 	Fist = "Your fists need no button: touch a Hider to tag them.",
-	Flamethrower = "Hold for 3 seconds to light the flame, and keep holding to burn. Then it recharges.",
+	Flamethrower = `Hold for {Config.FlameChargeSeconds} seconds to light the flame, and keep holding: it burns for {Config.FlameFireSeconds}. Let go to charge again.`,
 	FlashStep = "You are half again as fast, and inner walls do not stop you. It has no attack.",
 }
 
 local TOUCH_HELP: { [string]: string } = {
 	Gun = "Hold the right side of the screen to fire, and drag the same thumb to aim.",
 	Scythe = "Hold the right side of the screen to dash every two seconds, and sweep a whole room with SWEEP.",
-	Flamethrower = "Hold the right side of the screen for 3 seconds to light the flame, and keep holding to burn.",
+	Flamethrower = `Hold the right side of the screen for {Config.FlameChargeSeconds} seconds to light the flame, and keep holding: it burns for {Config.FlameFireSeconds}. Let go to charge again.`,
 }
 
 local function weaponHelp(weapon: string): string
@@ -651,6 +651,7 @@ local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 		then `A round is on: {new.hidersActive} of {new.hidersTotal} Hiders left. Follow the Beast or any Hider.`
 		else "No active round. You can watch as soon as one starts."
 	dim(ui.addBot, waiting and new.humans + new.bots < new.maxPlayers)
+	dim(ui.addPro, waiting and new.humans + new.bots < new.maxPlayers)
 	dim(ui.removeBot, waiting and new.bots > 0)
 	local choice = waiting and new.bots > 0
 	for wish, button in ui.roleButtons do
@@ -664,8 +665,9 @@ local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 		elseif new.seatHolder ~= "" then `{new.seatHolder} has asked to be the Beast.`
 		elseif new.rolePreference == "Hider" then "You will hide next round."
 		else "Which side do you want next round?"
-	ui.botsText.Text =
-		`Humans {new.humans} + Bots {new.bots} = {new.humans + new.bots}/{new.maxPlayers}\nRounds need {new.minPlayers}. Rounds with bots are practice: wins are not saved.`
+	ui.botsText.Text = `Humans {new.humans} + Bots {new.bots}{if new.proBots > 0
+		then ` ({new.proBots} Pro)`
+		else ""} = {new.humans + new.bots}/{new.maxPlayers}\nRounds need {new.minPlayers}. ProBots are much harder. Rounds with bots are practice: wins are not saved.`
 	layout()
 	HUDController.refreshStore()
 end
@@ -922,15 +924,21 @@ function HUDController.init()
 		HUDController.openMenu("Tests")
 	end)
 	ui.eye.button.Activated:Connect(HUDController.toggleHidden)
-	ui.addBot.Activated:Connect(function()
+	local function addBot(kind: number)
 		local s = ClientState.snapshot
 		if s.phase ~= "WaitingForPlayers" and s.phase ~= "Intermission" then
 			showNotice("Bots can be added between rounds.", 3)
 		elseif s.humans + s.bots >= s.maxPlayers then
 			showNotice("The round is full.", 3)
 		else
-			remote(NetNames.RequestBots):FireServer(1)
+			remote(NetNames.RequestBots):FireServer(kind)
 		end
+	end
+	ui.addBot.Activated:Connect(function()
+		addBot(1)
+	end)
+	ui.addPro.Activated:Connect(function()
+		addBot(2)
 	end)
 	ui.removeBot.Activated:Connect(function()
 		if ClientState.snapshot.bots > 0 then

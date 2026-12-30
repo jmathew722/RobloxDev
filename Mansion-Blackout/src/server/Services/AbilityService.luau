@@ -46,6 +46,10 @@ function AbilityService.clear()
 	equipped, activeUntil, nextAt, broken = "None", 0, 0, 0
 end
 
+function AbilityService.isReady(id: string, now: number): boolean
+	return equipped == id and now >= nextAt
+end
+
 -- Which way the Beast is really going. Pressed against a wall it has no speed, only intent.
 local function heading(actor: Actor, root: BasePart): Vector3?
 	local flat = Vector3.new(1, 0, 1)

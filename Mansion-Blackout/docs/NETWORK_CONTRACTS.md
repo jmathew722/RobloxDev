@@ -15,7 +15,7 @@ All remotes are in `ReplicatedStorage.Remotes`. Names: `src/shared/NetNames.luau
 | RequestUpgrade | stat, level the player sees | the same, and the level is still true and below 5 |
 | RequestAdmin | "Submit" \| "Cancel", question id, code | a question the server put to this character, still open, still nearby; 3 tries per 30 s |
 | RequestPass | "Ice" \| "Electric", "Buy" \| "Refresh" | the pass is set up; opens Roblox's own prompt or checks ownership again |
-| RequestBots | 1 \| -1 | between rounds, at most 5 in total |
+| RequestBots | 1 (Bot) \| 2 (ProBot) \| -1 | between rounds, at most 5 in total |
 | RequestRole | "Auto" \| "Beast" \| "Hider" | between rounds, with bots; the first person to ask for the Beast holds the place |
 | RequestRoleAction | roundId, role revision, sequence, "Scream" \| "Punch" \| "Aim" \| "Cancel" \| "Launch" \| "Arm" \| "Alert" \| "Protect" \| "Plant" \| "Flash" \| "Burst", data | active, that role and Taunt Role, hunt running, cooldown over, sequence rising |
 | RequestChallenge | "Wild" | in the lobby, not already running or done |
@@ -38,7 +38,7 @@ All remotes are in `ReplicatedStorage.Remotes`. Names: `src/shared/NetNames.luau
 | FreezeState | the frozen Hider | frozen until, immune until |
 | DestructionDelta | everyone | ids of the pieces just broken |
 | RoundReward | each winner | what was really saved: wins, trophies, and a rare skin if one was won |
-| FlameState | Beast | state and its end times |
+| FlameState | Beast | state, its end times and which press it answers |
 | AdminState | the player at the barrier | question id and expiry, or the answer |
 | ShopFeedback, DevStatus | the player | purchase result; `/dev` result |
 | RoleState | owner | role, revision, cooldowns, punches, syringe state, shield and arming end times |

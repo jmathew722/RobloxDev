@@ -7,7 +7,7 @@ local ActorRules = require(ReplicatedStorage.Shared.ActorRules)
 
 local ActorService = {}
 
-export type Actor = { key: string, name: string, player: Player?, model: Model? }
+export type Actor = { key: string, name: string, player: Player?, model: Model?, pro: boolean? }
 
 local people: { [Player]: Actor } = {}
 local bots: { [string]: Actor } = {}
@@ -27,8 +27,12 @@ function ActorService.ofPlayer(player: Player): Actor
 	return actor
 end
 
-function ActorService.addBot(slot: number): Actor
-	local actor: Actor = { key = ActorRules.botKey(slot), name = `Bot {slot}` }
+function ActorService.addBot(slot: number, pro: boolean?): Actor
+	local actor: Actor = {
+		key = ActorRules.botKey(slot),
+		name = if pro then `ProBot {slot}` else `Bot {slot}`,
+		pro = pro == true,
+	}
 	bots[actor.key] = actor
 	return actor
 end

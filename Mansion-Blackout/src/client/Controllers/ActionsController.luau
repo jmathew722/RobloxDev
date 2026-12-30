@@ -2,6 +2,7 @@
 -- What each action button shows, and which of them are up: the Beast's, a role's, or an Angel's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local ChargeRules = require(ReplicatedStorage.Shared.ChargeRules)
 local Config = require(ReplicatedStorage.Shared.Config)
 local ClientState = require(script.Parent.Parent.ClientState)
 local ActionButton = require(script.Parent.Parent.UI.ActionButton)
@@ -16,7 +17,6 @@ local WeaponController = require(script.Parent.WeaponController)
 
 local ActionsController = {}
 
-local ORANGE = Color3.fromRGB(255, 140, 50)
 -- keyboard, gamepad
 local KEYS: { [string]: { string } } = {
 	Fire = { "Click", "RT" },
@@ -68,28 +68,17 @@ local function timed(text: string, readyAt: number, length: number): ActionButto
 	}
 end
 
--- The Flamethrower's tank is the ring on its own button: filling, burning down, filling again.
-local function flameLook(): ActionButton.Look
-	local s, now = ClientState.snapshot, ClientState.now()
-	local flame = WeaponController.flame
-	local look: ActionButton.Look =
-		{ text = "FLAME", key = "", ring = 1, ringColor = Theme.ivory, enabled = true }
-	if not flame or flame.roundId ~= s.roundId then
-		return look
+-- The Flamethrower has no button of its own: the bar at the bottom is its only gauge.
+function ActionsController.flameLook(): ChargeRules.Look?
+	local s, flame = ClientState.snapshot, WeaponController.flame
+	if s.loadout.weapon ~= "Flamethrower" or not ClientState.isHunting() or ClientState.duel then
+		return nil
+	elseif not flame or flame.roundId ~= s.roundId then
+		return ChargeRules.look(Config, nil, 0, 0, 0)
 	end
-	if flame.state == "Charging" then
-		local held =
-			math.clamp(Config.FlameChargeSeconds - (flame.chargeEndsAt - now), 0, Config.FlameChargeSeconds)
-		look.text, look.ring, look.ringColor =
-			string.format("%.1f", held), held / Config.FlameChargeSeconds, Theme.brass
-	elseif flame.state == "Firing" then
-		local left = math.max(0, flame.fireEndsAt - now)
-		look.text, look.ring, look.ringColor =
-			string.format("%.1f", left), math.clamp(left / Config.FlameFireSeconds, 0, 1), ORANGE
-	elseif flame.state == "Recharging" then
-		return timed("FLAME", flame.readyAt, Config.FlameRechargeSeconds)
-	end
-	return look
+	-- Ended by something else with the trigger still down: that pull is used up too.
+	local state = if flame.state == "Ready" and WeaponController.holding then "Spent" else flame.state
+	return ChargeRules.look(Config, state, flame.chargeEndsAt, flame.fireEndsAt, ClientState.now())
 end
 
 local function beastLooks(): { [string]: ActionButton.Look }
@@ -101,8 +90,6 @@ local function beastLooks(): { [string]: ActionButton.Look }
 	elseif loadout.weapon == "Scythe" then
 		looks.Fire = timed("DASH", WeaponController.nextDashAt, Config.DashCooldownSeconds)
 		looks.Sweep = timed("SWEEP", WeaponController.nextSweepAt, Config.SweepCooldownSeconds)
-	elseif loadout.weapon == "Flamethrower" then
-		looks.Fire = flameLook()
 	end
 	looks.Scan = timed("SCAN", ScanController.nextScanAt, Config.ScanCooldownSeconds)
 	if loadout.ability == "Wallbreaker" then
@@ -170,6 +157,7 @@ function ActionsController.draw(ui: any)
 	end
 	local size: Vector2, scale: number = ui.gui.AbsoluteSize, ui.scales[1].Scale
 	local places = if math.min(size.X, size.Y) > 500 then TABLET else PHONE
+	ui.flameBar.show(ActionsController.flameLook())
 	local shown = 0
 	for _, name in HUD.Actions do
 		if looks[name] then
@@ -183,17 +171,24 @@ function ActionsController.draw(ui: any)
 			index += 1
 			look.key = if touch then "" elseif pad then KEYS[name][2] else KEYS[name][1]
 			if touch then
-				action.place(UDim2.new(1, places[name][1], 1, places[name][2]))
+				-- The Flamethrower has no Fire button and no Sweep: Wallbreaker takes a free place there, clear of
+				-- the bar at the bottom.
+				local place =
+					places[if ui.flameBar.frame.Visible and name == "Ability" then "Sweep" else name]
+				action.place(UDim2.new(1, place[1], 1, place[2]))
 			else
 				action.place(UDim2.new(0.5, (index - (shown + 1) / 2) * 98 * scale, 1, -(50 * scale + 26)))
 			end
 			-- With a mouse these are only signs: a click on the screen is the attack. So is the ring of the
-			-- Scythe or the flame on a touch screen, and a thumb holding it goes through to the screen behind.
+			-- Scythe on a touch screen, and a thumb holding it goes through to the screen behind.
 			local presses = touch and not (holdFire and name == "Fire")
 			action.button.Interactable, action.button.Active = presses, presses
 		end
 		action.show(look)
 	end
+
+	-- Above the row of signs with a mouse or a gamepad; at the very bottom on a touch screen, between the thumbs.
+	ui.flameBar.frame.Position = UDim2.new(0.5, 0, 1, if touch then -8 else -(100 * scale + 34))
 
 	local aiming = not hunting and RoleController.isAiming()
 	ui.crosshair.Visible = aiming

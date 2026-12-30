@@ -28,6 +28,9 @@ local Config = require("../src/shared/Config")
 local RewardRules = require("../src/shared/RewardRules")
 local StatsRules = require("../src/shared/StatsRules")
 local FlameRules = require("../src/server/Logic/FlameRules")
+local BotSkill = require("../src/server/Logic/BotSkill")
+local BurnRules = require("../src/shared/BurnRules")
+local ChargeRules = require("../src/shared/ChargeRules")
 local AdminRules = require("../src/server/Logic/AdminRules")
 local RateLimiter = require("../src/server/Logic/RateLimiter")
 local ChallengeRules = require("../src/shared/ChallengeRules")
@@ -304,15 +307,17 @@ test("balance numbers match the specification", function()
 			WallbreakerSpeed = 2,
 			WheelEvery = 3,
 			IcePassPrice = 10,
-			SweepCooldownSeconds = 40,
+			SweepCooldownSeconds = 15,
 			GunCooldownSeconds = 1,
 			GunBulletSpeed = 120,
 			EntrySeconds = 3,
 			DashCooldownSeconds = 2,
-			FlameChargeSeconds = 3,
-			FlameFireSeconds = 3,
-			FlameRechargeSeconds = 5,
-			FlameMaxBreaks = 6,
+			FlameChargeSeconds = 2,
+			FlameFireSeconds = 7,
+			FlameRange = 20,
+			FlameBurnSeconds = 2.5,
+			DashDistance = 22, -- twice V8's 11
+			BurstDistance = 36, -- 1.8 times V8's 20
 			ElectricPassPrice = 100,
 		}
 	do
@@ -357,6 +362,12 @@ test("a sweep tags several at once and awards after the whole batch", function()
 	eq(#tagged, 4)
 	eq(w.machine.summary.tags, 4)
 	eq(#w.awards, 1)
+end)
+test("a sweep is back after fifteen seconds, not a moment before", function()
+	eq(Config.SweepCooldownSeconds, 15)
+	local again = 100 + Config.SweepCooldownSeconds
+	eq(WeaponRules.ready(114.99, again, 200), false)
+	eq(WeaponRules.ready(115, again, 200), true)
 end)
 test("time out: only active survivors win, and a tag at the deadline is late", function()
 	local w = world()
@@ -742,44 +753,67 @@ local function flame()
 	end
 	return h
 end
-test("flame: three seconds to charge, three of flame, five to recharge", function()
+test("flame: two seconds to charge, seven of fire, then the trigger has to be let go", function()
 	local h = flame()
 	h.pull(10)
 	eq(h.f.state, "Charging")
-	h.run(10, 12.95)
+	h.run(10, 11.95)
 	eq(h.f.state, "Charging")
-	h.run(13, 13.05)
+	h.run(12, 12.05)
 	eq(h.f.state, "Firing")
-	eq(h.f.fireEndsAt, 16)
-	h.run(13.1, 15.95)
+	eq(h.f.fireEndsAt, 19)
+	h.run(12.1, 18.95)
 	eq(h.f.state, "Firing")
-	h.run(16, 16.05)
-	eq(h.f.state, "Recharging")
-	eq(h.f.readyAt, 21)
-	h.run(16.1, 20.95)
-	eq(h.f.state, "Recharging")
-	h.run(21, 25)
-	eq(h.f.state, "Ready", "still holding the old press does not charge again")
-	h.drop(25)
-	h.pull(25.1)
-	eq(h.f.state, "Charging")
+	h.run(19, 19.05)
+	eq(h.f.state, "Spent")
+	h.run(19.1, 40)
+	eq(h.f.state, "Spent", "holding on never lights it again")
+	eq(h.f.burst, 1)
+	h.drop(40)
+	eq(h.f.state, "Ready")
+	h.pull(40.1)
+	eq(h.f.state, "Charging", "at once, with a whole new charge")
+	eq(h.f.chargeEndsAt, 42.1)
 end)
 test("flame: letting go early, and no saving up charge", function()
 	local h = flame()
 	h.pull(0)
-	h.run(0, 2.9)
-	h.drop(2.9)
-	eq(h.f.state, "Ready", "costs nothing")
-	h.pull(3)
-	eq(h.f.chargeEndsAt, 6, "starts from nothing")
-	h.run(3, 6.5)
+	h.run(0, 1.9)
+	h.drop(1.9)
+	eq(h.f.state, "Ready")
+	h.pull(2)
+	eq(h.f.chargeEndsAt, 4, "starts from nothing")
+	h.run(2, 5)
 	eq(h.f.state, "Firing")
-	h.drop(6.5)
-	eq(h.f.state, "Recharging", "a short burst still costs the whole tank")
-	eq(h.f.readyAt, 11.5)
-	h.pull(8)
-	h.run(8, 13)
-	eq(h.f.state, "Ready", "a press during the recharge is used up")
+	h.drop(5)
+	eq(h.f.state, "Ready", "goes out at once")
+	h.pull(5.05)
+	eq(h.f.state, "Charging", "the next one still needs its two seconds")
+	eq(h.f.fireEndsAt, 5.05 + 9)
+end)
+test("flame: a slow server makes neither the charge nor the fire longer", function()
+	local h = flame()
+	h.pull(0)
+	h.f.heardAt = 100
+	FlameRules.step(Config, h.f, 2.4)
+	eq(h.f.state, "Firing")
+	eq(h.f.fireEndsAt, 9)
+	FlameRules.step(Config, h.f, 9.3)
+	eq(h.f.state, "Spent")
+	local g = flame()
+	g.pull(0)
+	g.f.heardAt = 100
+	FlameRules.step(Config, g.f, 30)
+	eq(g.f.state, "Spent", "straight past the end")
+end)
+test("flame: a lost release still counts when the trigger is pulled again", function()
+	local h = flame()
+	h.pull(0)
+	h.run(0, 9.05)
+	eq(h.f.state, "Spent")
+	h.pull(9.1)
+	eq(h.f.state, "Charging")
+	eq(h.f.chargeEndsAt, 11.1)
 end)
 test("flame: silence counts as letting go, old messages do nothing, Wallbreaker blocks", function()
 	local h = flame()
@@ -797,13 +831,144 @@ test("flame: cone, range and unbroken exposure", function()
 	local inside = function(x, y, z)
 		return FlameRules.inCone(x, y, z, 0, 0, -1, Config.FlameRange, Config.FlameHalfAngle)
 	end
-	eq(inside(0, 0, -12), true)
-	eq(inside(0, 0, -12.1), false, "too far")
+	eq(inside(0, 0, -20), true)
+	eq(inside(0, 0, -20.1), false, "too far")
 	eq(inside(5.7, 0, -10), true, "just inside thirty degrees")
 	eq(inside(5.9, 0, -10), false, "just outside")
 	eq(inside(0, 0, 5), false, "behind")
 	eq(FlameRules.expose(nil, 0.05, 0.13), 0.05)
 	eq(FlameRules.expose(0.2, 9, 0.13), 0.33, "a frozen server cannot tag in one step")
+end)
+test("the flame's bar says one thing at a time, from the server's own times", function()
+	local function look(state, now)
+		return ChargeRules.look(Config, state, 12, 19, now)
+	end
+	eq(look(nil, 0).text, "HOLD TO CHARGE")
+	eq(look("Ready", 11).text, "HOLD TO CHARGE")
+	eq(look("Charging", 11).text, "CHARGING")
+	eq(look("Charging", 11).fill, 0.5)
+	eq(look("Charging", 12.5).state, "Firing", "does not wait for a late message")
+	eq(look("Firing", 12).fill, 1)
+	eq(look("Firing", 15.5).text, "FIRE  3.5s")
+	eq(look("Firing", 15.5).fill, 0.5)
+	eq(look("Firing", 19.2).text, "RELEASE TO RECHARGE")
+	eq(look("Spent", 25).text, "RELEASE TO RECHARGE")
+end)
+test("only furniture on the list burns, once, and is gone on time", function()
+	eq(BurnRules.allowed("sofa", "P12"), true)
+	for _, case in
+		{
+			{ "sofa", nil },
+			{ "sofa", "W12" },
+			{ "sofa", "P" },
+			{ "pillar", "P3" },
+			{ "fireplace", "P3" },
+			{ "boiler", "P3" },
+			{ "bathtub", "P3" },
+			{ "Wall", "P3" },
+			{ nil, "P3" },
+		}
+	do
+		eq(BurnRules.allowed(case[1], case[2]), false, tostring(case[1]))
+	end
+	local burns = {}
+	eq(BurnRules.ignite(burns, "P1", 10, 2.5), true)
+	eq(BurnRules.ignite(burns, "P1", 11, 2.5), false, "already alight")
+	eq(burns.P1, 12.5, "and not started over")
+	eq(#BurnRules.due(burns, 12.4), 0)
+	eq(#BurnRules.due(burns, 12.5), 1)
+	eq(#BurnRules.due(burns, 99), 0, "once")
+end)
+test("in every house, what may burn is furniture and nothing the house stands on", function()
+	for players = 3, 5 do
+		local layout = MapLayout.build(RoundRules.variantFor(players))
+		local burnable, groups = 0, {}
+		for _, box in layout.boxes do
+			if BurnRules.allowed(box.prefab, box.group) then
+				burnable += 1
+				groups[box.group] = true
+			end
+		end
+		for _, box in layout.boxes do
+			if box.group and groups[box.group] then
+				eq(BurnRules.allowed(box.prefab, box.group), true, "every part of a piece agrees")
+			end
+		end
+		eq(burnable > 20, true)
+	end
+end)
+test("bots: a ProBot is better on every count, and still human", function()
+	local n, p = BotSkill.Normal, BotSkill.Pro
+	for _, key in { "react", "decide", "cone" } do
+		eq(p[key][1] < n[key][1] and p[key][2] < n[key][2], true, key)
+	end
+	eq(n.react[1] >= 0.5, true)
+	eq(p.react[1] >= 0.2, true)
+	eq(p.cone[1] > 0, true)
+end)
+test("bots: aim stays in its cone and differs every time", function()
+	local seen, count = {}, 0
+	for size = 0, 10 do
+		for side = 0, 9 do
+			local x, y, z = BotSkill.aim(0, 0, -5, 12, size / 10, side / 10)
+			eq(math.abs(math.sqrt(x * x + y * y + z * z) - 1) < 1e-6, true)
+			eq(-z >= math.cos(math.rad(12)) - 1e-6, true)
+			local key = string.format("%.4f %.4f", x, y)
+			if not seen[key] then
+				seen[key] = true
+				count += 1
+			end
+		end
+	end
+	eq(count > 50, true, count)
+end)
+test("bots: turning takes the short way and never more than allowed", function()
+	eq(math.abs(BotSkill.turn(3, -3, 0.1) - 3.1) < 1e-9, true, "across the seam")
+	eq(math.abs(BotSkill.turn(0, 1, 0.25) - 0.25) < 1e-9, true)
+	eq(math.abs(BotSkill.turn(0, 0.1, 0.25) - 0.1) < 1e-9, true)
+end)
+test("bots: every preset and ability is a real one that fits together", function()
+	local names = {}
+	for _, preset in BotSkill.PRESETS do
+		names[preset.name] = true
+		eq(Catalog.find("weapon", preset.weapon) ~= nil, true, preset.weapon)
+		eq(Catalog.find("circle", preset.circle) ~= nil, true, preset.circle)
+		eq(Catalog.find("ability", preset.ability) ~= nil, true, preset.ability)
+	end
+	eq(names.Pressure and names.Pursuit and names.Balanced, true)
+	for _, taunt in BotSkill.TAUNTS do
+		eq(Catalog.find("taunt", taunt) ~= nil, true, taunt)
+	end
+	for roll = 0, 1, 0.05 do
+		eq(BotSkill.preset(roll) ~= nil and BotSkill.taunt(roll) ~= nil, true)
+	end
+end)
+test("bots: an ability is for getting away, not for its own sake", function()
+	local function act(changes)
+		local facts = {
+			taunt = "Dash",
+			ready = true,
+			sees = true,
+			distance = 10,
+			away = 1,
+			blocked = false,
+			punches = 0,
+			roll = 0.9,
+		}
+		for key, value in changes do
+			facts[key] = value
+		end
+		return BotSkill.escape(facts)
+	end
+	eq(act({}), "Burst")
+	eq(act({ sees = false }), nil)
+	eq(act({ away = -1 }), nil, "not into its arms")
+	eq(act({ ready = false }), nil)
+	eq(act({ distance = 40 }), nil)
+	eq(act({ taunt = "Flashbang" }), "Flash")
+	eq(act({ taunt = "ShoutSlap", punches = 1, distance = 3 }), "Punch")
+	eq(act({ taunt = "ShoutSlap" }), nil)
+	eq(act({ taunt = "ShoutSlap", blocked = true }), "Scream")
 end)
 test("admin room: the code alone never lets anyone in", function()
 	local function judge(changes)

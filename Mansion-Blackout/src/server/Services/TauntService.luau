@@ -603,6 +603,29 @@ function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: a
 	end
 end
 
+-- Is the one ability this Hider brought ready, and which is it? For a bot, which has no buttons to look at.
+function TauntService.kitOf(key: string, now: number): { taunt: string, ready: boolean }?
+	local kit = kits[key]
+	if not kit then
+		return nil
+	end
+	local taunt = kit.taunt
+	return {
+		taunt = taunt,
+		ready = (taunt == "Dash" and now >= kit.burstReadyAt)
+			or (taunt == "ShoutSlap" and now >= kit.screamReadyAt)
+			or (taunt == "Flashbang" and not kit.flashSpent),
+	}
+end
+
+-- A bot presses its button: the same way in as everybody's, with the same checks.
+function TauntService.press(actor: Actor, action: string)
+	local kit, participant = kits[actor.key], round.participant(actor)
+	if kit and participant then
+		TauntService.act(actor, round.context().roundId, participant.revision, kit.sequence + 1, action, nil)
+	end
+end
+
 -- ---------------------------------------------------------------- the round
 
 function TauntService.isShielded(key: string, now: number): boolean

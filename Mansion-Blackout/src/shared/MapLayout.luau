@@ -73,7 +73,7 @@ export type Panel = {
 	b: string,
 }
 -- A place to stand beside tall furniture.
-export type Cover = { x: number, y: number, z: number, room: string }
+export type Cover = { x: number, y: number, z: number, room: string, group: string? }
 export type Door = {
 	a: string,
 	b: string,
@@ -1118,6 +1118,7 @@ function MapLayout.build(variantId: string?): Layout
 	for roomIndex, room in rooms do
 		local random = newRandom(7919 * roomIndex + 104729)
 		local placed: { Rect } = {}
+		local groupOf: { [Rect]: string } = {} -- the number of each piece that can be broken
 		local function fits(rect: Rect): boolean
 			for _, area in clear[room.id] do
 				if overlaps(rect, area, 0) then
@@ -1139,9 +1140,12 @@ function MapLayout.build(variantId: string?): Layout
 			if not fits(rect) then
 				return false
 			end
-			table.insert(placed, rect)
 			props += 1
 			group = if PROTECTED_PROPS[name] then nil else `P{props}`
+			table.insert(placed, rect)
+			if group then
+				groupOf[rect] = group
+			end
 			local cloth = CLOTH[room.theme]
 			for index, part in prefab.parts do
 				local px, pz = part.x, part.z
@@ -1274,7 +1278,10 @@ function MapLayout.build(variantId: string?): Layout
 						end
 					end
 					if free then
-						table.insert(cover, { x = at[1], y = room.y, z = at[2], room = room.id })
+						table.insert(
+							cover,
+							{ x = at[1], y = room.y, z = at[2], room = room.id, group = groupOf[rect] }
+						)
 					end
 				end
 			end

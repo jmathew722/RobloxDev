@@ -483,6 +483,18 @@ function Outfits.plain(model: Model)
 	end
 end
 
+-- The colours of one bare Beast arm, for the hand its own player sees.
+function Outfits.arm(skin: any): { limb: Color3, cloth: Color3, metal: Color3, accent: Color3, edge: Color3 }
+	local look = LOOKS[skin] or LOOKS.Default
+	return {
+		limb = look.limb,
+		cloth = look.cloth,
+		metal = look.metal,
+		accent = look.accent,
+		edge = look.edge,
+	}
+end
+
 -- Dresses a figure as the Beast. Unknown skins fall back to the original costume.
 function Outfits.beast(model: Model, skin: string)
 	local look = LOOKS[skin]

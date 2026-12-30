@@ -31,8 +31,31 @@ local function check(name, ok, detail)
 	table.insert(lines, text)
 	print("[HARNESS] " .. text)
 end
+-- Something to read afterwards that is neither right nor wrong.
+local function info(...)
+	local text = table.concat({ ... }, " ")
+	table.insert(lines, `INFO {text}`)
+	print("[HARNESS]", text)
+end
+-- What the client logged, without the assets that Studio could not fetch because nobody is signed in to it.
+local function faults(list)
+	local real = {}
+	for _, text in list do
+		if
+			not string.find(text, "Authentication required")
+			and not string.find(text, "failed to load, assetId")
+		then
+			table.insert(real, text)
+		end
+	end
+	return real
+end
 local function finish()
-	table.insert(lines, `{#lines - failures} passed, {failures} failed`)
+	local passed = 0
+	for _, text in lines do
+		passed += if string.sub(text, 1, 4) == "PASS" then 1 else 0
+	end
+	table.insert(lines, `{passed} passed, {failures} failed`)
 	StudioTestService:EndTest(table.concat(lines, "\n"))
 end
 local function waitFor(seconds, test)
@@ -650,8 +673,8 @@ local function solo()
 	end
 	check(
 		"the bot Beast explores",
-		far > 25,
-		string.format("%.0f studs, longest pause %.1f s", far, stillest)
+		far > 25 or alive() == 0, -- unless it has found everybody before it got that far
+		string.format("%.0f studs, longest pause %.1f s, %d left", far, stillest, alive())
 	)
 	check("the bot Beast is never stuck for long", stillest < 8, stillest)
 	check("the bot Beast scans", scanned)
@@ -671,7 +694,7 @@ local function solo()
 	end)
 	s = state(me)
 	check("still nothing saved", s.wins == 12 and s.trophies == 2)
-	check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+	check("client log is clean", #faults(s.errors) == 0, table.concat(faults(s.errors), " | "))
 end
 
 -- V4 with one person and bots: upgrades, the Admin Room, the dash and the Flamethrower.
@@ -790,7 +813,11 @@ local function v4()
 		tell(me, "upgrade", { "speed", 2 })
 		task.wait(0.5)
 		check("a preview spends nothing", Profiles.testStored(me).trophies == 1)
-		check("client log is clean", #state(me).errors == 0, table.concat(state(me).errors, " | "))
+		check(
+			"client log is clean",
+			#faults(state(me).errors) == 0,
+			table.concat(faults(state(me).errors), " | ")
+		)
 		return
 	end
 
@@ -864,7 +891,7 @@ local function v4()
 
 	if part == "dash" then
 		-- The dash
-		putBot(a, 30, 0, -1)
+		putBot(a, -28, 0, -16)
 		putBot(b, -28, 0, -20)
 		face(-20, -1, 30, -1)
 		local from = root(me).Position
@@ -875,7 +902,11 @@ local function v4()
 		tell(me, "ability")
 		task.wait(0.7)
 		local length = (root(me).Position - from).Magnitude
-		check("a dash goes 10 to 12 studs", length > 9.8 and length < 12.05, string.format("%.1f", length))
+		check(
+			"a dash goes 22 studs, twice what it did",
+			length > 20.5 and length < 23.6,
+			string.format("%.1f", length)
+		)
 		check("no Wallbreaker mid-dash", me.Character.Humanoid.WalkSpeed < 30)
 		from = root(me).Position
 		while os.clock() - first < 1.8 do
@@ -888,7 +919,7 @@ local function v4()
 		end)
 		tell(me, "raw", { "Dash", false })
 		task.wait(0.8)
-		check("ready again after two", (root(me).Position - from).Magnitude > 9)
+		check("ready again after two", (root(me).Position - from).Magnitude > 15)
 
 		local nx, nz = off(5)
 		local fx, fz = off(-4)
@@ -930,24 +961,24 @@ local function v4()
 	local function action()
 		return me.Character and me.Character:GetAttribute("BeastAction")
 	end
-	check("the tank shows ready", state(me).energy == "FLAME", state(me).energy)
+	check("the bar shows ready", state(me).energy == "HOLD TO CHARGE", state(me).energy)
 	putBot(a, -12, 0, -1)
 	putBot(b, -28, 0, -20)
 	face(-20, -1, 30, -1)
 	root(me).Anchored = true
-	task.spawn(tell, me, "hold", 2)
-	task.wait(1)
+	task.spawn(tell, me, "hold", 1.6)
+	task.wait(0.8)
 	check("holding charges", action() == "Charging" and state(me).pose == "FlameCharging", state(me).energy)
 	tell(me, "ability")
 	task.wait(0.4)
 	check("no Wallbreaker while charging", me.Character.Humanoid.WalkSpeed < 30)
 	task.wait(1.2)
 	check("letting go early costs nothing", action() == nil and alive() == 2, action())
-	-- One long hold: three seconds, three seconds, five seconds, then nothing until pressed again.
+	-- One long hold: two seconds, seven seconds, then nothing until it is let go and pressed again.
 	task.spawn(tell, me, "hold", 13)
 	local marks = {}
-	for _, step in { "Charging", "Firing", "Recharging", "Ready" } do
-		waitFor(7, function()
+	for _, step in { "Charging", "Firing", "Spent" } do
+		waitFor(9, function()
 			return (action() or "Ready") == step
 		end)
 		marks[step] = os.clock()
@@ -962,38 +993,43 @@ local function v4()
 		return marks[two] - marks[one]
 	end
 	check(
-		"three seconds to charge",
-		math.abs(took("Charging", "Firing") - 3) < 0.25,
+		"two seconds to charge",
+		math.abs(took("Charging", "Firing") - 2) < 0.15,
 		took("Charging", "Firing")
 	)
-	check(
-		"three seconds of flame",
-		math.abs(took("Firing", "Recharging") - 3) < 0.25,
-		took("Firing", "Recharging")
-	)
-	check(
-		"five seconds to recharge",
-		math.abs(took("Recharging", "Ready") - 5) < 0.25,
-		took("Recharging", "Ready")
-	)
+	check("seven seconds of flame", math.abs(took("Firing", "Spent") - 7) < 0.15, took("Firing", "Spent"))
 	task.wait(1)
-	check("still holding does not start again", action() == nil, action())
-	task.wait(1.5)
-	-- Burning through a wall
+	check(
+		"still holding does not start again",
+		action() == "Spent" and state(me).energy == "RELEASE TO RECHARGE",
+		state(me).energy
+	)
+	check(
+		"letting go is all it takes",
+		waitFor(5, function()
+			return action() == nil
+		end)
+	)
+	task.wait(0.4)
+	-- Walls stay, however long the flame is on them.
 	local nx, nz = off(5)
 	local fx, fz = off(-20)
 	face(nx, nz, fx, fz)
 	root(me).Anchored = true
-	tell(me, "hold", 6.6)
-	local gone = Map.brokenGroups()
+	tell(me, "hold", 6)
+	local walls = 0
+	for _, id in Map.brokenGroups() do
+		walls += if string.sub(id, 1, 1) == "W" then 1 else 0
+	end
+	check("the flame never takes a wall", walls == 0, walls)
+	task.wait(3)
 	check(
-		"the flame burns through inner walls, six at most",
-		#gone >= 1 and #gone <= 6,
-		table.concat(gone, " ")
+		"the outlines agree on what is gone",
+		state(me).broken == #Map.brokenGroups(),
+		`{state(me).broken}/{#Map.brokenGroups()}`
 	)
-	check("the outlines lose them too", state(me).broken == #gone, `{state(me).broken}/{#gone}`)
 	putBot(b, -12, 0, -1)
-	task.wait(5.5)
+	task.wait(1)
 	face(-20, -1, 30, -1)
 	root(me).Anchored = true
 	task.spawn(tell, me, "hold", 5)
@@ -1012,7 +1048,7 @@ local function v4()
 	Dev.set(me, false, function()
 		return true
 	end)
-	check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+	check("client log is clean", #faults(s.errors) == 0, table.concat(faults(s.errors), " | "))
 end
 
 local function run()
@@ -1413,7 +1449,11 @@ local function run()
 	Settings.forcedSeeker = nil
 	for _, player in Players:GetPlayers() do
 		local s = state(player)
-		check(`{player.Name} client log is clean`, #s.errors == 0, table.concat(s.errors, " | "))
+		check(
+			`{player.Name} client log is clean`,
+			#faults(s.errors) == 0,
+			table.concat(faults(s.errors), " | ")
+		)
 	end
 end
 
@@ -1479,7 +1519,11 @@ local function full()
 			s.outcome == "HidersSurvive" and s.wins == (if s.role == "Hider" then 1 else 0),
 			`{s.outcome} {s.wins}`
 		)
-		check(`{player.Name} client log is clean`, #s.errors == 0, table.concat(s.errors, " | "))
+		check(
+			`{player.Name} client log is clean`,
+			#faults(s.errors) == 0,
+			table.concat(faults(s.errors), " | ")
+		)
 	end
 end
 
@@ -1503,7 +1547,7 @@ local function taunts()
 	local myKey = `H:{me.UserId}`
 	local function clean()
 		local s = state(me)
-		check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+		check("client log is clean", #faults(s.errors) == 0, table.concat(faults(s.errors), " | "))
 	end
 
 	if part == "shop" then
@@ -2707,7 +2751,11 @@ local function crew()
 			ownAvatar(player.Character) and s.buttons == "" and s.markers == 0,
 			s.buttons
 		)
-		check(`{player.Name} client log is clean`, #s.errors == 0, table.concat(s.errors, " | "))
+		check(
+			`{player.Name} client log is clean`,
+			#faults(s.errors) == 0,
+			table.concat(faults(s.errors), " | ")
+		)
 	end
 end
 
@@ -2815,7 +2863,7 @@ local function soak()
 	check("server memory settles", low("mem", half + 1, rounds) < low("mem", 1, half) * 1.15, text("mem"))
 	check("client memory settles", low("heap", half + 1, rounds) < low("heap", 1, half) * 1.15, text("heap"))
 	local s = state(me)
-	check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+	check("client log is clean", #faults(s.errors) == 0, table.concat(faults(s.errors), " | "))
 	check("one vision overlay at most", s.overlays <= 1, s.overlays)
 end
 
@@ -2920,7 +2968,7 @@ local function trouble()
 	end) and not body().Anchored)
 	check("nothing warned", Bots.count() == 2)
 	local s = state(me)
-	check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+	check("client log is clean", #faults(s.errors) == 0, table.concat(faults(s.errors), " | "))
 end
 
 -- A King's Challenge beside a real round of four.
@@ -3020,7 +3068,7 @@ local function beside()
 		end)
 	)
 	for _, player in Players:GetPlayers() do
-		local errors = state(player).errors
+		local errors = faults(state(player).errors)
 		check(`{player.Name} client log is clean`, #errors == 0, table.concat(errors, " | "))
 	end
 end
@@ -3072,7 +3120,7 @@ local function wishes()
 		return phase() == "HidePhase"
 	end) and Round.hunter().player == nil)
 	for _, player in { a, b } do
-		local errors = state(player).errors
+		local errors = faults(state(player).errors)
 		check(`{player.Name} client log is clean`, #errors == 0, table.concat(errors, " | "))
 	end
 end
@@ -3144,7 +3192,7 @@ local function fields()
 		tell(me, "loadout", { "taunt", "Flashbang" })
 		task.wait(0.4)
 		check("one at a time", state(me).loadout.taunt == "Flashbang", state(me).loadout.taunt)
-		local errors = state(me).errors
+		local errors = faults(state(me).errors)
 		check("client log is clean", #errors == 0, table.concat(errors, " | "))
 		return
 	end
@@ -3203,7 +3251,7 @@ local function fields()
 	end
 	local function clean()
 		local s = state(me)
-		check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+		check("client log is clean", #faults(s.errors) == 0, table.concat(faults(s.errors), " | "))
 	end
 	local function out(actor)
 		return Round.statusOf(actor) ~= "Active"
@@ -3793,7 +3841,7 @@ local function zones()
 		check("lifetime wins unchanged", state(me).wins == 60)
 		local stored = Profiles.testStored(me)
 		check("the save agrees", stored.ownedCircles.DeadZone and stored.ownedWeapons.FlashStep)
-		local errors = state(me).errors
+		local errors = faults(state(me).errors)
 		check("client log is clean", #errors == 0, table.concat(errors, " | "))
 		return
 	end
@@ -3866,7 +3914,7 @@ local function zones()
 	end
 	local function clean()
 		local s = state(me)
-		check("client log is clean", #s.errors == 0, table.concat(s.errors, " | "))
+		check("client log is clean", #faults(s.errors) == 0, table.concat(faults(s.errors), " | "))
 	end
 	local params = require(Services.ActorService).worldParams
 	-- A place before an inner wall with `before` studs clear in front and `after` clear behind it.
@@ -4119,7 +4167,7 @@ local function zones()
 		tell(me, "key", "RoleB")
 		task.wait(0.6)
 		local gone = (root(me).Position - start):Dot(direction)
-		check("twenty studs through one wall", math.abs(gone - 20) < 0.7, gone)
+		check("through one wall, and never past thirty-six studs", gone > 14 and gone < 36.8, gone)
 		check("once", state(me).roleState.burstReadyAt - clock() > 6.5)
 		check("I can walk on", not root(me).Anchored and tell(me, "steer", { -direction, 0.4 }).top > 10)
 		start = root(me).Position
@@ -4136,7 +4184,7 @@ local function zones()
 			tell(me, "key", "RoleB")
 			task.wait(0.6)
 			gone = (root(me).Position - start):Dot(direction)
-			check("through one and stopped by the next", gone > 5 and gone < 19.5, gone)
+			check("through one and stopped by the next", gone > 5 and gone < 35.5, gone)
 			check("beside it, not in it", not Flash.inWall(root(me).CFrame))
 			check("walking on", tell(me, "steer", { -direction, 0.3 }).top > 8)
 		end
@@ -4239,7 +4287,7 @@ local function v8()
 		actor.model.HumanoidRootPart.Anchored = true
 	end
 	local function clean()
-		local errors = state(me).errors
+		local errors = faults(state(me).errors)
 		check("client log is clean", #errors == 0, table.concat(errors, " | "))
 	end
 	local function block(size, at)
@@ -4770,7 +4818,7 @@ local function keep()
 	check("in their own body", ownAvatar(me.Character))
 	Dev.isAuthorized = real
 	check("trading alone: nobody to trade with", not Trade.isTrading(me))
-	local errors = state(me).errors
+	local errors = faults(state(me).errors)
 	check("client log is clean", #errors == 0, table.concat(errors, " | "))
 end
 
@@ -4980,8 +5028,474 @@ local function trade()
 	task.wait(0.4)
 	check("not asked when invites are off", state(a).invite == nil)
 	for _, player in { a, b } do
-		local errors = state(player).errors
+		local errors = faults(state(player).errors)
 		check(`{player.Name}: client log is clean`, #errors == 0, table.concat(errors, " | "))
+	end
+end
+
+-- V9. fire: burning furniture, by a person. beast: a ProBot as the Beast, once with each preset. hiders: ProBots
+-- hiding from a person. rounds: whole rounds of bots only watched, for leaks.
+local function v9()
+	local part = args.part
+	local Bots = require(Services.BotService)
+	local Burn = require(Services.BurnService)
+	local Map = require(Services.MapService)
+	local Taunt = require(Services.TauntService)
+	local BurnRules = require(ReplicatedStorage.Shared.BurnRules)
+	local Skill = require(ServerScriptService.Server.Logic.BotSkill)
+	local CollectionService = game:GetService("CollectionService")
+	settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds, settings.ResultsSeconds =
+		8, 6, args.seconds or 120, 4
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(1)
+	local me = Players:GetPlayers()[1]
+	local function hunt()
+		check(
+			"the hunt starts",
+			waitFor(60, function()
+				return phase() == "HuntPhase"
+			end)
+		)
+		task.wait(0.3)
+	end
+	local function clean()
+		local s = state(me)
+		check("client log is clean", #faults(s.errors) == 0, table.concat(faults(s.errors), " | "))
+	end
+
+	if part == "fire" then
+		settings.HuntSeconds, settings.WheelEvery = 400, 99
+		Settings.openPreview = true
+		local Dev = require(Services.DevService)
+		Dev.announce(
+			me,
+			Dev.set(me, true, function()
+				return true
+			end)
+		)
+		task.wait(0.5)
+		tell(me, "loadout", { "weapon", "Flamethrower" })
+		task.wait(0.3)
+		tell(me, "bots", 1)
+		task.wait(0.3)
+		tell(me, "bots", 2)
+		task.wait(0.4)
+		check(
+			"one Bot and one ProBot, by name",
+			Bots.count() == 2
+				and Bots.proCount() == 1
+				and Bots.list()[2].name == "ProBot 2"
+				and state(me).proBots == 1,
+			`{Bots.count()} {Bots.proCount()} {Bots.list()[2].name}`
+		)
+		for round = 1, 2 do
+			tell(me, "role", "Beast")
+			hunt()
+			Bots.stop()
+			for index, bot in Round.activeHiders() do
+				putBot(bot, 0, 301, index * 6)
+				bot.model.HumanoidRootPart.Anchored = true
+			end
+			local tagged, wrong, kinds = 0, 0, {}
+			for _, item in CollectionService:GetTagged(BurnRules.TAG) do
+				if item:IsDescendantOf(workspace) then
+					tagged += 1
+					kinds[item.Name] = true
+					wrong += if BurnRules.allowed(item.Name, item:GetAttribute("BreakableGroupId"))
+						then 0
+						else 1
+				end
+			end
+			check(`round {round}: burnable parts are marked`, tagged > 20 and wrong == 0, tagged)
+			check(
+				`round {round}: a fresh house`,
+				Burn.count() == 0
+					and Map.brokenCount() == 0
+					and #CollectionService:GetTagged(BurnRules.BURNING) == 0
+			)
+			-- Standing before each of the first few pieces, close by and level with it.
+			local groups, spots = {}, {}
+			for _, item in CollectionService:GetTagged(BurnRules.TAG) do
+				local id = item:GetAttribute("BreakableGroupId")
+				if item:IsDescendantOf(workspace) and not groups[id] and item.Position.Y < 9 then
+					groups[id] = true
+					for turn = 0, 7 do
+						local way = Vector3.new(math.cos(turn * math.pi / 4), 0, math.sin(turn * math.pi / 4))
+						local at = Vector3.new(item.Position.X, 3.2, item.Position.Z) + way * 9
+						local eye = at + Vector3.new(0, 1.5, 0)
+						local params = require(Services.ActorService).worldParams()
+						local hit = workspace:Raycast(eye, item.Position - eye, params)
+						if
+							hit
+							and hit.Instance:GetAttribute("BreakableGroupId") == id
+							and #workspace:GetPartBoundsInBox(CFrame.new(at), Vector3.new(2, 4, 2)) == 0
+						then
+							table.insert(spots, { id = id, at = at, item = item, kind = item.Name })
+							break
+						end
+					end
+				end
+			end
+			check(`round {round}: pieces to burn`, #spots >= 4, #spots)
+			local burst = 0
+			for index = 1, math.min(#spots, if round == 1 then 3 else 1) do
+				local spot = spots[index]
+				if Map.isBroken(spot.id) or Burn.isBurning(spot.id) then
+					continue
+				end
+				local aim = spot.item.Position - (spot.at + Vector3.new(0, 1.5, 0))
+				tell(me, "look", aim)
+				put(me, spot.at.X, 0, spot.at.Z, spot.item.Position.X, spot.item.Position.Z)
+				task.wait(0.5)
+				task.spawn(tell, me, "hold", 3.2)
+				local lit = waitFor(4, function()
+					return Burn.isBurning(spot.id)
+				end)
+				local from = os.clock()
+				check(`{spot.kind} {spot.id} catches fire`, lit)
+				if not lit then
+					continue
+				end
+				burst += 1
+				local standing = #Map.partsOf(spot.id) > 0 and spot.item.Parent ~= nil
+				local gone = waitFor(4, function()
+					return Map.isBroken(spot.id)
+				end)
+				check(
+					`{spot.kind} {spot.id} is gone after 2.5 s, touched all the while`,
+					standing and gone and math.abs(os.clock() - from - 2.5) < 0.25,
+					string.format("%.2f", os.clock() - from)
+				)
+				local solid = 0
+				for _, item in Map.partsOf(spot.id) do
+					solid += if item.Parent and item.CanCollide then 1 else 0
+				end
+				check(`{spot.kind} {spot.id} blocks nobody any more`, solid == 0, solid)
+				task.wait(1.5)
+			end
+			waitFor(4, function()
+				return Burn.count() == 0
+			end)
+			task.wait(0.4)
+			local bad = {}
+			for _, id in Map.brokenGroups() do
+				for _, item in Map.partsOf(id) do
+					if not BurnRules.allowed(item.Name, id) then
+						table.insert(bad, item.Name)
+					end
+				end
+			end
+			check("only furniture on the list is gone", #bad == 0, table.concat(bad, " "))
+			check("the Beast's outlines lost it too", state(me).broken == Map.brokenCount(), state(me).broken)
+			info("hands", state(me).hands, "bar", state(me).energy)
+			-- Every protected piece, right in the flame's own way in.
+			local refused, asked = 0, 0
+			for _, item in mansions()[1]:GetDescendants() do
+				if item:IsA("BasePart") and not CollectionService:HasTag(item, BurnRules.TAG) then
+					asked += 1
+					refused += if Burn.ignite(Round.context().roundId, item:GetAttribute("BreakableGroupId"))
+						then 0
+						else 1
+				end
+			end
+			check(
+				"nothing else in the house can be lit",
+				asked > 200 and refused == asked,
+				`{refused}/{asked}`
+			)
+			-- Something still burning when the round ends must not go off in the next.
+			local last = nil
+			for id in groups do
+				if not Map.isBroken(id) then
+					last = id
+					break
+				end
+			end
+			check("one more, just before the end", last ~= nil and Burn.ignite(Round.context().roundId, last))
+			Round.tagMany(Round.hunter(), Round.activeHiders())
+			check("the round ends and every fire is out", waitFor(5, function()
+				return phase() == "RoundEnd"
+			end) and Burn.count() == 0 and #CollectionService:GetTagged(BurnRules.BURNING) == 0)
+			waitFor(20, function()
+				return phase() ~= "RoundEnd"
+			end)
+			task.wait(1)
+			check("nothing burnt is left behind on the screen", state(me).fires == 0 and state(me).puffs == 0)
+			check("no weapon left on the screen", state(me).hands == "", state(me).hands)
+		end
+		clean()
+		return
+	end
+
+	-- A person who only hides, out of the way, with ProBots round them; or bots alone against the clock.
+	if part == "beast" then
+		settings.WheelEvery = 99
+		for _ = 1, 3 do
+			tell(me, "bots", if args.normal then 1 else 2)
+			task.wait(0.3)
+		end
+		local list = if args.normal then { { name = "Normal" } } else Skill.PRESETS
+		for index, preset in list do
+			if args.only and args.only ~= index then
+				continue
+			end
+			Settings.forcedSeeker = "B:1"
+			if args.normal then
+				Settings.forcedLoadout = nil
+			else
+				local loadout = table.clone(require(ReplicatedStorage.Shared.Catalog).default)
+				loadout.weapon, loadout.circle, loadout.ability = preset.weapon, preset.circle, preset.ability
+				Settings.forcedLoadout = loadout
+			end
+			table.clear(Bots.decisions)
+			Bots.fastestTurn, Bots.paths = 0, 0
+			hunt()
+			local beast = Round.hunter()
+			check(`{preset.name}: the bot is the Beast`, beast.key == "B:1", beast.name)
+			if args.stand then
+				put(me, 0, 0, -1) -- in the middle of the hall, standing still
+			else
+				put(me, 0, 301, 0) -- on the roof of the world: only the bots are hunted
+			end
+			local caught = nil
+			local fire = { seconds = 0, near = 0, inCone = 0, open = 0 }
+			local began, moved, last = os.clock(), 0, beast.model.HumanoidRootPart.Position
+			local actions, still, longest = {}, 0, 0
+			while phase() == "HuntPhase" and os.clock() - began < (args.watch or 60) do
+				task.wait(0.1)
+				local body = beast.model and beast.model:FindFirstChild("HumanoidRootPart")
+				if not body then
+					break
+				end
+				local step = (body.Position - last).Magnitude
+				moved += step
+				still = if step < 0.1 then still + 0.1 else 0
+				longest = math.max(longest, still)
+				last = body.Position
+				local action = beast.model:GetAttribute("BeastAction")
+				if action then
+					actions[action] = (actions[action] or 0) + 1
+				end
+				if args.stand and not caught and state(me).status ~= "Active" then
+					caught = os.clock() - began
+				end
+				local aim = beast.model:GetAttribute("BeastAim")
+				if action == "Firing" and typeof(aim) == "Vector3" then
+					fire.seconds += 0.1
+					local near, cone, open = 0, 0, 0
+					for _, actor in Round.activeHiders() do
+						local other = require(Services.ActorService).root(actor)
+						local way = other and other.Position - body.Position
+						if way and way.Magnitude < 20 then
+							near = 0.1
+							if way.Unit:Dot(aim) > 0.866 then
+								cone = 0.1
+								local params = require(Services.ActorService).worldParams()
+								if not workspace:Raycast(body.Position, way, params) then
+									open = 0.1
+								end
+							end
+						end
+					end
+					fire.near += near
+					fire.inCone += cone
+					fire.open += open
+				end
+			end
+			local took = os.clock() - began
+			local d = Bots.decisions
+			local least, most, sources, waits = math.huge, 0, {}, 0
+			for _, item in d do
+				least = math.min(least, item.waited)
+				sources[item.source] = (sources[item.source] or 0) + 1
+			end
+			local gaps = {}
+			for at = 2, #d do
+				table.insert(gaps, d[at].clock - d[at - 1].clock)
+			end
+			table.sort(gaps)
+			local skill = if args.normal then Skill.Normal else Skill.Pro
+			local text = {}
+			for key, value in sources do
+				table.insert(text, `{key} {value}`)
+			end
+			for key, value in actions do
+				table.insert(text, `{key} {value / 10}s`)
+			end
+			info(
+				string.format(
+					"%s: %d attacks in %.0f s, walked %.0f, longest still %.1f, %d hiders left, first wait %.2f, turn %.0f, paths %.1f/s, %s",
+					preset.name,
+					#d,
+					took,
+					moved,
+					longest,
+					alive(),
+					least,
+					Bots.fastestTurn,
+					Bots.paths / took,
+					table.concat(text, ", ")
+				)
+			)
+			if args.stand then
+				info(preset.name, "caught the person after", tostring(caught))
+			end
+			if fire.seconds > 0 then
+				info(
+					string.format(
+						"%s: fire %.1fs, somebody in reach %.1fs, in the cone %.1fs, nothing between %.1fs",
+						preset.name,
+						fire.seconds,
+						fire.near,
+						fire.inCone,
+						fire.open
+					)
+				)
+			end
+			check(`{preset.name}: it hunts and attacks`, #d >= 2 and moved > 40, `{#d} {moved}`)
+			check(`{preset.name}: never faster than its reaction`, least >= skill.react[1] - 0.02, least)
+			check(
+				`{preset.name}: never turns faster than it can`,
+				Bots.fastestTurn <= skill.turn + 1,
+				Bots.fastestTurn
+			)
+			check(`{preset.name}: never stands stuck`, longest < 12, longest)
+			check(`{preset.name}: paths stay cheap`, Bots.paths / took < 12, Bots.paths / took)
+			if phase() == "HuntPhase" then
+				Round.tagMany(beast, Round.activeHiders())
+			end
+			waitFor(30, function()
+				return phase() ~= "HuntPhase" and phase() ~= "RoundEnd"
+			end)
+		end
+		clean()
+		return
+	end
+
+	if part == "hiders" then
+		settings.WheelEvery = 99
+		Settings.openPreview = true
+		for _ = 1, 4 do
+			tell(me, "bots", if args.normal then 1 else 2)
+			task.wait(0.3)
+		end
+		Settings.forcedSeeker = me.Name
+		hunt()
+		local used, kinds = {}, {}
+		local kits = 0
+		for _, bot in Round.activeHiders() do
+			local taunt = (Taunt.kitOf(bot.key, 0) or { taunt = "?" }).taunt
+			kinds[bot.key] = taunt
+			kits += if table.find(Skill.TAUNTS, taunt) then 1 else 0
+			info(bot.name, taunt)
+		end
+		check("each ProBot has exactly one of the three abilities", args.normal or kits == 4, kits)
+		-- Follow the nearest of them about, as a person would, without ever touching one.
+		local began = os.clock()
+		local ready = {}
+		while phase() == "HuntPhase" and os.clock() - began < (args.watch or 60) do
+			local best, bestDistance
+			for _, bot in Round.activeHiders() do
+				local body = bot.model and bot.model:FindFirstChild("HumanoidRootPart")
+				if body then
+					local distance = (body.Position - root(me).Position).Magnitude
+					if not bestDistance or distance < bestDistance then
+						best, bestDistance = body, distance
+					end
+				end
+				local kit = Taunt.kitOf(bot.key, workspace:GetServerTimeNow())
+				if kit then
+					if ready[bot.key] and not kit.ready then
+						used[kit.taunt] = (used[kit.taunt] or 0) + 1
+						print(
+							"[HARNESS]",
+							bot.name,
+							"used",
+							kit.taunt,
+							string.format("%.0f studs", bestDistance or -1)
+						)
+					end
+					ready[bot.key] = kit.ready
+				end
+			end
+			if best then
+				-- Seven studs from it, on whichever side is open.
+				local toward = (root(me).Position - best.Position) * Vector3.new(1, 0, 1)
+				local way = if toward.Magnitude > 1 then toward.Unit else Vector3.xAxis
+				local at = best.Position + way * 7
+				if Map.roomAt(at) then
+					put(me, at.X, at.Y - 3, at.Z, best.Position.X, best.Position.Z)
+				end
+			end
+			task.wait(1.5)
+		end
+		local total = 0
+		for _, count in used do
+			total += count
+		end
+		check("ProBots use what they brought when chased", args.normal or total >= 1, total)
+		check("nobody was hurt by following", alive() >= 3, alive())
+		clean()
+		return
+	end
+
+	if part == "rounds" then
+		settings.WheelEvery, settings.HuntSeconds = 99, args.seconds or 45
+		for index = 1, 4 do
+			tell(me, "bots", if index <= 2 then 2 else 1)
+			task.wait(0.3)
+		end
+		local before = nil
+		for round = 1, args.rounds or 5 do
+			Settings.forcedSeeker = `B:{(round - 1) % 4 + 1}`
+			hunt()
+			local beast = Round.hunter()
+			local weapon = beast.model:GetAttribute("BeastWeapon")
+			local fits = not beast.pro
+			for _, preset in Skill.PRESETS do
+				fits = fits or (preset.weapon == weapon and preset.name == Bots.preset)
+			end
+			check(`round {round}: {beast.name} is the Beast with {weapon}`, fits, Bots.preset)
+			put(me, 0, 301, 0)
+			local began, left = os.clock(), alive()
+			waitFor(60, function()
+				return phase() ~= "HuntPhase"
+			end)
+			info(
+				string.format(
+					"round %d: %s with %s, %d hiders at the start, lasted %.0f s",
+					round,
+					beast.name,
+					weapon,
+					left,
+					os.clock() - began
+				)
+			)
+			waitFor(20, function()
+				return phase() ~= "RoundEnd" and phase() ~= "HuntPhase"
+			end)
+			task.wait(1.5)
+			local now = #workspace:GetDescendants()
+			if round == 2 then
+				before = now
+			end
+			info(`round {round}: {now} things in the world, {Burn.count()} fires`)
+			check(
+				`round {round}: no fire and no body left`,
+				Burn.count() == 0 and #CollectionService:GetTagged(BurnRules.BURNING) == 0
+			)
+			if before and round > 2 then
+				check(`round {round}: the world does not grow`, now < before + 150, now - before)
+			end
+		end
+		clean()
+		return
 	end
 end
 
@@ -5002,6 +5516,7 @@ task.spawn(function()
 			elseif args.mode == "fields" then fields
 			elseif args.mode == "zones" then zones
 			elseif args.mode == "v8" then v8
+			elseif args.mode == "v9" then v9
 			elseif args.mode == "keep" then keep
 			elseif args.mode == "trade" then trade
 			elseif args.mode == "crew" then crew

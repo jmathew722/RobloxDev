@@ -1,0 +1,9 @@
+# 05 — Scythe and dash power, Sweep cooldown
+
+- Confirm actual scythe identifier and whether it owns an attack dash, uses common dash ability, or both. Do not unintentionally stack the two sets of multipliers.
+- Increase scythe dash effective distance substantially (start at 2× baseline) and speed (start at 1.6× baseline). Increase distinct common dash distance (1.8×) and speed (1.5×). Preserve intended dash direction, role eligibility, costs, existing ability cooldowns other than Sweep, and upgrades. Derive duration from distance/speed consistently. Configurable values with min/max and no zero duration.
+- Set Sweep cooldown to exactly 15 seconds in authoritative config, UI, bot scheduling, and upgrade interactions if applicable. Resolve V8 cooldown source of truth; prevent duplicate old constants. If an upgrade would change the specified 15s, explicitly implement V9 semantics and document it rather than silently leaving 15s only in UI.
+- Use existing movement controller; implement collision-aware travel with swept volume/Blockcast or existing robust movement technique. Stop at solid walls with clearance; never teleport through closed doors, out of bounds, below floor or into another actor. Handle slopes, corners, steps and map transitions. Preserve safe hitbox behavior and existing dash damage semantics.
+- Do not trust client-provided destination/distance/speed. Validate ability state on server, normalize legal direction, enforce cooldown, cancel on death or round end. Avoid uncontrolled velocity persisting after dash; restore movement settings without overwriting unrelated buffs.
+- Synchronize animation/UI/sound (existing assets only). Integrate normal bots and ProBots via same cooldown and collision constraints.
+- Verify empty-corridor travel vs measured V8 distance/speed, wall/door stops, corner/slope behavior, consecutive attempts, cooldown boundary 14.99s blocked / 15s ready, latency, round reset and no double applied multipliers.

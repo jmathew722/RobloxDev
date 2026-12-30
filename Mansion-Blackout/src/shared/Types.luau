@@ -49,6 +49,7 @@ export type Snapshot = {
 	maxPlayers: number,
 	humans: number,
 	bots: number,
+	proBots: number, -- how many of them are ProBots
 	mode: Mode, -- of the running round, or of the next one while waiting
 	rosterSize: number,
 	mapId: string,
@@ -98,10 +99,10 @@ export type RoundReward = {
 
 export type FlameState = {
 	roundId: string,
-	state: "Ready" | "Charging" | "Firing" | "Recharging",
+	state: "Ready" | "Charging" | "Firing" | "Spent",
+	press: number, -- which pull of the trigger this is about
 	chargeEndsAt: number,
 	fireEndsAt: number,
-	readyAt: number,
 }
 
 export type ScanTarget = { key: string, floorId: string? }

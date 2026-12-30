@@ -45,6 +45,11 @@ function WeaponService.isBusy(): boolean
 	return workspace:GetServerTimeNow() < recoveryUntil
 end
 
+-- When the next "Fire", "Dash" or "RoomSweep" is allowed, for a bot that has no buttons to look at.
+function WeaponService.readyAt(attack: string): number
+	return (ready :: any)[attack] or math.huge
+end
+
 function WeaponService.stats(): StatsRules.Stats
 	return stats
 end

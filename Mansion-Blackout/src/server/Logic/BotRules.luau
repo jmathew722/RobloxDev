@@ -13,6 +13,8 @@ export type HiderSenses = {
 	patience: number, -- how long it stays before changing place
 	roll: number, -- 0 to 1, fresh each time the danger changes
 	field: boolean?, -- standing in a bomb or flash ring it can see
+	near: number?, -- how often a faint heartbeat, or a loud one, makes it run (see BotSkill)
+	close: number?,
 }
 export type BeastSenses = {
 	revealed: boolean, -- a scan is showing Hiders right now
@@ -29,9 +31,9 @@ function BotRules.hider(senses: HiderSenses): string
 	elseif senses.sees then
 		return "Flee"
 	elseif senses.tier >= 2 then
-		return if senses.roll < 0.6 then "Flee" else "Wait"
+		return if senses.roll < (senses.close or 0.6) then "Flee" else "Wait"
 	elseif senses.tier == 1 then
-		return if senses.roll < 0.25 then "Flee" elseif senses.hidden then "Wait" else "Hide"
+		return if senses.roll < (senses.near or 0.25) then "Flee" elseif senses.hidden then "Wait" else "Hide"
 	elseif not senses.hidden then
 		return "Hide"
 	end

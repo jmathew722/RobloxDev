@@ -20,6 +20,7 @@ ClientState.snapshot = {
 	maxPlayers = 5,
 	humans = 1,
 	bots = 0,
+	proBots = 0,
 	mode = "Qualifying",
 	rosterSize = 0,
 	mapId = "Compact",

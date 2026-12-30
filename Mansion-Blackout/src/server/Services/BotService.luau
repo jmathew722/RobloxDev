@@ -5,15 +5,22 @@
 local PathfindingService = game:GetService("PathfindingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ActorRules = require(ReplicatedStorage.Shared.ActorRules)
+local Catalog = require(ReplicatedStorage.Shared.Catalog)
+local RoomRules = require(ReplicatedStorage.Shared.RoomRules)
 local BotRules = require(script.Parent.Parent.Logic.BotRules)
+local BotSkill = require(script.Parent.Parent.Logic.BotSkill)
+local AbilityService = require(script.Parent.AbilityService)
 local ActorService = require(script.Parent.ActorService)
+local BurnService = require(script.Parent.BurnService)
 local DetectionService = require(script.Parent.DetectionService)
 local FieldService = require(script.Parent.FieldService)
+local FlameService = require(script.Parent.FlameService)
 local MapService = require(script.Parent.MapService)
 local MovementService = require(script.Parent.MovementService)
 local ProximityService = require(script.Parent.ProximityService)
 local Settings = require(script.Parent.Settings)
 local SpawnService = require(script.Parent.SpawnService)
+local TauntService = require(script.Parent.TauntService)
 local WeaponService = require(script.Parent.WeaponService)
 local ZoneService = require(script.Parent.ZoneService)
 
@@ -29,6 +36,24 @@ local roster: { Actor } = {}
 local generation = 0
 local DIARY: { [string]: string } = {} -- what each Hider bot last decided, for the Studio tests
 BotService.diary = DIARY
+-- What a bot Beast decided and why, newest last, for the Studio tests. Never read by the bots.
+export type Decision = {
+	clock: number,
+	source: string, -- "Reveal", "Entry" or "Near"
+	waited: number, -- seconds since it noticed
+	yaw: number,
+	turned: number, -- degrees it had to turn first
+	weapon: string,
+}
+BotService.decisions = {} :: { Decision }
+BotService.paths = 0 -- worked out so far
+BotService.fastestTurn = 0 -- degrees a second, over any one step
+BotService.preset = "" -- what the last ProBot Beast was given
+
+-- Repeats the same choices every time, for the tests.
+function BotService.seed(number: number)
+	random = Random.new(number)
+end
 
 function BotService.list(): { Actor }
 	return roster
@@ -38,12 +63,37 @@ function BotService.count(): number
 	return #roster
 end
 
-function BotService.add()
+function BotService.proCount(): number
+	local count = 0
+	for _, actor in roster do
+		count += if actor.pro then 1 else 0
+	end
+	return count
+end
+
+-- What a bot carries as the Beast this round. An ordinary one has the free loadout; a ProBot draws one of its
+-- three, once, when the round locks. Nothing here belongs to anybody or is ever saved.
+function BotService.loadoutFor(actor: Actor): Catalog.Loadout
+	local loadout = table.clone(Catalog.default)
+	if actor.pro then
+		local preset = BotSkill.preset(random:NextNumber())
+		loadout.weapon, loadout.circle, loadout.ability = preset.weapon, preset.circle, preset.ability
+		BotService.preset = preset.name
+	end
+	return loadout
+end
+
+-- The one ability a bot has as a Hider this round.
+function BotService.tauntFor(actor: Actor): string
+	return if actor.pro then BotSkill.taunt(random:NextNumber()) else "NoTaunt"
+end
+
+function BotService.add(pro: boolean?)
 	local slot = 1
 	while ActorService.get(ActorRules.botKey(slot)) do
 		slot += 1
 	end
-	local actor = ActorService.addBot(slot)
+	local actor = ActorService.addBot(slot, pro)
 	table.insert(roster, actor)
 	SpawnService.toLobby(actor)
 end
@@ -75,6 +125,8 @@ type Walk = {
 	map: number, -- how many pieces were broken when the path was made
 	failed: boolean,
 	lost: number, -- places in a row that no path from here reached
+	face: number?, -- the way it wants to look, whatever way it walks
+	turn: number, -- how fast it can, in degrees a second
 }
 
 local function newWalk(): Walk
@@ -90,10 +142,13 @@ local function newWalk(): Walk
 		map = 0,
 		failed = false,
 		lost = 0,
+		face = nil,
+		turn = 170,
 	}
 end
 
 local function pathFrom(from: Vector3, to: Vector3): Path?
+	BotService.paths += 1
 	local path = PathfindingService:CreatePath({ AgentRadius = 1.5, AgentHeight = 5, WaypointSpacing = 5 })
 	local ok = pcall(function()
 		path:ComputeAsync(from, to)
@@ -182,6 +237,31 @@ local function arrived(walk: Walk, root: BasePart): boolean
 	return goal ~= nil
 		and ((goal - root.Position) * Vector3.new(1, 0, 1)).Magnitude < 2.5
 		and math.abs(goal.Y - root.Position.Y) < 6
+end
+
+-- Heading of a direction or a body, in radians: 0 looks along +Z.
+local function yawOf(direction: Vector3): number
+	return math.atan2(direction.X, direction.Z)
+end
+
+-- Turns the body towards where it wants to look, no faster than it can. Without a wish the legs decide.
+local function look(walk: Walk, actor: Actor, dt: number)
+	local root, humanoid = ActorService.root(actor), ActorService.humanoid(actor)
+	if not root or not humanoid then
+		return
+	end
+	local wish = walk.face
+	if humanoid.AutoRotate ~= (wish == nil) then
+		humanoid.AutoRotate = wish == nil
+	end
+	if not wish or MovementService.isFrozen(actor.key) then
+		return
+	end
+	local from = yawOf(root.CFrame.LookVector)
+	local to = BotSkill.turn(from, wish, math.rad(walk.turn) * dt)
+	BotService.fastestTurn =
+		math.max(BotService.fastestTurn, math.deg(math.abs(BotSkill.offBy(from, to))) / math.max(dt, 1e-3))
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(math.sin(to), 0, math.cos(to)))
 end
 
 -- Follows the path. Runs often, so corners stay tidy.
@@ -343,15 +423,19 @@ local function pickCover(
 	root: BasePart,
 	danger: Vector3?,
 	recent: { any },
-	threats: { FieldService.Threat }
+	threats: { FieldService.Threat },
+	skill: BotSkill.Skill
 ): any
 	local list = MapService.layout.cover
 	local params = ActorService.worldParams()
 	local best, bestScore = nil, -math.huge
 	local here = MapService.roomAt(root.Position)
-	for _ = 1, 14 do
+	for _ = 1, skill.places do
 		local cover = list[random:NextInteger(1, #list)]
+		-- Nobody hides beside something that is burning or gone.
 		local taken = cover == claimed[actor.key]
+			or BurnService.isBurning(cover.group)
+			or MapService.isBroken(cover.group)
 		for key, other in claimed do
 			taken = taken or (key ~= actor.key and other == cover)
 		end
@@ -376,6 +460,9 @@ local function pickCover(
 				otherRoom = room ~= nil and here ~= nil and room.id ~= here.id,
 				recent = table.find(recent, cover) ~= nil,
 			})
+		if skill.pro and away < -0.3 then
+			score -= 40 -- never past the Beast, unless there is nothing else
+		end
 		if score > bestScore then
 			best, bestScore = cover, score
 		end
@@ -400,7 +487,46 @@ local function canSee(root: BasePart, other: BasePart): boolean
 	return workspace:Raycast(root.Position, offset, ActorService.worldParams()) == nil
 end
 
-local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: Walk)
+-- A ProBot's one ability, used to get away and never just because it is ready.
+local function useAbility(
+	actor: Actor,
+	round: any,
+	root: BasePart,
+	beast: BasePart,
+	walk: Walk,
+	blocked: boolean
+)
+	local kit, participant = TauntService.kitOf(actor.key, round.context().now), round.participant(actor)
+	if not kit or not participant then
+		return
+	end
+	local toBeast = (beast.Position - root.Position) * Vector3.new(1, 0, 1)
+	local act = BotSkill.escape({
+		taunt = kit.taunt,
+		ready = kit.ready,
+		sees = true,
+		distance = toBeast.Magnitude,
+		away = if toBeast.Magnitude > 0.1 then -root.CFrame.LookVector:Dot(toBeast.Unit) else 0,
+		blocked = blocked,
+		punches = config.PunchesEach - participant.punches,
+		roll = random:NextNumber(),
+	})
+	if not act then
+		return
+	elseif act == "Punch" then
+		local wish = yawOf(toBeast)
+		walk.face = wish
+		if math.abs(BotSkill.offBy(yawOf(root.CFrame.LookVector), wish)) > 0.6 then
+			return -- still turning round to it
+		end
+	end
+	TauntService.press(actor, act)
+	if act == "Burst" then
+		walk.points, walk.nextPathAt = {}, 0 -- somewhere else now: a new way on from there
+	end
+end
+
+local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: Walk, skill: BotSkill.Skill)
 	local since, patience, committedUntil = os.clock(), BotRules.patience(random:NextNumber()), 0
 	local danger: Vector3? = nil
 	local dangerUntil = 0
@@ -409,16 +535,17 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 	local failures = 0
 	local threats: { FieldService.Threat } = {}
 	local clearingUntil = 0
+	local noticedAt, heardAt, wasSeen = 0, 0, false
 	local function leave(from: Vector3?)
 		local root = ActorService.root(actor)
-		local cover = root and pickCover(actor, root, from, recent, threats)
+		local cover = root and pickCover(actor, root, from, recent, threats, skill)
 		if root and cover then
 			go(walk, root, spotAt(cover))
 			patience = BotRules.patience(random:NextNumber())
 		end
 	end
 	while alive() do
-		task.wait(THINK)
+		task.wait(if skill.pro then THINK * random:NextNumber(0.8, 1.25) else THINK)
 		local root = ActorService.root(actor)
 		if not root then
 			continue
@@ -430,6 +557,14 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 		local dazzled = FieldService.isMasked(actor.key, clock)
 		threats = if hunting and not dazzled then FieldService.threats("Hider", clock) else {}
 		local sees = beastRoot ~= nil and not dazzled and canSee(root, beastRoot)
+		if skill.pro then
+			-- In plain sight is not the same as noticed.
+			if sees and not wasSeen then
+				noticedAt = os.clock() + BotSkill.between(skill.react, random:NextNumber())
+			end
+			wasSeen = sees
+			sees = sees and os.clock() >= noticedAt
+		end
 		-- The Dead Zone's ring is one more to stay out of, once it is close enough to notice.
 		local zone = if hunting and not dazzled then ZoneService.ring() else nil
 		if zone and (sees or ProximityService.tierOf(actor) > 0) then
@@ -446,6 +581,7 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 		local tier = ProximityService.tierOf(actor)
 		if tier ~= lastTier then
 			roll, lastTier = random:NextNumber(), tier
+			heardAt = now + (if skill.pro then BotSkill.between(skill.react, random:NextNumber()) else 0)
 		end
 		local settled = walk.goal ~= nil and arrived(walk, root)
 		if not settled then
@@ -454,15 +590,30 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 		local action = BotRules.hider({
 			frozen = MovementService.isFrozen(actor.key),
 			sees = sees,
-			tier = tier,
+			tier = if now >= heardAt then tier else 0,
 			hidden = settled,
 			waited = now - since,
 			patience = patience,
 			roll = roll,
 			field = field ~= nil,
+			near = skill.near,
+			close = skill.close,
 		})
 		if settled then
 			failures = 0
+		end
+		walk.face = nil
+		if skill.pro then
+			local mine = claimed[actor.key]
+			if
+				action == "Wait"
+				and mine
+				and (BurnService.isBurning(mine.group) or MapService.isBroken(mine.group))
+			then
+				action = "Move" -- its cover is on fire
+			elseif sees and beastRoot and action ~= "Clear" then
+				useAbility(actor, round, root, beastRoot, walk, walk.failed)
+			end
 		end
 		DIARY[actor.key] = action
 		if action == "Clear" and field then
@@ -482,7 +633,7 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 		elseif action == "Flee" then
 			-- Commit to a way out for a moment, but choose again at once if it is blocked.
 			if now >= committedUntil or settled or walk.failed then
-				committedUntil = now + 2.5
+				committedUntil = now + skill.commit
 				leave(danger or root.Position)
 			end
 		elseif action == "Move" then
@@ -508,45 +659,86 @@ end
 
 -- ---------------------------------------------------------------- hunting
 
-local function shoot(round: any, actor: Actor, at: Vector3, spread: number)
-	local character = ActorService.character(actor)
-	local head = character and character:FindFirstChild("Head")
-	if not head or not head:IsA("BasePart") then
-		return
-	end
-	local error = Vector3.new(
-		random:NextNumber(-spread, spread),
-		random:NextNumber(-spread, spread) * 0.5,
-		random:NextNumber(-spread, spread)
-	)
-	local aim = at + error - head.Position
-	if aim.Magnitude > 0.5 then
-		WeaponService.attack(round, actor, round.context().roundId, "Fire", aim.Unit)
-	end
-end
-
-local function face(root: BasePart, at: Vector3)
-	local flat = (at - root.Position) * Vector3.new(1, 0, 1)
-	if flat.Magnitude > 0.5 then
-		root.CFrame = CFrame.lookAt(root.Position, root.Position + flat)
-	end
-end
-
 local function openLine(root: BasePart, at: Vector3): boolean
 	return workspace:Raycast(root.Position, at - root.Position, ActorService.worldParams()) == nil
 end
 
-local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: Walk)
+-- What it has to go on. Never more than a person playing the Beast is shown: outlines while a reveal lasts,
+-- the arrow where somebody came into its circle, and "someone is near", which has no place in it at all.
+type Evidence = {
+	source: string,
+	at: Vector3, -- where it believes they are; always a little old or a little wrong
+	move: Vector3, -- how they were moving while it could see them
+	noticedAt: number,
+	actAt: number, -- not a moment before this
+	untilTime: number,
+}
+-- An attack it has settled on: turn that way first, then do it.
+type Plan = { direction: Vector3, by: number, attack: string }
+
+local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: Walk, skill: BotSkill.Skill)
+	local function roll(range: BotSkill.Range): number
+		return BotSkill.between(range, random:NextNumber())
+	end
 	while alive() and round.context().phase ~= "HuntPhase" do
 		task.wait(THINK)
 	end
-	local memory: { at: Vector3, untilTime: number }? = nil
-	local reactAt, wasRevealed = 0, false
+	walk.turn = skill.turn
+	local evidence: Evidence? = nil
+	local seenKey, seenAt, seenClock = "", Vector3.zero, 0 -- the last look at whoever it can see
 	local lastEntry = 0
+	local nearSince, nearActAt = 0, 0
 	local clearingUntil = 0
-	local nextShot, nextScan = 0, os.clock() + random:NextNumber(1, 4)
+	local nextAttack, nextScan = 0, os.clock() + roll({ 1, 4 })
+	local plan: Plan? = nil
+	local press, holding, coldAt = 0, false, 0 -- the Flamethrower's trigger
+	local sector, sectorUntil = 0, 0 -- which way it is guessing
+	local visited: { [string]: number } = {}
+
+	-- Its aim at a place: off by a different amount every time.
+	local function aimAt(from: Vector3, at: Vector3): Vector3
+		local d = at - from
+		return Vector3.new(
+			BotSkill.aim(d.X, d.Y, d.Z, roll(skill.cone), random:NextNumber(), random:NextNumber())
+		)
+	end
+	local function note(source: string, since: number, root: BasePart, direction: Vector3, weapon: string)
+		local list = BotService.decisions
+		local yaw = yawOf(direction)
+		table.insert(list, {
+			clock = os.clock(),
+			source = source,
+			waited = os.clock() - since,
+			yaw = math.deg(yaw),
+			turned = math.deg(math.abs(BotSkill.offBy(yawOf(root.CFrame.LookVector), yaw))),
+			weapon = weapon,
+		})
+		if #list > 400 then
+			table.remove(list, 1)
+		end
+	end
+	-- A hiding place it could be looking at from here, or simply a direction.
+	local function guess(root: BasePart): Vector3
+		for _ = 1, 8 do
+			local cover = MapService.layout.cover[random:NextInteger(1, #MapService.layout.cover)]
+			local at = spotAt(cover)
+			if (at - root.Position).Magnitude < config.ProximityRadius and openLine(root, at) then
+				return at
+			end
+		end
+		local angle = random:NextNumber(0, 2 * math.pi)
+		return root.Position + Vector3.new(math.sin(angle), 0, math.cos(angle)) * 12
+	end
+	local function letGo()
+		if holding then
+			holding = false
+			FlameService.trigger(round, actor, round.context().roundId, press, false, false)
+			nextAttack = os.clock() + roll(skill.decide)
+		end
+	end
+
 	while alive() do
-		task.wait(THINK)
+		task.wait(THINK * random:NextNumber(0.85, 1.2))
 		local root = ActorService.root(actor)
 		if not root then
 			continue
@@ -554,10 +746,10 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 		local context, now = round.context(), os.clock()
 		if now >= nextScan and context.now >= DetectionService.nextScanAt() then
 			DetectionService.scan(round, actor, context.roundId)
-			nextScan = now + random:NextNumber(1, 6)
+			nextScan = now + roll(skill.scan)
 		end
-		-- Positions come only from a live scan, exactly while a person would see the outlines.
-		local target: BasePart? = nil
+		-- Positions come only from a live reveal, exactly while a person would see the outlines.
+		local target: BasePart?, targetKey = nil, ""
 		-- Under a blackout there are no outlines to see, only where they last were.
 		local dazzled = FieldService.isMasked(actor.key, context.now)
 		local threats = if dazzled then {} else FieldService.threats("Seeker", context.now)
@@ -573,38 +765,76 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 						< (target.Position - root.Position).Magnitude
 				)
 			then
-				target = other
+				target, targetKey = other, key
 			end
 		end
 		local entry = if dazzled then nil else ProximityService.newestEntry(context.now)
-		if target and not wasRevealed then
-			reactAt = now + random:NextNumber(0.3, 0.8)
-		end
-		wasRevealed = target ~= nil
 		if target then
-			memory = { at = target.Position, untilTime = now + 14 }
+			-- It goes by its last look, not by this one, and a ProBot also by which way they were going.
+			local here = target.Position
+			local same = seenKey == targetKey and now - seenClock < 1
+			local move = if same and now > seenClock
+				then (here - seenAt) / (now - seenClock)
+				else Vector3.zero
+			if move.Magnitude > 40 then
+				move = Vector3.zero
+			end
+			local first = if evidence and evidence.source == "Reveal" then evidence.noticedAt else now
+			evidence = {
+				source = "Reveal",
+				at = if same then seenAt else here,
+				move = move,
+				noticedAt = first,
+				actAt = if evidence and evidence.source == "Reveal"
+					then evidence.actAt
+					else now + roll(skill.react),
+				untilTime = now + 14,
+			}
+			seenKey, seenAt, seenClock = targetKey, here, now
 		elseif entry and entry.id ~= lastEntry then
-			-- Somebody came into its circle: it sees where, once, for as long as a person's arrow lasts.
+			-- Somebody came into its circle: roughly where, once, for as long as a person's arrow lasts.
 			lastEntry = entry.id
-			reactAt = now + random:NextNumber(0.3, 0.8) -- and needs as long as after a scan
-			memory = { at = entry.at, untilTime = now + entry.untilAt - context.now }
+			evidence = {
+				source = "Entry",
+				at = entry.at + Vector3.new(
+					random:NextNumber(-skill.blur, skill.blur),
+					0,
+					random:NextNumber(-skill.blur, skill.blur)
+				),
+				move = Vector3.zero,
+				noticedAt = now,
+				actAt = now + roll(skill.react),
+				untilTime = now + entry.untilAt - context.now + (if skill.pro then 2 else 0),
+			}
 		elseif
-			memory
+			evidence
 			and (
-				now > memory.untilTime
-				or (memory.at - root.Position).Magnitude < 4
+				now > evidence.untilTime
+				or (evidence.at - root.Position).Magnitude < 4
 				-- No way there: look elsewhere instead of standing about until it is forgotten.
-				or (walk.failed and walk.goal and (walk.goal - memory.at).Magnitude < 3)
+				or (walk.failed and walk.goal and (walk.goal - evidence.at).Magnitude < 14)
 			)
 		then
-			memory = nil
+			evidence, plan = nil, nil
+		end
+		local near = ProximityService.someoneNear()
+		if near and nearSince == 0 then
+			nearSince, nearActAt = now, now + roll(skill.react)
+		elseif not near then
+			nearSince = 0
 		end
 		local action = BotRules.beast({
 			revealed = target ~= nil,
-			memory = memory ~= nil,
-			near = ProximityService.someoneNear(),
+			memory = evidence ~= nil,
+			near = near,
 			field = field ~= nil,
 		})
+		local room = MapService.roomAt(root.Position)
+		if room then
+			visited[room.id] = now
+		end
+
+		-- Walking.
 		if action == "Clear" and field then
 			if now >= clearingUntil or walk.failed then
 				clearingUntil = now + 2
@@ -613,57 +843,155 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 					go(walk, root, at)
 				end
 			end
-		end
-		if (action == "Chase" or action == "Recall" or action == "Clear") and memory then
+		elseif evidence then
 			-- It does not walk back into a ring it can see; it waits outside and shoots.
-			if action ~= "Clear" and not fieldAt(memory.at, threats, MARGIN) then
-				go(walk, root, memory.at)
-			elseif action ~= "Clear" and now >= clearingUntil then
-				stand(walk, actor)
+			local ahead = evidence.at + (if skill.pro then evidence.move * 0.6 else Vector3.zero)
+			if fieldAt(evidence.at, threats, MARGIN) then
+				if now >= clearingUntil then
+					stand(walk, actor)
+				end
+			else
+				go(walk, root, if MapService.roomAt(ahead) then ahead else evidence.at)
 			end
-			-- On its way out it may still shoot whoever it can see: that stops a bomb.
-			if
-				(action ~= "Clear" or target)
-				and now >= reactAt
-				and now >= nextShot
-				and openLine(root, memory.at)
-			then
-				face(root, memory.at)
-				shoot(round, actor, memory.at, 1.6)
-				nextShot = now + config.GunCooldownSeconds + random:NextNumber(0, 0.4)
-			end
-		elseif action ~= "Clear" and (not walk.goal or walk.failed or arrived(walk, root)) then
-			-- Look around the nearest furniture when someone is near, otherwise wander the house.
+		elseif not walk.goal or walk.failed or arrived(walk, root) then
+			-- Look around the nearest furniture when someone is near, otherwise wander the house. A ProBot
+			-- wanders to where it has not been for longest.
 			local list = MapService.layout.cover
-			local best: Vector3? = nil
-			for _ = 1, 12 do
-				local at = spotAt(list[random:NextInteger(1, #list)])
+			local best: Vector3?, bestScore = nil, -math.huge
+			for _ = 1, if skill.pro then 18 else 12 do
+				local cover = list[random:NextInteger(1, #list)]
+				local at = spotAt(cover)
 				local distance = (at - root.Position).Magnitude
-				if action ~= "Search" then
-					best = at
-					break
-				elseif distance > 4 and (not best or distance < (best - root.Position).Magnitude) then
-					best = at
+				local score = if action == "Search"
+					then (if distance > 4 then -distance else -math.huge)
+					elseif skill.pro then BotSkill.patrol(now - (visited[cover.room] or 0), distance)
+					else random:NextNumber()
+				if score > bestScore then
+					best, bestScore = at, score
 				end
 			end
 			if best then
 				go(walk, root, best)
 			end
 		end
-		-- Someone is near but unseen: try a shot at a likely hiding place in plain view.
-		if action == "Search" and now >= nextShot then
-			nextShot = now + config.GunCooldownSeconds + random:NextNumber(0, 0.7)
-			for _ = 1, 8 do
-				local cover = MapService.layout.cover[random:NextInteger(1, #MapService.layout.cover)]
-				local at = spotAt(cover)
-				if (at - root.Position).Magnitude < config.ProximityRadius and openLine(root, at) then
-					face(root, at)
-					shoot(round, actor, at, 1)
-					break
+
+		-- Attacking. On its way out of a ring it may still go for whoever it can see: that stops a bomb.
+		local weapon = WeaponService.weapon()
+		local sure = evidence ~= nil and now >= evidence.actAt and (action ~= "Clear" or target ~= nil)
+		local unsure = evidence == nil and near and nearSince > 0 and now >= nearActAt and action ~= "Clear"
+		local since = if evidence then evidence.noticedAt else nearSince
+		local source = if evidence then evidence.source else "Near"
+
+		if weapon == "Flamethrower" then
+			-- Worth the fuel only where the fire can get to: not at somebody's outline behind a wall.
+			local close, coming = false, false
+			if evidence and math.abs(evidence.at.Y - root.Position.Y) < 6 then
+				local distance = (evidence.at - root.Position).Magnitude
+				close = distance < 9 or (distance < config.FlameRange * 1.1 and openLine(root, evidence.at))
+				coming = distance < config.FlameRange * 1.7 -- charge on the way, to be ready on arrival
+			end
+			local state = FlameService.stateOf(actor)
+			local want = (sure and (close or (coming and state ~= "Firing"))) or unsure
+			if want then
+				coldAt = now + 1.4
+			end
+			if not holding and want and now >= nextAttack then
+				holding = true
+				press += 1
+				sectorUntil = 0
+			elseif holding and (state == "Spent" or now >= coldAt) then
+				letGo()
+				walk.face = nil
+			end
+			if holding then
+				-- Something new while it burns takes as long to sink in as anything else.
+				local certain = evidence ~= nil and close and now >= evidence.actAt
+				if now >= sectorUntil and (certain or unsure or sectorUntil == 0) then
+					local at = if evidence and certain then evidence.at + evidence.move * 0.3 else guess(root)
+					local direction = aimAt(root.Position, at)
+					sector, sectorUntil = yawOf(direction), now + roll(skill.decide)
+					note(source, since, root, direction, weapon)
+				end
+				-- The flame goes where the body really looks by now, swept a little from side to side.
+				walk.face = sector + math.sin(now * 2.6) * 0.2
+				local real = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+				if real.Magnitude > 0.1 then
+					FlameService.trigger(round, actor, context.roundId, press, true, real.Unit)
+				end
+			end
+			continue
+		end
+
+		if plan then
+			local yaw = yawOf(plan.direction)
+			walk.face = yaw
+			if now > plan.by then
+				plan = nil
+			elseif math.abs(BotSkill.offBy(yawOf(root.CFrame.LookVector), yaw)) < 0.12 then
+				WeaponService.attack(round, actor, context.roundId, plan.attack, plan.direction)
+				plan = nil
+				nextAttack = now
+					+ math.max(roll(skill.decide), if weapon == "Gun" then config.GunCooldownSeconds else 0)
+			end
+			continue
+		end
+		walk.face = nil
+		if not (sure or unsure) or now < nextAttack then
+			continue
+		elseif random:NextNumber() < skill.hesitate then
+			nextAttack = now + roll(skill.decide)
+			continue
+		end
+		if weapon == "Gun" then
+			local at = if evidence then evidence.at else guess(root)
+			if evidence and skill.pro then
+				at += evidence.move * math.min(
+					0.5,
+					(at - root.Position).Magnitude / config.GunBulletSpeed + 0.2
+				)
+			end
+			if openLine(root, at) then
+				local direction = aimAt(root.Position, at)
+				note(source, since, root, direction, weapon)
+				plan = { direction = direction, by = now + 1.6, attack = "Fire" }
+			elseif
+				skill.pro
+				and target
+				and AbilityService.isReady("Wallbreaker", context.now)
+				and (at - root.Position).Magnitude > 10
+			then
+				AbilityService.use(round, actor, context.roundId, "Wallbreaker") -- straight through to them
+				nextAttack = now + 0.6
+			end
+		elseif weapon == "Scythe" then
+			local theirs = if evidence then MapService.roomAt(evidence.at) else nil
+			local worth = if evidence
+				then theirs ~= nil and room ~= nil and theirs.id == room.id
+				else random:NextNumber() < 0.3
+			if worth and RoomRules.sweepable(room) and context.now >= WeaponService.readyAt("RoomSweep") then
+				note(source, since, root, root.CFrame.LookVector, "Sweep")
+				WeaponService.attack(round, actor, context.roundId, "RoomSweep", nil)
+				nextAttack = now + config.SweepWindupSeconds + roll(skill.decide)
+				if evidence and theirs and room and theirs.id == room.id then
+					stand(walk, actor) -- it only works if it is still in there
+				end
+			elseif evidence and context.now >= WeaponService.readyAt("Dash") then
+				local at = evidence.at + (if skill.pro then evidence.move * 0.3 else Vector3.zero)
+				local offset = at - root.Position
+				if
+					offset.Magnitude < config.DashDistance + 2
+					and math.abs(offset.Y) < 5
+					and openLine(root, at)
+				then
+					local direction = aimAt(root.Position, at)
+					note(source, since, root, direction, weapon)
+					plan = { direction = direction, by = now + 1.2, attack = "Dash" }
 				end
 			end
 		end
 	end
+	letGo()
+	walk.face = nil
 end
 
 -- ---------------------------------------------------------------- rounds
@@ -678,6 +1006,7 @@ function BotService.play(round: any, actors: { Actor }, beast: Actor)
 			continue
 		end
 		local walk = newWalk()
+		local skill = if actor.pro then BotSkill.Pro else BotSkill.Normal
 		local body = actor.model
 		local function alive(): boolean
 			return mine == generation and round.isPlaying(actor) and actor.model == body
@@ -685,17 +1014,21 @@ function BotService.play(round: any, actors: { Actor }, beast: Actor)
 		task.spawn(function()
 			task.wait(index * 0.05) -- spreads the thinking out
 			if actor == beast then
-				playBeast(actor, round, alive, walk)
+				playBeast(actor, round, alive, walk, skill)
 			else
-				playHider(actor, round, alive, walk)
+				playHider(actor, round, alive, walk, skill)
 			end
 			stand(walk, actor)
 		end)
 		task.spawn(function()
+			local dt = 0.05
 			while alive() do
 				step(walk, actor)
-				task.wait(0.05)
+				look(walk, actor, dt)
+				dt = math.min(task.wait(0.05), 0.15)
 			end
+			walk.face = nil
+			look(walk, actor, dt)
 		end)
 	end
 end

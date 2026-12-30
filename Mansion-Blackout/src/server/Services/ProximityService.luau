@@ -110,7 +110,7 @@ local function crossing(before: Places?, now: Places, seconds: number): Vector3?
 	if not before then
 		return nil
 	end
-	local limit = 130 * seconds + 2 -- a Dash is the fastest thing there is
+	local limit = 180 * seconds + 2 -- a Dash is the fastest thing there is
 	local moved, beastMoved = now.hider - before.hider, now.beast - before.beast
 	if moved.Magnitude > limit or beastMoved.Magnitude > limit then
 		return nil

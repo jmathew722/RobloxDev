@@ -22,6 +22,7 @@ local AdminRunService = require(script.Parent.AdminRunService)
 local ActorService = require(script.Parent.ActorService)
 local BotService = require(script.Parent.BotService)
 local BulletService = require(script.Parent.BulletService)
+local BurnService = require(script.Parent.BurnService)
 local ContactService = require(script.Parent.ContactService)
 local DevService = require(script.Parent.DevService)
 local FieldService = require(script.Parent.FieldService)
@@ -177,6 +178,7 @@ local function sendSnapshot(player: Player, ready: { string })
 		maxPlayers = config.MaxPlayers,
 		humans = #Players:GetPlayers(),
 		bots = BotService.count(),
+		proBots = BotService.proCount(),
 		mode = if running then machine.mode else modeOf(ready),
 		rosterSize = #machine.roster,
 		mapId = MapService.layout.variant,
@@ -242,14 +244,14 @@ local function prepare(): boolean
 	-- The Beast's loadout and upgrades are fixed here for the whole round. Hiders carry nothing.
 	locked = if beast.player
 		then ProfileService.loadout(beast.player)
-		else table.clone(Settings.forcedLoadout or Catalog.default)
+		else table.clone(Settings.forcedLoadout or BotService.loadoutFor(beast))
 	lockedStats = if beast.player then ProfileService.stats(beast.player) else StatsRules.fresh()
 	-- Hiders keep the Taunt Role they had chosen when the round locked.
 	lockedTaunts = {}
 	for _, actor in hiders do
 		lockedTaunts[actor.key] = if actor.player
 			then ProfileService.loadout(actor.player).taunt
-			else "NoTaunt"
+			else BotService.tauntFor(actor)
 	end
 	ProximityService.setCircle(locked.circle)
 	DetectionService.reset()
@@ -315,6 +317,7 @@ local function standDown()
 	FieldService.clear()
 	WeaponService.clear()
 	FlameService.clear()
+	BurnService.clear()
 	AbilityService.clear()
 	ProximityService.reset()
 	DetectionService.reset()
@@ -507,7 +510,7 @@ function RoundService.start()
 		end
 	end)
 	NetworkService.on(NetNames.RequestBots, function(_player: Player, change: any)
-		if change == 1 then
+		if change == 1 or change == 2 then -- 2 asks for a ProBot
 			if
 				ActorRules.canAddBot(
 					machine.phase,
@@ -516,7 +519,7 @@ function RoundService.start()
 					config.MaxPlayers
 				)
 			then
-				BotService.add()
+				BotService.add(change == 2)
 			end
 		elseif change == -1 and not machine:isLive() then
 			BotService.remove()
@@ -558,6 +561,7 @@ function RoundService.start()
 	ContactService.start(RoundService)
 	AbilityService.start(RoundService)
 	FlameService.start(RoundService)
+	BurnService.start()
 	SpectatorService.start(RoundService, function(player)
 		DetectionService.join(player, now())
 	end)
@@ -602,7 +606,8 @@ function RoundService.start()
 			tidyBots()
 			-- Only the waiting room shows who is ready.
 			local ready = readyIds()
-			local text = `{#ready} {#Players:GetPlayers()} {BotService.count()} {modeOf(ready)}`
+			local text =
+				`{#ready} {#Players:GetPlayers()} {BotService.count()} {BotService.proCount()} {modeOf(ready)}`
 			if text ~= shown then
 				shown = text
 				if not machine:isLive() then

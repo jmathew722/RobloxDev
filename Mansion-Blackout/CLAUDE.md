@@ -1,6 +1,6 @@
 # Mansion Blackout
 
-Roblox hide-and-seek for 3 to 5 players. V8 is on branch `V8`: see `docs/V8_STATUS.md`. `docs/v8/` is the specification (it builds on `docs/v7/` and earlier); `docs/ARCHITECTURE.md` explains the code.
+Roblox hide-and-seek for 3 to 5 players. V9 is on branch `V9`: see `docs/V9_STATUS.md`. `docs/v9/` is the specification (it builds on `docs/v8/` and earlier); `docs/ARCHITECTURE.md` explains the code.
 
 - `src/` is the source of truth. Never edit scripts in Studio; rebuild `place/Mansion-Blackout.rbxl` with Rojo after changes.
 - The server decides everything: roles, tags, cooldowns, wins. Clients send intent only.
@@ -11,6 +11,8 @@ Roblox hide-and-seek for 3 to 5 players. V8 is on branch `V8`: see `docs/V8_STAT
 - Practice rounds (any bot, or a developer preview) never save wins, trophies, skins or purchases.
 - Lifetime wins only go up. Trophies are the only thing spent. Skins never change size, speed or hitboxes.
 - `DestructionService` is the only way anything breaks. The rare draw happens once, in `RoundMachine`; saving never draws.
+- `BurnService` is the only thing that sets furniture alight, and only what `BurnRules` lists; it finishes through `DestructionService`. Fire is never drawn stopping at a person.
+- Bots decide only from what a person in their place is shown. How good they are is in `Logic/BotSkill`.
 - The Admin Room code is not a password. Access comes only from `DevAccess`; never log what was typed.
 - Balance numbers go in `src/shared/Config.luau`. Map changes go in `src/shared/MapVariants.luau`. Sound IDs go in `src/shared/AudioManifest.luau`.
 - `src/server/Logic`, and in `src/shared` `Catalog`, `MapLayout`, `MapValidator` and everything named `*Rules`, stay free of Roblox services so Lune can test them.

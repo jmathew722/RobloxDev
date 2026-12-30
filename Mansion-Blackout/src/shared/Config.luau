@@ -34,11 +34,11 @@ return {
 
 	-- The Scythe's main attack: a short dash that tags whoever the Beast really runs into.
 	DashCooldownSeconds = 2, -- from the start of one dash to the start of the next
-	DashDistance = 11,
+	DashDistance = 22,
 	DashSlide = 1.5, -- how far a body coasts after the push ends; part of the distance, not extra
-	DashSeconds = 0.3,
+	DashSeconds = 0.375, -- 59 studs a second
 	DashRecoverySeconds = 0.15,
-	SweepCooldownSeconds = 40,
+	SweepCooldownSeconds = 15,
 	SweepWindupSeconds = 0.75,
 	SweepFirstDelaySeconds = 10,
 	AttackRecoverySeconds = 0.25,
@@ -60,15 +60,15 @@ return {
 	ContactChecksPerSecond = 20, -- the Fist
 	ContactTolerance = 0.15,
 
-	-- The Flamethrower: hold to charge, burn until empty or released, then recharge.
-	FlameChargeSeconds = 3,
-	FlameFireSeconds = 3,
-	FlameRechargeSeconds = 5,
-	FlameRange = 12,
+	-- The Flamethrower: hold to charge, burn until empty or released. Letting go ends it, and the next press
+	-- starts a whole new charge.
+	FlameChargeSeconds = 2,
+	FlameFireSeconds = 7,
+	FlameRange = 20, -- as far as the Beast's own circle
 	FlameHalfAngle = 30,
 	FlameTagSeconds = 0.35, -- a Hider must stay in the flame this long
-	FlameBreakSeconds = 0.6, -- and a wall or piece of furniture this long
-	FlameMaxBreaks = 6, -- per burst
+	FlameBurnSeconds = 2.5, -- from the first touch until a piece of furniture is gone
+	FlameMaxBurns = 12, -- pieces set alight per burst
 	FlameChecksPerSecond = 15,
 	FlameHoldTimeout = 1, -- no word from the player for this long counts as letting go
 
@@ -126,8 +126,8 @@ return {
 	ProtectCooldownSeconds = 35,
 
 	-- Dash: through one inner wall or piece of furniture.
-	BurstDistance = 20,
-	BurstSeconds = 0.2,
+	BurstDistance = 36,
+	BurstSeconds = 0.24, -- 150 studs a second
 	BurstCooldownSeconds = 8, -- from the start
 
 	-- Self-Destruct: one for the whole team each round.

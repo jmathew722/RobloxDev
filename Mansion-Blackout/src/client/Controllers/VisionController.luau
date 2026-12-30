@@ -10,6 +10,7 @@ local ClientState = require(script.Parent.Parent.ClientState)
 local Registry = require(script.Parent.VisionProxyRegistry)
 
 local VisionController = {}
+VisionController.HANDS_VIEW = 60 -- the field of view the weapon is drawn with, whatever the player's own is
 
 local STEP_NAME = "Mansion_HunterVision"
 local UPDATE_INTERVAL = 0.1
@@ -19,6 +20,8 @@ local viewport: ViewportFrame
 local status: TextLabel
 local camera: Camera
 local world: WorldModel
+local hands: ViewportFrame -- the weapon in front of the eyes, lit and in colour
+local handsWorld: WorldModel
 local registry: Registry.Registry? = nil
 local built: { [string]: Registry.Registry } = {} -- one per map variant
 local building = false
@@ -78,7 +81,7 @@ local function render(dt: number)
 	local view = workspace.CurrentCamera
 	local map = registry
 	if not map or map ~= built[ClientState.snapshot.mapId] or not view then
-		viewport.Visible = false
+		viewport.Visible, hands.Visible = false, false
 		status.Text = if building
 			then "Your eyes are adjusting..."
 			else "Outline sight failed to start. Hold on for the next round."
@@ -91,7 +94,7 @@ local function render(dt: number)
 		sinceUpdate = 0
 		map:update(view.CFrame.Position)
 	end
-	viewport.Visible = true
+	viewport.Visible, hands.Visible = true, true
 	status.Text = ""
 end
 
@@ -106,7 +109,7 @@ local function start()
 	RunService:BindToRenderStep(STEP_NAME, Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local ok, err = pcall(render, dt)
 		if not ok then
-			viewport.Visible = false
+			viewport.Visible, hands.Visible = false, false
 			status.Text = "Outline sight hit a problem."
 			warn("[Vision] " .. tostring(err))
 		end
@@ -122,7 +125,7 @@ local function stop()
 	if registry then
 		registry:hideAll()
 	end
-	viewport.Visible = false
+	viewport.Visible, hands.Visible = false, false
 	gui.Enabled = false
 	VisionController.hush("Sight", false)
 end
@@ -158,6 +161,12 @@ end
 -- For effects that belong in the Hunter's view (the circle, the sweep outline).
 function VisionController.world(): WorldModel
 	return world
+end
+
+-- Only the Beast's own weapon and hand go in here. It is a picture of its own on top of the outlines, so it
+-- can have light and colour without lighting anything in the dark.
+function VisionController.hands(): WorldModel
+	return handsWorld
 end
 
 function VisionController.isActive(): boolean
@@ -206,6 +215,26 @@ function VisionController.init()
 	viewport.CurrentCamera = camera
 	world = Instance.new("WorldModel")
 	world.Parent = viewport
+
+	hands = Instance.new("ViewportFrame")
+	hands.Name = "Hands"
+	hands.Size = UDim2.fromScale(1, 1)
+	hands.BackgroundTransparency = 1
+	hands.BorderSizePixel = 0
+	hands.Ambient = Color3.fromRGB(112, 112, 120)
+	hands.LightColor = Color3.fromRGB(170, 163, 152)
+	hands.LightDirection = Vector3.new(-0.6, -1, -0.8)
+	hands.Active = false
+	hands.Visible = false
+	hands.ZIndex = 3
+	hands.Parent = gui
+	local handsCamera = Instance.new("Camera")
+	handsCamera.CFrame = CFrame.identity
+	handsCamera.FieldOfView = VisionController.HANDS_VIEW
+	handsCamera.Parent = hands
+	hands.CurrentCamera = handsCamera
+	handsWorld = Instance.new("WorldModel")
+	handsWorld.Parent = hands
 
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	task.spawn(build)

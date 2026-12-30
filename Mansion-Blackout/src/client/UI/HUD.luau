@@ -4,6 +4,7 @@ local ActionButton = require(script.Parent.ActionButton)
 local AdminDialog = require(script.Parent.AdminDialog)
 local Challenges = require(script.Parent.Challenges)
 local EyeButton = require(script.Parent.EyeButton)
+local FlameBar = require(script.Parent.FlameBar)
 local Gauge = require(script.Parent.Gauge)
 local Stats = require(script.Parent.Stats)
 local Store = require(script.Parent.Store)
@@ -100,6 +101,7 @@ function HUD.build(playerGui: Instance)
 	})
 
 	local gauge = Gauge.build(gui)
+	local flameBar = FlameBar.build(gui)
 
 	-- Beast: crosshair and feedback.
 	local crosshair = Theme.make("Frame", {
@@ -227,15 +229,21 @@ function HUD.build(playerGui: Instance)
 		Position = UDim2.fromOffset(12, 8),
 		Size = UDim2.new(1, -24, 0, 54),
 	})
-	local addBot = Theme.button(bots, "+  Add a bot", {
+	local addBot = Theme.button(bots, "+ Bot", {
 		Name = "AddBot",
 		Position = UDim2.fromOffset(10, 68),
-		Size = UDim2.fromOffset(156, 48),
+		Size = UDim2.fromOffset(102, 48),
 	})
-	local removeBot = Theme.button(bots, "-  Remove a bot", {
+	local addPro = Theme.button(bots, "+ ProBot", {
+		Name = "AddProBot",
+		Position = UDim2.fromOffset(119, 68),
+		Size = UDim2.fromOffset(102, 48),
+		TextColor3 = Theme.brass,
+	})
+	local removeBot = Theme.button(bots, "- Remove", {
 		Name = "RemoveBot",
-		Position = UDim2.fromOffset(174, 68),
-		Size = UDim2.fromOffset(156, 48),
+		Position = UDim2.fromOffset(228, 68),
+		Size = UDim2.fromOffset(102, 48),
 	})
 	-- With at least one bot, anybody may say which side they want.
 	local roleText = Theme.label(bots, "", 13, {
@@ -412,6 +420,7 @@ function HUD.build(playerGui: Instance)
 		table.insert(scales, Theme.make("UIScale", { Parent = item }) :: UIScale)
 	end
 	table.insert(scales, Theme.make("UIScale", { Parent = gauge.frame }) :: UIScale)
+	table.insert(scales, Theme.make("UIScale", { Parent = flameBar.frame }) :: UIScale)
 	for _, action in actions do
 		table.insert(scales, Theme.make("UIScale", { Parent = action.button }) :: UIScale)
 	end
@@ -422,6 +431,7 @@ function HUD.build(playerGui: Instance)
 		notice = notice,
 		alert = alert,
 		gauge = gauge,
+		flameBar = flameBar,
 		crosshair = crosshair,
 		feedback = feedback,
 		aimBar = aimBar,
@@ -456,6 +466,7 @@ function HUD.build(playerGui: Instance)
 		status = status,
 		botsText = botsText,
 		addBot = addBot,
+		addPro = addPro,
 		removeBot = removeBot,
 		roleText = roleText,
 		roleButtons = roleButtons,

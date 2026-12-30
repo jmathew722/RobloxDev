@@ -25,4 +25,22 @@ function Actors.root(key: string?): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
+-- Hits the building only. What a flame or a line stops at must never show that somebody stands there.
+function Actors.worldParams(): RaycastParams
+	local ignore: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(ignore, player.Character)
+		end
+	end
+	local bots = workspace:FindFirstChild("Bots")
+	if bots then
+		table.insert(ignore, bots)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	return params
+end
+
 return Actors

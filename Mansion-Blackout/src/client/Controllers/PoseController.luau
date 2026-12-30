@@ -3,16 +3,13 @@
 -- flame. Every client poses the figure itself from what the server says it is doing, on top of the
 -- ordinary walk. Looks only: no pose ever decides who is tagged.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
 local LocomotionController = require(script.Parent.LocomotionController)
-local VisionController = require(script.Parent.VisionController)
 local Rig = require(script.Parent.Parent.Rig)
 local EffectsController = require(script.Parent.EffectsController)
-local Registry = require(script.Parent.VisionProxyRegistry)
 
 local PoseController = {}
 
@@ -92,7 +89,7 @@ local function wanted(character: Model, clock: number): (string, { [string]: CFr
 			then math.asin(math.clamp(aim.Y, -0.9, 0.9))
 			else 0
 		local shake = if action == "Charging" then math.sin(clock * 38) * 0.03 else 0
-		local held = if action == "Recharging" then 0.75 else math.pi / 2
+		local held = if action == "Spent" then 0.75 else math.pi / 2
 		return `Flame{action or ""}`,
 			{
 				right = lift(1, held + pitch + shake, 0),
@@ -102,7 +99,7 @@ local function wanted(character: Model, clock: number): (string, { [string]: CFr
 	return "", {}
 end
 
--- ---------------------------------------------------------------- the Beast's own fists
+-- ---------------------------------------------------------------- standing about
 
 -- Standing or walking with nothing else to do: slow breath through the shoulders, and one roll of them
 -- when a Hider comes near. Worked out from what the walk animation left, so it never adds up.
@@ -130,54 +127,7 @@ local function breathe(character: Model?, idle: boolean, clock: number)
 	}, 1)
 end
 
-local fists: { { part: BasePart, offset: Vector3, side: number } } = {}
-local fistModel: Model
-
-local function buildFists()
-	fistModel = Instance.new("Model")
-	fistModel.Name = "Fists"
-	local size, line = 0.42, 0.022
-	for _, side in { -1, 1 } do
-		local function add(partSize: Vector3, offset: Vector3, color: Color3)
-			local part = Registry.newPart(partSize, Vector3.zero, color)
-			part.Parent = fistModel
-			table.insert(fists, { part = part, offset = offset, side = side })
-		end
-		add(Vector3.one * size, Vector3.zero, Color3.new())
-		for _, a in { -1, 1 } do
-			for _, b in { -1, 1 } do
-				local h, white = size / 2, Color3.new(1, 1, 1)
-				add(Vector3.new(size, line, line), Vector3.new(0, a * h, b * h), white)
-				add(Vector3.new(line, size, line), Vector3.new(a * h, 0, b * h), white)
-				add(Vector3.new(line, line, size), Vector3.new(a * h, b * h, 0), white)
-			end
-		end
-	end
-end
-
-local function drawFists(clock: number)
-	local character = Actors.character(ClientState.snapshot.hunterKey)
-	local camera = workspace.CurrentCamera
-	local show = camera ~= nil
-		and character ~= nil
-		and ClientState.viewingHunter()
-		and ClientState.snapshot.phase == "HuntPhase"
-		and character:GetAttribute("BeastWeapon") == "Fist"
-	fistModel.Parent = if show then VisionController.world() else nil
-	if not show or not camera then
-		return
-	end
-	for _, piece in fists do
-		local out = thrust(clock / PUNCH_LOOP + (if piece.side > 0 then 0 else 0.5))
-		piece.part.CFrame = camera.CFrame
-			* CFrame.new(piece.side * (0.95 - out * 0.4), -0.75 + out * 0.3, -1.5 - out * 0.9)
-			* CFrame.Angles(0, piece.side * 0.25, 0)
-			* CFrame.new(piece.offset)
-	end
-end
-
 function PoseController.init()
-	buildFists()
 	remote(NetNames.CombatCue).OnClientEvent:Connect(function(data)
 		if data.kind == "Dash" and data.roundId == ClientState.snapshot.roundId then
 			dashAt = os.clock()
@@ -225,9 +175,6 @@ function PoseController.init()
 			end
 			breathing = nil
 		end
-	end)
-	RunService:BindToRenderStep("Mansion_Fists", Enum.RenderPriority.Camera.Value + 2, function()
-		drawFists(os.clock())
 	end)
 end
 

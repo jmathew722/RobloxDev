@@ -54,7 +54,7 @@ Catalog.items = {
 		{
 			id = "Flamethrower",
 			name = "Flamethrower",
-			blurb = "Hold 3s to charge, then 3s of flame. Burns inner walls.",
+			blurb = `Hold {Config.FlameChargeSeconds}s to charge, then up to {Config.FlameFireSeconds}s of fire. Burns furniture away.`,
 			trophies = 35,
 		},
 		{

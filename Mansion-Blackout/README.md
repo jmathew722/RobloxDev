@@ -28,7 +28,7 @@ One item per slot, chosen in the lobby. It applies when you are the Beast. Lifet
 
 | Slot | Items |
 |---|---|
-| Weapon | Blaster (free, one shot a second that takes time to arrive), Scythe (3 wins: dash through Hiders, sweep a room), Fist (10 wins: touch to tag, no button), Flamethrower (35 trophies: hold 3 s to charge, 3 s of flame, 5 s to recharge), Flash Step (10 trophies: 1.5x speed, walk through inner walls and see the house more clearly, but no attack) |
+| Weapon | Blaster (free, one shot a second that takes time to arrive), Scythe (3 wins: dash through Hiders, sweep a room), Fist (10 wins: touch to tag, no button), Flamethrower (35 trophies: hold 2 s to charge, up to 7 s of flame that burns furniture away, let go to charge again), Flash Step (10 trophies: 1.5x speed, walk through inner walls and see the house more clearly, but no attack) |
 | B Circle | Boost (free), Freeze (5 wins: whoever enters is held for 2 seconds), Dead Zone (20 trophies: wears down everyone inside; 7 seconds from full health, 4 with Flash Step) |
 | Ability | Wallbreaker (7 wins: 5 seconds at double speed, smashing inner walls and furniture until the round ends) |
 | Skin | Regular, Fire (10 trophies, once), Ice and Electric (Roblox game pass, or won), Dark Lord (30 trophies). Looks only |

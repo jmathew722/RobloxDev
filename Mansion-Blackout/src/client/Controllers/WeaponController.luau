@@ -49,6 +49,15 @@ function WeaponController.request()
 		if not WeaponController.holding then
 			WeaponController.holding = true
 			press += 1
+			-- Shown at once; the server's answer sets the real times, or takes it back.
+			local ends = ClientState.now() + Config.FlameChargeSeconds
+			WeaponController.flame = {
+				roundId = ClientState.snapshot.roundId,
+				state = "Charging",
+				press = press,
+				chargeEndsAt = ends,
+				fireEndsAt = ends + Config.FlameFireSeconds,
+			}
 			trigger(true)
 		elseif os.clock() - toldAt >= HOLD_EVERY then
 			trigger(true)
@@ -69,6 +78,12 @@ end
 function WeaponController.release()
 	if WeaponController.holding then
 		WeaponController.holding = false
+		local flame = WeaponController.flame
+		if flame then
+			local over = table.clone(flame) -- out at once, whatever the network does
+			over.state = "Ready"
+			WeaponController.flame = over
+		end
 		trigger(false)
 	end
 end
@@ -102,6 +117,14 @@ function WeaponController.init()
 		end
 	end)
 	remote(NetNames.FlameState).OnClientEvent:Connect(function(state: Types.FlameState)
+		-- An answer about an earlier pull of the trigger, or one already let go, says nothing about now.
+		if
+			state.roundId ~= ClientState.snapshot.roundId
+			or state.press < press
+			or (state.state ~= "Ready" and not WeaponController.holding)
+		then
+			return
+		end
 		WeaponController.flame = state
 	end)
 	ClientState.onChange(function(new, old)

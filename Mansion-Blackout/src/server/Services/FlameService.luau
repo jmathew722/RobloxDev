@@ -1,14 +1,15 @@
 --!strict
 -- The Flamethrower. The client says only "pressed", "still holding, looking that way" or "let go"; the
--- charge, the energy, who is caught and which walls burn through are all worked out here.
+-- charge, the energy, who is caught and which furniture catches fire are all worked out here.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local StatsRules = require(ReplicatedStorage.Shared.StatsRules)
 local TauntRules = require(ReplicatedStorage.Shared.TauntRules)
 local FlameRules = require(script.Parent.Parent.Logic.FlameRules)
 local WeaponRules = require(ReplicatedStorage.Shared.WeaponRules)
 local ActorService = require(script.Parent.ActorService)
-local DestructionService = require(script.Parent.DestructionService)
+local BurnService = require(script.Parent.BurnService)
 local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
 local Settings = require(script.Parent.Settings)
@@ -24,18 +25,20 @@ type Session = {
 	aim: Vector3?,
 	halfAngle: number,
 	hiders: { [Actor]: number }, -- seconds each has been in the flame without a break
-	walls: { [string]: number },
-	broken: number, -- this burst
+	lit: number, -- pieces of furniture set alight this burst
+	burst: number,
 }
 
 local config = Settings.values
 local session: Session? = nil
 
--- Where the flame looks for things to burn: straight ahead and a tight ring round it.
+-- Where the flame looks for things to burn: straight ahead and two rings round it, inside its cone.
 local RAYS = { Vector2.zero }
-for index = 1, 4 do
-	local angle = index * math.pi / 2 + math.pi / 4
-	table.insert(RAYS, Vector2.new(math.cos(angle), math.sin(angle)) * math.tan(math.rad(11)))
+for _, ring in { { 4, 10 }, { 8, 22 } } do
+	for index = 1, ring[1] do
+		local angle = (index + 0.5) * 2 * math.pi / ring[1]
+		table.insert(RAYS, Vector2.new(math.cos(angle), math.sin(angle)) * math.tan(math.rad(ring[2])))
+	end
 end
 
 local function publish(current: Session)
@@ -43,9 +46,9 @@ local function publish(current: Session)
 	NetworkService.send(NetNames.FlameState, actor.player, {
 		roundId = current.roundId,
 		state = flame.state,
+		press = flame.press,
 		chargeEndsAt = flame.chargeEndsAt,
 		fireEndsAt = flame.fireEndsAt,
-		readyAt = flame.readyAt,
 	})
 	-- What everyone can see: the pose, the glow and the flame itself.
 	local character = ActorService.character(actor)
@@ -55,7 +58,7 @@ local function publish(current: Session)
 end
 
 local function reset(current: Session)
-	current.hiders, current.walls = {}, {}
+	current.hiders = {}
 end
 
 function FlameService.clear()
@@ -88,10 +91,16 @@ function FlameService.equip(
 		aim = nil,
 		halfAngle = TauntRules.widen(StatsRules.flameHalfAngle(config, stats), width),
 		hiders = {},
-		walls = {},
-		broken = 0,
+		lit = 0,
+		burst = 0,
 	}
 	publish(session :: Session)
+end
+
+-- What this Beast's trigger is doing. Its own business: bots ask here instead of looking at a screen.
+function FlameService.stateOf(actor: Actor): string?
+	local current = session
+	return if current and current.actor == actor then current.flame.state else nil
 end
 
 -- Charging or burning: Wallbreaker has to wait.
@@ -123,7 +132,8 @@ function FlameService.trigger(round: any, actor: Actor, roundId: any, press: any
 		end
 	end
 	local allowed = current.aim ~= nil and not MovementService.isBreaking(actor.key)
-	if FlameRules.input(config, current.flame, round.context().now, press, held, allowed) then
+	local refused = held and not allowed and press > current.flame.press -- their screen already shows a charge
+	if FlameRules.input(config, current.flame, round.context().now, press, held, allowed) or refused then
 		reset(current)
 		publish(current)
 	end
@@ -180,25 +190,20 @@ local function burn(round: any, current: Session, dt: number)
 	end
 	current.hiders = caught
 
-	-- Only the first thing each ray meets can burn, so a wall protects whatever is behind it.
-	local hot: { [string]: number }, through: { string }, at = {}, {}, origin
+	-- Only the first thing each ray meets can catch fire, so a wall protects whatever is behind it.
+	if current.burst ~= current.flame.burst then
+		current.burst, current.lit = current.flame.burst, 0
+	end
 	local frame = CFrame.lookAt(origin, origin + direction)
 	for _, ray in RAYS do
+		if current.lit >= config.FlameMaxBurns then
+			break
+		end
 		local toward = frame:VectorToWorldSpace(Vector3.new(ray.X, ray.Y, -1).Unit)
 		local hit = workspace:Raycast(origin, toward * config.FlameRange, params)
-		local id = hit and hit.Instance:GetAttribute("BreakableGroupId")
-		if hit and type(id) == "string" and not hot[id] then
-			hot[id] = FlameRules.expose(current.walls[id], dt, most)
-			if hot[id] >= config.FlameBreakSeconds then
-				table.insert(through, id)
-				at = hit.Position
-			end
+		if hit and BurnService.ignite(current.roundId, hit.Instance:GetAttribute("BreakableGroupId")) then
+			current.lit += 1
 		end
-	end
-	current.walls = hot
-	local left = config.FlameMaxBreaks - current.broken
-	if #through > 0 and left > 0 then
-		current.broken += DestructionService.destroy(current.roundId, through, left, at, "Flame")
 	end
 
 	-- Last, because tagging everyone ends the round and clears this session.
@@ -220,11 +225,12 @@ function FlameService.start(round: any)
 	task.spawn(function()
 		local last = os.clock()
 		while true do
-			task.wait(1 / config.FlameChecksPerSecond)
-			local dt = os.clock() - last
-			last += dt
+			-- The state moves on every frame, so the flame starts and stops on time; who is in it is looked at
+			-- a little less often.
+			RunService.Heartbeat:Wait()
 			local current = session
 			if not current then
+				last = os.clock()
 				continue
 			elseif not round.canAct(current.actor, current.roundId) then
 				FlameService.clear()
@@ -233,12 +239,12 @@ function FlameService.start(round: any)
 			local flame = current.flame
 			if FlameRules.step(config, flame, round.context().now) then
 				reset(current)
-				if flame.state == "Firing" then
-					current.broken = 0
-				end
 				publish(current)
+				last = os.clock()
 			end
-			if flame.state == "Firing" then
+			local dt = os.clock() - last
+			if flame.state == "Firing" and dt >= 1 / config.FlameChecksPerSecond then
+				last += dt
 				burn(round, current, dt)
 			end
 		end

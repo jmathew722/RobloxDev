@@ -15,8 +15,10 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 | `Services/MapService` | Builds one map per round, breaks pieces of it, puts it back |
 | `Services/MovementService` | The only writer of walk speed and jump |
 | `Services/WeaponService`, `ContactService` | Blaster, dash, sweep; the Fist's body contact |
-| `Services/FlameService` | The Flamethrower: charge, energy, who burns, what burns through |
-| `Services/DestructionService` | The one way a wall or prop is destroyed, for Wallbreaker and flame alike |
+| `Services/FlameService` | The Flamethrower: charge, fire, who is caught, what catches fire |
+| `Services/BurnService` | Furniture on fire: untouched, burning, gone. `BurnRules` lists what may burn |
+| `Logic/BotSkill` | How good a Bot and a ProBot are, and the ProBot's sets |
+| `Services/DestructionService` | The one way a wall or prop is destroyed, for Wallbreaker and fire alike |
 | `Services/AbilityService` | Wallbreaker: speed, cooldown, what gets hit |
 | `Services/TauntService` | Taunt Roles: scream, punch, syringes, Mini Beast alert, arming, Angel shield |
 | `Services/FieldService` | Self-Destruct and Flashbang: the rings, the slow, who is caught, who is told |
@@ -66,6 +68,7 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 - `LocomotionController` walks every body with `shared/Gait`: worked out on each device, looks only.
 - `BulletController`, `EntryController`, `GemController` and `TradeController` draw bullets, entry arrows, catch effects and the trading table. `EyeButton` hides the lobby bar.
 - `ZoneController` draws the Dead Zone's ring for everyone and the Hider's own gauge.
+- `ViewmodelController` draws the Beast's own weapon and hand in a second picture over the outlines; `FlameStream` draws fire for the Beast, `EffectsController` for everyone else, and `BurnController` the burning furniture.
 - `PoseController` poses the Beast's joints on every client (punches, dash, flame) from attributes the server sets on the character. Looks only.
 - `HoldFireController` is the trigger on touch screens: it watches a thumb on the right half of the screen (`HoldRules`: held 0.14 s, one finger, not on a button) without taking the touch, so the camera and thumbstick keep working.
 - `CameraController` is the only code that moves the camera.

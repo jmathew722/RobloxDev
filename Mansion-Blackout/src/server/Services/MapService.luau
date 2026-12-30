@@ -41,6 +41,14 @@ function MapService.breakGroup(id: any): boolean
 	return true
 end
 
+function MapService.partsOf(id: string): { BasePart }
+	return groups[id] or {}
+end
+
+function MapService.isBroken(id: string?): boolean
+	return id ~= nil and broken[id] ~= nil
+end
+
 function MapService.brokenCount(): number
 	local count = 0
 	for _ in broken do

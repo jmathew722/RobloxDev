@@ -81,6 +81,7 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 		maxPlayers = 5,
 		humans = 1,
 		bots = 2,
+		proBots = 1,
 		mode = "Practice",
 		rolePreference = "Auto",
 		broken = {},
@@ -139,9 +140,9 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 			and {
 				roundId = "hud",
 				state = flame,
-				chargeEndsAt = now + 3,
-				fireEndsAt = now + 3,
-				readyAt = now + 5,
+				press = 1,
+				chargeEndsAt = now + (if flame == "Charging" then 0.8 else 0),
+				fireEndsAt = now + (if flame == "Spent" then 0 else 4.5),
 			}
 		or nil
 	local taunt = workspace:GetAttribute("HudTaunt")
@@ -265,7 +266,20 @@ ask.OnClientInvoke = function(command, value)
 			passes = { Ice = status("Ice"), Electric = status("Electric") },
 			range = snapshot.visionRange,
 			pose = require(Controllers.PoseController).playing,
-			energy = hud.actions.Fire.button.Text,
+			energy = if hud.flameBar.frame.Visible then hud.flameBar.label.Text else "",
+			fires = require(Controllers.BurnController).count(),
+			puffs = require(Controllers.FlameStream).count(),
+			hands = (function()
+				local list = {}
+				for _, item in vision.hands():GetChildren() do
+					table.insert(
+						list,
+						`{item.Name} {item:GetAttribute("Weapon")} {item:GetAttribute("Skin")}`
+					)
+				end
+				return table.concat(list, ",")
+			end)(),
+			proBots = snapshot.proBots,
 			buttons = buttons(hud),
 			menus = hud.bar.Visible or hud.status.Visible or anyMenu(hud),
 			feedback = hud.feedback.Text,
