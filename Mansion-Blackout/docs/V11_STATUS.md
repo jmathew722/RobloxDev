@@ -34,5 +34,14 @@ Baseline (V10, LargerMedium, 14 rooms, 350 frames in Edit): 16.65 ms a frame, 11
 | 09 Weapons and hands | done offline |
 | 10 Wings and skin effects | done offline |
 | 11 Levels | done offline |
-| 12 Integration in Studio | waits for Studio's sign-in |
-| 13 Release checks | waits for Studio's sign-in |
+| 12 Integration in Studio | offline part done; live part waits for Studio's sign-in |
+| 13 Release checks | offline part done; live part waits for Studio's sign-in |
+
+Parts in the house (all three lists include V10's): Compact 1944 to 1994, Medium 2818 to 2881, LargerMedium 6097 to 6289. Solid parts: 133, 248 and 568, unchanged.
+
+## Left to do
+
+1. Sign in to Studio, then run the live tests in [TEST_PLAN.md](TEST_PLAN.md), V11 first, and V10's three repeats (`crew` mini, `crew` knockout, `beside`).
+2. The owner's yes to upload 71 pictures; then the steps in [V11_MATERIALS.md](V11_MATERIALS.md).
+3. Measure the V11 frame time the same way as the baseline, with the pictures on. Above 18.3 ms (10% more), lower the detail.
+4. A real phone and a gamepad.

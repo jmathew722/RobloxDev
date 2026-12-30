@@ -1,6 +1,6 @@
 # Mansion Blackout
 
-Roblox hide-and-seek for 3 to 5 players. V10 is on branch `V10`: see `docs/V10_STATUS.md`. `docs/v10/` is the specification (it builds on `docs/v9/` and earlier); `docs/ARCHITECTURE.md` explains the code.
+Roblox hide-and-seek for 3 to 5 players. V11 is on branch `V11`: see `docs/V11_STATUS.md`. `docs/v11/` is the specification (it builds on `docs/v10/` and earlier); `docs/ARCHITECTURE.md` explains the code.
 
 - `src/` is the source of truth. Never edit scripts in Studio; rebuild `place/Mansion-Blackout.rbxl` with Rojo after changes.
 - The server decides everything: roles, tags, cooldowns, wins. Clients send intent only.
@@ -14,9 +14,11 @@ Roblox hide-and-seek for 3 to 5 players. V10 is on branch `V10`: see `docs/V10_S
 - `BurnService` is the only thing that sets furniture alight, and only what `BurnRules` lists; it finishes through `DestructionService`. Fire is never drawn stopping at a person.
 - Bots decide only from what a person in their place is shown. How good they are is in `Logic/BotSkill`.
 - An Angel and its camera stay in the rooms: `FlightRules` decides, from the map itself. No boxes of numbers per map.
+- Surfaces go through `shared/Visuals/Materials`: it never changes `Material`. `Bound.luau` and `assets/visuals/v11/studio` are written by `tools/visuals/realism.py`; never put a picture ID anywhere by hand.
+- `Quality` may change decoration only. Costume, weapon and wing effects give no light and are not drawn in the Beast's view.
 - The Admin Room code is not a password. Access comes only from `DevAccess`; never log what was typed.
 - Balance numbers go in `src/shared/Config.luau`. Map changes go in `src/shared/MapVariants.luau`. Sound IDs go in `src/shared/AudioManifest.luau`.
 - `src/server/Logic`, and in `src/shared` `Catalog`, `MapLayout`, `MapValidator` and everything named `*Rules`, stay free of Roblox services so Lune can test them.
 - Studio uses an in-memory profile store on purpose. Never point tests at the live DataStore.
-- Before finishing: `lune run tests/rules`, `lune run tests/map`, `selene src`, `stylua --check src`, then the live-client tests in `docs/TEST_PLAN.md`.
+- Before finishing: `lune run tests/rules`, `lune run tests/map`, `lune run tests/visuals`, `selene src`, `stylua --check src`, then the live-client tests in `docs/TEST_PLAN.md`.
 - Do not add new mechanics, purchases or publishing without asking.

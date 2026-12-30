@@ -555,7 +555,7 @@ ask.OnClientInvoke = function(command, value)
 		end
 		return seen
 	elseif command == "level" then
-		local Quality = require(script.Parent.Client.Quality)
+		local Quality = require(Controllers.Parent.Quality)
 		Quality.force = nil
 		Quality.choose(value)
 		return Quality.level()
@@ -566,7 +566,7 @@ ask.OnClientInvoke = function(command, value)
 		for _ = 1, 4 do
 			local HUD = require(Controllers.HUDController)
 			local before = HUD.ui.settingButtons.Graphics.Text
-			require(script.Parent.Client.Quality).next()
+			require(Controllers.Parent.Quality).next()
 			table.insert(texts, before)
 		end
 		return { found = button ~= nil, high = button and button.AbsoluteSize.Y or 0, texts = texts }

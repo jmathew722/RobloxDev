@@ -98,3 +98,13 @@ Store `MansionBlackout_PlayerProfiles_v2`, key `Player_<userId>` (the same recor
 ## Security limits
 
 Roblox replicates characters to every client, so a modified client can find Hiders. The game only hides them from the normal view. The server never trusts a client for tags, timing, rooms or wins.
+
+## Looks (V11)
+
+| Module | Job |
+|---|---|
+| `shared/Visuals/Materials` | Which picture a surface gets, by its material and palette colour; plain Roblox material when there is none |
+| `shared/Visuals/Bound` | The uploaded pictures. Written by the tool, never by hand |
+| `tools/visuals/realism.py` | Fetches, processes, checks and binds pictures. Never part of the game |
+| `client/Quality` | Low, Medium, High or Auto for this visit. Decoration only |
+| `client/SkinFx`, `Controllers/CosmeticsController` | The Beast's cloak, streaks and small bits in the air, on screens that see it in the open |

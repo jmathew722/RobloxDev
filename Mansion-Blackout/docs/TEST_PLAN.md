@@ -51,6 +51,15 @@ print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(3, { name
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "walk", variant = "LargerMedium" }))
 ```
 
+## V11
+
+```lua
+-- skins: every costume and level, as a Hider sees them. hands: every weapon with every skin. menu: Options > Graphics
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v11", part = "skins" }))
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v11", part = "hands" }))
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v11", part = "menu" }))
+```
+
 ## Phone and tablet layout
 
 Pick a device in Studio's device emulator, then run:
@@ -63,6 +72,6 @@ In the client view, switch screens from the command bar with `workspace:SetAttri
 
 Studio sometimes fails to open every test client; close it and run again.
 
-Separate Studio windows can run different parts at the same time. Results are in [V10_TEST_RESULTS.md](V10_TEST_RESULTS.md).
+Separate Studio windows can run different parts at the same time. Results are in [V11_TEST_RESULTS.md](V11_TEST_RESULTS.md).
 
 Keep the screen on and unlocked: Studio draws nothing on a locked Mac, so buttons, arrows and prompts then fail for no fault of the game.
