@@ -16,6 +16,7 @@ local CameraController = {}
 
 local FOLLOW = "Mansion_HunterFollow"
 local INDOORS = "Mansion_AngelIndoors"
+local CLEAR = 0.75 -- as clear as Roblox makes the solid part
 local EASE = 9 -- how quickly the camera moves back out once there is room again
 local following = false
 local watched = false
@@ -93,6 +94,44 @@ local function seesAngel(): boolean
 	return body ~= nil and body:GetAttribute("Angel") == true
 end
 
+-- Roblox fades the solid part of whatever stands between a camera and its subject, but not the leaves, cushions
+-- or panelling on it, which nothing can hit. These follow the piece they belong to.
+local cleared: { [string]: { BasePart } } = {}
+local function clearView(camera: Camera?, focus: Vector3?)
+	local now: { [string]: boolean } = {}
+	if camera and focus then
+		for _, piece in camera:GetPartsObscuringTarget({ focus }, {}) do
+			local group = piece:GetAttribute("BreakableGroupId")
+			if type(group) ~= "string" or not piece.Parent then
+				continue
+			end
+			now[group] = true
+			if not cleared[group] then
+				local trim = {}
+				for _, item in piece.Parent:GetChildren() do
+					if
+						item:IsA("BasePart")
+						and not item.CanQuery
+						and item:GetAttribute("BreakableGroupId") == group
+					then
+						item.LocalTransparencyModifier = CLEAR
+						table.insert(trim, item)
+					end
+				end
+				cleared[group] = trim
+			end
+		end
+	end
+	for group, trim in cleared do
+		if not now[group] then
+			for _, item in trim do
+				item.LocalTransparencyModifier = 0
+			end
+			cleared[group] = nil
+		end
+	end
+end
+
 -- An Angel flies through inner walls, so nothing solid stops its camera. This does: straight in towards the
 -- Angel until all of the camera's surroundings are inside the house, after Roblox has placed it and before
 -- anything is drawn. In at once, out gently, and the direction of view is never touched.
@@ -101,6 +140,9 @@ local function keepIndoors(dt: number)
 	local camera = workspace.CurrentCamera
 	if not camera or not seesAngel() then
 		out = math.huge
+		if next(cleared) then
+			clearView(nil, nil)
+		end
 		return
 	end
 	local layout, margin = MapLayout.build(ClientState.snapshot.mapId), FlightRules.CAMERA
@@ -116,7 +158,8 @@ local function keepIndoors(dt: number)
 	out = math.min(room, if out == math.huge then room else out + (length - out) * (1 - math.exp(-dt * EASE)))
 	local at = if length > 0.01 then from + offset / length * math.max(out, 0) else from
 	camera.CFrame = CFrame.new(at) * camera.CFrame.Rotation
-	-- Roblox fades what stands between a camera and its subject. Never the outside of the house.
+	clearView(camera, focus)
+	-- Never the outside of the house.
 	for _, piece in CollectionService:GetTagged("Shell") do
 		if piece:IsA("BasePart") and piece.LocalTransparencyModifier > 0 then
 			piece.LocalTransparencyModifier = 0

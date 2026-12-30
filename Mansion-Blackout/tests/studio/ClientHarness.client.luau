@@ -455,7 +455,7 @@ ask.OnClientInvoke = function(command, value)
 			return (body.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
 		end
 		local want = value
-		local driver = RunService.PreSimulation:Connect(function()
+		local driver = RunService.PreAnimation:Connect(function() -- any later and the step has read the stick
 			player:Move(want, false)
 		end)
 		local began, up = os.clock(), nil

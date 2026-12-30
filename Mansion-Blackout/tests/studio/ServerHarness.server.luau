@@ -871,8 +871,8 @@ local function v4()
 	local bots = start()
 	local a, b = bots[1], bots[2]
 	-- Bots roam now, and one inside the Boost circle would rightly speed the Beast up.
-	putBot(a, -12, 0, -1)
-	putBot(b, -12, 0, 1)
+	putBot(a, -12, 0, -3)
+	putBot(b, -12, 0, -1) -- well past the 21 studs at which one who was inside counts as gone
 	waitFor(3, function() -- until the last of them has left the circle
 		return me.Character.Humanoid.WalkSpeed < 20
 	end)
