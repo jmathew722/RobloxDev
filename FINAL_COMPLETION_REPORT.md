@@ -13,10 +13,10 @@
 | Checks | 116 | 156 | 203 |
 | Passed in Studio | 47 | 53 | 97 |
 | Passed as an offline rule | 19 | 35 | 28 |
-| Partly | 43 | 57 | 68 |
-| Not run | 5 (and 2 need the live game) | 11 | 10 |
+| Partly | 43 | 57 | 69 |
+| Not run | 5 (and 2 need the live game) | 11 | 9 |
 
-Fully verified in V7 and V8: 213 of 359 checks, 59%. Another 125 are partly verified and 21 were not run. The lists: [V7](Mansion-Blackout/docs/V7_TEST_RESULTS.md), [V8](Mansion-Blackout/docs/V8_TEST_RESULTS.md).
+Fully verified in V7 and V8: 213 of 359 checks, 59%. Another 126 are partly verified and 20 were not run. The lists: [V7](Mansion-Blackout/docs/V7_TEST_RESULTS.md), [V8](Mansion-Blackout/docs/V8_TEST_RESULTS.md).
 
 V8 replaces one V7 check: M19 asked for 30 shots in ten seconds; now it is ten (D01, passed: 10 in 9.97 s). All other V7 and V6 test parts were run again on V8 and pass.
 
@@ -52,4 +52,4 @@ Ten rounds in a row leave the same number of objects on server and client. Frame
 
 ## Files
 
-New modules are listed in [V8_MAPPING.md](Mansion-Blackout/docs/V8_MAPPING.md), every change in `git diff V7..V8`. Place file: `Mansion-Blackout/place/Mansion-Blackout.rbxl`, sha256 `01385512e562414939aad62e1191dabafe11736b659f6ca7cfa4823c33884f06`.
+New modules are listed in [V8_MAPPING.md](Mansion-Blackout/docs/V8_MAPPING.md), every change in `git diff V7..V8`. Place file: `Mansion-Blackout/place/Mansion-Blackout.rbxl`, sha256 `958ae9d566134a46bc07f5118f1536253005202e60f9d912f4db1fff1dc39f2c` (with the lighting fix; version 20 was `01385512…`).

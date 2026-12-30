@@ -1,5 +1,7 @@
 -- Run with: lune run tests/rules
+local fs = require("@lune/fs")
 local process = require("@lune/process")
+local serde = require("@lune/serde")
 local RoundRules = require("../src/shared/RoundRules")
 local TimeFormat = require("../src/shared/TimeFormat")
 local RoundMachine = require("../src/server/Logic/RoundMachine")
@@ -2700,6 +2702,16 @@ test("V8 art: only decoration was added to the house", function()
 		for kind, number in wanted do
 			eq(counts[kind], number, `{id} {kind}`)
 		end
+	end
+end)
+test("lighting: Studio has nothing left to convert", function()
+	-- Without Technology in the file, Studio takes it for an old Compatibility place:
+	-- it asks to migrate, and replaces the style, the brightness and the colours below.
+	for _, file in { "default.project.json", "test.project.json" } do
+		local wanted = serde.decode("json", fs.readFile(file)).tree.Lighting["$properties"]
+		eq(wanted.Technology, "Future", file)
+		eq(wanted.LightingStyle, "Realistic", file)
+		eq(wanted.PrioritizeLightingQuality, true, file)
 	end
 end)
 

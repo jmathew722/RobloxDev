@@ -42,5 +42,5 @@ Marks: `[ ]` pending, `[~]` in progress, `[x]` completed and verified, `[!]` blo
 | [x] | V8-11 | Trading | 09 | `trade` 34, two clients | |
 | [x] | V8-12 | Settlement and recovery | 11 | power cut at every write | Real data stores |
 | [x] | V8-13 | Admin challenges | 03 | `keep` | |
-| [~] | V8-14 | Verification | all | V8_TEST_RESULTS.md: 97 in Studio, 28 by rules, 68 partly, 10 not run | The points above |
+| [~] | V8-14 | Verification | all | V8_TEST_RESULTS.md: 97 in Studio, 28 by rules, 69 partly, 9 not run | The points above |
 | [~] | V8-15 | Commit and push; the owner publishes | 14 | pushed; version 20 in Creator Hub | Check on a live server |

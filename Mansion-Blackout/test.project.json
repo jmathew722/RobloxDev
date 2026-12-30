@@ -19,9 +19,9 @@
         "ClockTime": 0,
         "Brightness": 1,
         "Ambient": [
-          0.43,
-          0.425,
-          0.5
+          0.5,
+          0.495,
+          0.57
         ],
         "OutdoorAmbient": [
           0.3,
@@ -30,6 +30,7 @@
         ],
         "GlobalShadows": true,
         "EnvironmentDiffuseScale": 0.4,
+        "Technology": "Future",
         "LightingStyle": "Realistic",
         "PrioritizeLightingQuality": true,
         "EnvironmentSpecularScale": 0.7

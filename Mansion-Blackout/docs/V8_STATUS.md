@@ -20,6 +20,15 @@ Case by case: [V8_TEST_RESULTS.md](V8_TEST_RESULTS.md). Published by the owner o
 | 14 | Verification | Done as far as a locked screen allows |
 | 15 | Release | Pushed. Published by the owner as version 20 |
 
+## After version 20: lighting (not published yet)
+
+Rojo left the hidden `Technology` setting out of the place file. Studio then took it for an old "Compatibility" place, showed "Migration from Compatibility to Voxel Lighting" at every opening, and replaced the project's lighting: Soft instead of Realistic, brightness 1.98, a Retro colour filter. Every version up to 20 went live like that.
+
+- Both project files now say `Technology: Future`, so Studio converts nothing and the Realistic lighting stays.
+- Room lamps went from 0.55 to 1.3 and the ambient light up a little. In three rooms the first gives an average picture brightness within 6% of version 20.
+- A rule test fails if the setting goes missing.
+- Checked in Studio with the screen on: lobby, three small and three large rooms, stairs, duel hall, Admin Room. The standard Beast's view looks the same with old and new lighting. 60 frames a second on the Mac; not measured on a phone.
+
 ## Before players get it
 
 1. Look at the lobby, the house, the five Beasts and the gem effects with the screen on.

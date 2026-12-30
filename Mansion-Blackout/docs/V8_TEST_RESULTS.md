@@ -5,9 +5,9 @@
 | State | Meaning | Cases |
 |---|---|---|
 | STUDIO | Passed in a running Studio game | 97 |
-| PARTLY | Some of it passed or was read in the code; the note says what is missing | 68 |
+| PARTLY | Some of it passed or was read in the code; the note says what is missing | 69 |
 | RULES | Passed only as an offline rule test | 28 |
-| NOT RUN | Not tested | 10 |
+| NOT RUN | Not tested | 9 |
 
 **The Mac's screen was locked during all V8 tests.** Studio then draws nothing, so nobody has seen the new looks, lights, animations, icons or panels in the running game. No real phone, tablet or gamepad was used either.
 
@@ -19,6 +19,7 @@
 
 ## Final runs
 
+- After the lighting fix: rules 131, map 0 problems, `solo` 53 of 54; the failure is that sounds could not be loaded.
 - Offline: rules 130, map 0 problems, selene, stylua and type check clean. The supplied reference rules pass their own 201.
 - V8: `keep` 55, `trade` 34, `v8` gun 18, entry 20, guide 20.
 - Test copy: `taunts` shop 14, shout 25, extract 28, late 12, shield 18, angel 27, duel 19; `v4` dash 12, flame 19; `fields` shop 12, bomb 33, tag 13, reset 8, shield 16, last 9, late 9, flash 23, brains 10, beast 17, gun 8; `zones` shop 15, drain 17, mates 12, last 8, dash 18, flash 20, alone 16, brains 3; `solo` 54.
@@ -157,7 +158,7 @@
 | I02 | Floor grains, tile seams, stair nosing and room identity remain readable. | PARTLY | Lobby and Beasts drawn offline from their real parts and corrected; not seen in the game |
 | I03 | Visual trim has no impact on Dash group count or navigation. | RULES | Same count of solids, outlines, lights and spawns as V7 on all three maps |
 | I04 | Low mobile quality preserves landmarks and hiding readability. | NOT RUN | Needs a lit screen |
-| I05 | Hider, standard Beast and Flash Step lighting remain distinct. | NOT RUN | Needs a lit screen |
+| I05 | Hider, standard Beast and Flash Step lighting remain distinct. | PARTLY | Hider rooms and standard Beast seen with the new lighting; Flash Step not |
 | I06 | Regular has detailed hood, mask and collar with no default kill effect. | PARTLY | All five drawn offline from their real parts, from three sides; the crown was too dark and is now lighter |
 | I07 | Fire, Ice and Electric each have recognizable profiles at distance. | PARTLY | All five drawn offline from their real parts, from three sides; the crown was too dark and is now lighter |
 | I08 | Dark Lord has distinct crown and red crystal detail. | PARTLY | All five drawn offline from their real parts, from three sides; the crown was too dark and is now lighter |

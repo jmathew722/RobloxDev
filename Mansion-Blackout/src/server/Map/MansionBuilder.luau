@@ -106,7 +106,7 @@ function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { B
 		lamp.Material = Enum.Material.Neon
 		local light = Instance.new("PointLight")
 		light.Range = spec.range
-		light.Brightness = 0.55
+		light.Brightness = 1.3
 		light.Color = if spec.tone then Palette[spec.tone] else Color3.fromRGB(255, 220, 178)
 		light.Shadows = false
 		light.Parent = lamp
