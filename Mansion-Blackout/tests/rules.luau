@@ -12,6 +12,9 @@ local WheelRules = require("../src/shared/WheelRules")
 local ActorRules = require("../src/shared/ActorRules")
 local MovementRules = require("../src/server/Logic/MovementRules")
 local CircleRules = require("../src/server/Logic/CircleRules")
+local Collection = require("../src/shared/Collection")
+local Settlement = require("../src/shared/Settlement")
+local TradeSession = require("../src/server/Logic/TradeSession")
 local BulletRules = require("../src/shared/BulletRules")
 local EntryRules = require("../src/shared/EntryRules")
 local ContactRules = require("../src/shared/ContactRules")
@@ -528,7 +531,9 @@ test("rare drop: a new skin replaces trophies, a known one does not, and a repla
 	local won = award(ProfileRules.fresh(), "r1", 3, "Electric")
 	eq(won.lifetimeWins, 3)
 	eq(won.trophies, 0)
-	eq(won.ownedEarnedSkins.Electric, true)
+	eq(won.grants.Electric, "Earned")
+	eq(Collection.count(won.copies, "Electric"), 1)
+	eq(Collection.count(won.copies, "GemPlasma"), 1, "with its gemstone")
 	eq(won.awardReceipts.r1.skin, "Electric")
 	local replay = award(ProfileRules.read(won), "r1", 3, "Electric", { Electric = true })
 	eq(replay.lifetimeWins, 3)
@@ -541,8 +546,8 @@ test("rare drop: a new skin replaces trophies, a known one does not, and a repla
 	eq(again.awardReceipts.r2.candidate, "Electric")
 	local passed4 = award(ProfileRules.fresh(), "r1", 4, "Ice", { Ice = true })
 	eq(passed4.trophies, 4, "a pass owner gets trophies")
-	eq(passed4.ownedEarnedSkins.Ice, nil, "a pass is never saved")
-	eq(ProfileRules.fresh().ownedEarnedSkins.Electric, nil, "nothing shared between profiles")
+	eq(next(passed4.copies), nil, "nothing given")
+	eq(next(ProfileRules.fresh().copies), nil, "nothing shared between profiles")
 end)
 test("rare drop: one draw per human winner of a qualifying round, and none otherwise", function()
 	local w = world()
@@ -569,7 +574,7 @@ end)
 test("profile: V2 saves migrate once and keep their history", function()
 	local old = { schemaVersion = 2, wins = 8, preferredWeapon = "Scythe", receipts = { r1 = 100 } }
 	local profile = ProfileRules.read(old)
-	eq(profile.schemaVersion, 5)
+	eq(profile.schemaVersion, 6)
 	eq(profile.lifetimeWins, 8)
 	eq(profile.trophies, 8)
 	eq(profile.preferences.weapon, "Scythe")
@@ -582,10 +587,11 @@ test("profile: V2 saves migrate once and keep their history", function()
 	local again = ProfileRules.read(ProfileRules.read(bought))
 	eq(again.trophies, 0)
 	eq(again.lifetimeWins, 10)
-	eq(again.ownedEarnedSkins.Fire, true)
+	eq(Collection.count(again.copies, "Fire"), 1)
+	eq(Collection.count(again.copies, "GemFire"), 1)
 	eq(again.awardReceipts.r1.completedAt, 100)
 end)
-test("profile: V3 saves become V5 with the same balance and nothing granted", function()
+test("profile: V3 saves become V6 with the same balance and nothing granted", function()
 	local old = {
 		schemaVersion = 3,
 		lifetimeWins = 23,
@@ -596,11 +602,11 @@ test("profile: V3 saves become V5 with the same balance and nothing granted", fu
 		purchaseReceipts = { op = { item = "Fire" } },
 	}
 	local profile = ProfileRules.read(old)
-	eq(profile.schemaVersion, 5)
+	eq(profile.schemaVersion, 6)
 	eq(profile.lifetimeWins, 23)
 	eq(profile.trophies, 13)
-	eq(profile.ownedEarnedSkins.Fire, true)
-	eq(profile.ownedEarnedSkins.Electric, nil, "V3 never had it")
+	eq(Collection.count(profile.copies, "Fire"), 1)
+	eq(profile.grants.Electric, nil, "V3 never had it")
 	eq(StatsRules.remaining(profile.hunterStats), 75)
 	eq(next(profile.ownedWeapons), nil)
 	eq(profile.preferences.weapon, "Fist")
@@ -615,7 +621,7 @@ end)
 test("profile: unreadable data is refused, never replaced", function()
 	eq(ProfileRules.read(nil).lifetimeWins, 0)
 	eq(ProfileRules.read("junk"), nil)
-	eq(ProfileRules.read({ schemaVersion = 6, lifetimeWins = 1, trophies = 1 }), nil)
+	eq(ProfileRules.read({ schemaVersion = 7, lifetimeWins = 1, trophies = 1 }), nil)
 	eq(ProfileRules.read({ schemaVersion = 4, lifetimeWins = 1, winCredits = 1 }), nil, "trophies missing")
 	eq(ProfileRules.read({ schemaVersion = 2, wins = 0 / 0 }), nil)
 	eq(ProfileRules.read({ schemaVersion = 2, wins = -1 }), nil)
@@ -1321,7 +1327,7 @@ test("settlement: every line of the worked ledger", function()
 		eq(p.trophies, trophies, `{label}: trophies`)
 		eq(streak(p), wild, `{label}: wild`)
 		if options.skin then
-			eq(p.ownedEarnedSkins[options.skin], true, `{label}: skin`)
+			eq(Collection.count(p.copies, options.skin), 1, `{label}: skin`)
 		end
 	end
 	local function mini(w)
@@ -1515,7 +1521,7 @@ test("Taunt Roles: one at a time, only what is owned, and a preview grants nothi
 	eq(Catalog.isOwned("taunt", "Extractor", ProfileRules.owned(p, {}, true)), true, "preview")
 	eq(p.ownedTaunts.Extractor, nil)
 end)
-test("profile: V4 saves become V5 with everything kept and nothing granted", function()
+test("profile: V4 saves become V6 with everything kept and nothing granted", function()
 	local old = {
 		schemaVersion = 4,
 		lifetimeWins = 40,
@@ -1530,13 +1536,14 @@ test("profile: V4 saves become V5 with everything kept and nothing granted", fun
 		purchaseReceipts = { op = { item = "Fire" } },
 	}
 	local p = ProfileRules.read(old)
-	eq(p.schemaVersion, 5)
+	eq(p.schemaVersion, 6)
 	eq(p.migratedFromVersion, 4)
 	eq(p.lifetimeWins, 40)
 	eq(p.trophies, 7)
 	eq(p.hunterStats.hitbox, 5)
 	eq(p.ownedWeapons.Flamethrower, true)
-	eq(p.ownedEarnedSkins.Ice, true)
+	eq(Collection.count(p.copies, "Ice"), 1)
+	eq(p.preferences.gem, "GemFreeze", "the matching gemstone, once")
 	eq(p.preferences.skin, "Ice")
 	eq(p.preferences.taunt, "NoTaunt")
 	eq(next(p.ownedTaunts), nil)
@@ -2263,6 +2270,345 @@ test("V8 aim help: what a throw can reach", function()
 	end
 	eq(TauntRules.reaches(Config, 60, 0), false, "too far")
 	eq(TauntRules.reaches(Config, 10, 40), false, "too high")
+end)
+
+test("V8 copies: old skins become one pair each, once, whatever happens after", function()
+	local old = {
+		schemaVersion = 5,
+		lifetimeWins = 9,
+		trophies = 40,
+		ownedEarnedSkins = { Fire = true, Electric = true },
+		preferences = { weapon = "Gun", skin = "Fire" },
+	}
+	local p = ProfileRules.read(old, 77)
+	eq(p.copies["77:Fire"].kind, "skin")
+	eq(p.copies["77:GemPlasma"].item, "GemPlasma")
+	eq(p.preferences.gem, "GemFire")
+	eq((p :: any).ownedEarnedSkins, nil, "the old list is gone")
+	local again = ProfileRules.read(ProfileRules.read(p, 77), 77)
+	local count = 0
+	for _ in again.copies do
+		count += 1
+	end
+	eq(count, 4)
+	-- A pass for something already earned gives nothing more; a new one gives one paid pair, once.
+	eq(ProfileRules.licence(again, { Electric = true }), nil)
+	local paid = ProfileRules.licence(again, { Electric = true, Ice = true })
+	eq(paid.copies["77:Ice"].origin, "Paid")
+	eq(ProfileRules.licence(paid, { Electric = true, Ice = true }), nil)
+	eq(ProfileRules.read(nil, 5).preferences.gem, "NoGem")
+	eq(ProfileRules.read(nil, 5).preferences.skin, "Default")
+	eq(ProfileRules.read({ schemaVersion = 6, lifetimeWins = "x" }, 5), nil, "never replaced")
+end)
+test("V8 Dark Lord: one price for the pair, once", function()
+	local p = ProfileRules.fresh(8)
+	p.trophies = 29
+	eq((ProfileRules.buy(p, "DarkLord", "op", 1)), nil)
+	p.trophies = 65
+	local bought, said = ProfileRules.buy(p, "DarkLord", "op", 1)
+	eq(said, "Bought")
+	eq(bought.trophies, 35)
+	eq(Collection.count(bought.copies, "GemRed"), 1)
+	local replay = ProfileRules.buy(bought, "DarkLord", "op", 2)
+	eq(replay.trophies, 35, "the lost answer costs nothing")
+	eq(select(2, ProfileRules.buy(bought, "DarkLord", "op2", 2)), "Owned")
+	eq(select(2, ProfileRules.buy(bought, "GemRed", "op3", 2)), "Invalid", "never on its own")
+	eq(select(2, ProfileRules.buy(bought, "Default", "op3", 2)), "Invalid")
+end)
+test("V8 wardrobe: all 25 pairs, and the two slots never touch each other", function()
+	local p = ProfileRules.fresh(3)
+	for skin in Collection.PAIRS do
+		p.copies, p.grants = Collection.grant(p.copies, p.grants, 3, skin, "Earned")
+	end
+	local owned = ProfileRules.owned(p, {}, false)
+	local pairs = 0
+	for _, skin in Catalog.items.skin do
+		for _, gem in Catalog.items.gem do
+			local worn = ProfileRules.prefer(p, "skin", skin.id, owned)
+			worn = ProfileRules.prefer(worn, "gem", gem.id, owned)
+			local result = Catalog.resolve(ProfileRules.read(worn, 3).preferences, owned)
+			eq(result.skin, skin.id)
+			eq(result.gem, gem.id)
+			pairs += 1
+		end
+	end
+	eq(pairs, 25)
+	local worn = ProfileRules.prefer(ProfileRules.prefer(p, "skin", "Fire", owned), "gem", "GemPlasma", owned)
+	eq(ProfileRules.prefer(worn, "skin", "Ice", owned).preferences.gem, "GemPlasma")
+	eq(ProfileRules.prefer(ProfileRules.fresh(), "gem", "GemFire", ProfileRules.owned(nil, {}, false)), nil)
+end)
+test("V8 what may be traded", function()
+	local function copy(kind, item, origin, hold)
+		return { kind = kind, item = item, origin = origin or "Earned", hold = hold }
+	end
+	eq(Collection.refusal(copy("skin", "Fire"), false), nil)
+	eq(Collection.refusal(copy("gem", "GemRed"), false), nil)
+	eq(Collection.refusal(copy("skin", "Default"), true), "Bound")
+	eq(Collection.refusal(copy("gem", "NoGem"), true), "Bound")
+	eq(Collection.refusal(copy("gem", "Fire"), true), "Bound", "a wrong label")
+	eq(Collection.refusal(copy("skin", "Ice", "Paid"), false), "Paid")
+	eq(Collection.refusal(copy("skin", "Ice", "Paid"), true), nil)
+	eq(Collection.refusal(copy("skin", "Ice", "Unknown"), true), "Unknown")
+	eq(Collection.refusal(copy("skin", "Ice", "Earned", "t"), true), "Reserved")
+	eq(Collection.refusal(nil, true), "Bound")
+	eq(Collection.read({ x = { kind = "skin", item = "Fire" } }).x.origin, "Unknown")
+end)
+test("V8 table: every change clears both, and a yes needs both locks and three seconds", function()
+	local s = TradeSession.new("t", 1, 2, 0)
+	eq(TradeSession.sideOf(s, 3), nil)
+	eq(TradeSession.lock(s, "a", 1, 0), false, "nothing on it")
+	eq(TradeSession.toggle(s, "a", 1, "x", true, 1), true)
+	eq(TradeSession.lock(s, "a", 2, 1), false, "one side empty")
+	eq(TradeSession.toggle(s, "b", 1, "y", true, 1), false, "an old revision")
+	eq(TradeSession.toggle(s, "b", 2, "y", true, 1), true)
+	eq(TradeSession.lock(s, "a", 3, 2), true)
+	eq(TradeSession.toggle(s, "a", 3, "z", true, 2), false, "locked")
+	eq(TradeSession.toggle(s, "b", 3, "z", true, 2), true, "the other side still may")
+	eq(s.locked.a, nil, "and that unlocks everybody")
+	TradeSession.lock(s, "a", 4, 3)
+	eq((TradeSession.confirm(s, "a", 4, 20)), false, "only one lock")
+	TradeSession.lock(s, "b", 4, 3)
+	eq((TradeSession.confirm(s, "a", 4, 5.999)), false)
+	eq((TradeSession.confirm(s, "a", 4, 6)), true)
+	eq((TradeSession.confirm(s, "a", 4, 6)), false, "twice is once")
+	eq(s.state, "Review", "one yes settles nothing")
+	eq(TradeSession.unlock(s, "b", 4, 7), true)
+	eq(s.confirmed.a, nil)
+	TradeSession.lock(s, "a", 5, 8)
+	TradeSession.lock(s, "b", 5, 8)
+	eq((TradeSession.confirm(s, "a", 4, 12)), false, "the old revision")
+	TradeSession.confirm(s, "a", 5, 12)
+	local _, both = TradeSession.confirm(s, "b", 5, 12)
+	eq(both, true)
+	eq(TradeSession.cancel(s, "Left"), false, "too late")
+	local t = TradeSession.new("t", 1, 2, 0)
+	for index = 1, 5 do
+		eq(TradeSession.toggle(t, "a", t.revision, `c{index}`, true, 0), index <= 4)
+	end
+	eq(TradeSession.expire(t, 89.9), false)
+	eq(TradeSession.expire(t, 90), true)
+	eq(TradeSession.toggle(t, "a", t.revision, "c1", false, 91), false, "over is over")
+end)
+
+-- Two saves and a journal in memory. The power goes out at write number `failAt`: before the write, or after
+-- it with the answer lost.
+local function bank()
+	local b =
+		{ profiles = {}, journals = {}, time = 1000, writes = 0, failAt = 0, landed = false, down = false }
+	local function step(old, change)
+		b.writes += 1
+		local hit = b.writes == b.failAt
+		if hit then
+			b.down = true
+		end
+		if b.down and not (hit and b.landed) then
+			return false, nil
+		end
+		local new = change(old)
+		if new ~= nil then
+			old = new
+		end
+		return not b.down, old
+	end
+	b.ports = {
+		now = function()
+			return b.time
+		end,
+		journal = function(id, change)
+			local ok, new = step(b.journals[id], change)
+			if ok or (b.landed and new ~= nil) then
+				b.journals[id] = new
+			end
+			return ok, new
+		end,
+		profile = function(userId, change)
+			local ok, new = step(b.profiles[userId], change)
+			if ok or (b.landed and new ~= nil) then
+				b.profiles[userId] = new
+			end
+			return ok, new
+		end,
+	}
+	for userId, skins in { [1] = { "Fire", "Ice" }, [2] = { "Electric" } } do
+		local p = ProfileRules.fresh(userId)
+		for _, skin in skins do
+			p.copies, p.grants =
+				Collection.grant(p.copies, p.grants, userId, skin, if skin == "Ice" then "Paid" else "Earned")
+		end
+		p.preferences.skin, p.preferences.gem = skins[1], Collection.PAIRS[skins[1]]
+		b.profiles[userId] = p
+	end
+	function b.party(userId, out)
+		local items = {}
+		for _, id in out do
+			items[id] = table.clone(b.profiles[userId].copies[id])
+		end
+		return { userId = userId, out = out, items = items }
+	end
+	function b.deal()
+		return Settlement.deal(
+			"T1",
+			b.party(1, { "1:Fire", "1:GemFreeze" }),
+			b.party(2, { "2:Electric" }),
+			b.time
+		)
+	end
+	-- Nobody can use what somebody else can, ever; at the end everything is somewhere exactly once.
+	function b.audit(label, settled)
+		local usable, all = {}, {}
+		for userId, p in b.profiles do
+			for id, copy in p.copies do
+				if not copy.hold then
+					eq(usable[id], nil, `{label}: {id} usable twice`)
+					usable[id] = userId
+				end
+				all[id] = copy.origin
+			end
+		end
+		-- Between the two halves of a decided trade the journal is what knows about a copy.
+		local deal = b.journals.T1
+		if deal and deal.state == "COMMITTED" and not settled then
+			for _, party in { deal.a, deal.b } do
+				for id, item in party.items do
+					all[id] = all[id] or item.origin
+				end
+			end
+		end
+		local count = 0
+		for _ in all do
+			count += 1
+		end
+		eq(count, 6, `{label}: nothing lost`)
+		eq(all["1:GemFreeze"], "Paid", `{label}: where it came from`)
+		if settled then
+			for id in all do
+				eq(usable[id] ~= nil, true, `{label}: {id} still on hold`)
+			end
+			local moved = b.journals.T1 and b.journals.T1.state == "COMMITTED"
+			eq(usable["1:Fire"], if moved then 2 else 1, `{label}: Fire`)
+			eq(usable["1:GemFreeze"], if moved then 2 else 1, `{label}: Freeze`)
+			eq(usable["2:Electric"], if moved then 1 else 2, `{label}: Electric`)
+			eq(b.profiles[1].trade, nil)
+			eq(b.profiles[2].trade, nil)
+		end
+		return usable
+	end
+	return b
+end
+local function yes()
+	return true
+end
+test("V8 settlement: a good trade moves exactly what was agreed", function()
+	local b = bank()
+	eq((Settlement.run(b.ports, b.deal(), yes)), "COMMITTED")
+	b.audit("good", true)
+	eq(b.profiles[1].preferences.skin, "Default", "the last Fire is gone")
+	eq(b.profiles[1].preferences.gem, "GemFire", "the gemstone stayed")
+	eq(b.profiles[2].preferences.skin, "Default")
+	eq(b.profiles[2].grants.Fire, nil, "a trade is no grant")
+	eq(Collection.count(b.profiles[2].copies, "GemFire"), 0, "and brings no partner")
+	-- Replays and later loads change nothing, and nothing is given a second time.
+	local before = b.profiles[1]
+	eq((Settlement.finish(b.ports, "T1")), "COMMITTED")
+	eq(b.profiles[1], before, "not even written")
+	eq(ProfileRules.licence(b.profiles[1], { Ice = true }), nil)
+	local again = ProfileRules.read(ProfileRules.read(b.profiles[1], 1), 1)
+	eq(Collection.count(again.copies, "Fire"), 0)
+	eq(select(2, ProfileRules.buy(again, "Fire", "x", 1)), "Owned", "one per account")
+end)
+test("V8 settlement: power cut at every write, both ways, and whoever comes back first", function()
+	local clean = bank()
+	Settlement.run(clean.ports, clean.deal(), yes)
+	local steps = clean.writes
+	eq(steps >= 11, true, tostring(steps))
+	local ends = {}
+	for failAt = 1, steps do
+		for _, landed in { false, true } do
+			for _, order in { { 1, 2 }, { 2, 1 }, { 1 }, { 2 } } do
+				local label =
+					`cut at {failAt}{if landed then " after" else " before"} the write, {order[1]} first`
+				local b = bank()
+				b.failAt, b.landed = failAt, landed
+				Settlement.run(b.ports, b.deal(), yes)
+				b.audit(label, false)
+				-- While it is undecided what is on hold cannot be worn or offered again.
+				for _, p in b.profiles do
+					if p.trade then
+						eq(ProfileRules.reserve(p, "T2", p.trade.out, p.copies), nil, label)
+						local owned = ProfileRules.owned(p, {}, false)
+						for id in p.trade.out do
+							local copy = p.copies[id]
+							eq(copy and owned.items[copy.item], nil, label)
+						end
+					end
+				end
+				b.failAt, b.down = 0, false
+				for _, minutes in { 0, 10 } do
+					b.time += minutes * 60
+					for _, userId in order do
+						local trade = b.profiles[userId].trade
+						if trade then
+							Settlement.finish(b.ports, trade.id)
+						end
+						b.audit(label, false)
+					end
+				end
+				-- Only one of them may ever come back; the other's holds end with that same visit.
+				for _, userId in { 1, 2 } do
+					local trade = b.profiles[userId].trade
+					if trade then
+						Settlement.finish(b.ports, trade.id)
+					end
+				end
+				b.audit(label, true)
+				ends[if b.journals.T1 then b.journals.T1.state else "none"] = true
+			end
+		end
+	end
+	eq(ends.COMMITTED and ends.ABORTED, true, "both endings were seen")
+end)
+test("V8 settlement: refusals, races and strangers", function()
+	local b = bank()
+	eq((Settlement.run(b.ports, b.deal(), function()
+		return false
+	end)), "ABORTED", "a policy withdrawn at the last moment")
+	b.audit("policy", true)
+	-- The same copy in two deals at once: the second never gets it.
+	b = bank()
+	local first = b.deal()
+	local second = Settlement.deal("T2", b.party(1, { "1:Fire" }), b.party(2, { "2:GemPlasma" }), b.time)
+	eq(ProfileRules.reserve(b.profiles[1], "T1", first.a.out, first.a.items) ~= nil, true)
+	b.profiles[1] = ProfileRules.reserve(b.profiles[1], "T1", first.a.out, first.a.items)
+	eq((Settlement.run(b.ports, second, yes)), "ABORTED")
+	eq(b.profiles[2].trade, nil)
+	eq(b.profiles[2].copies["2:GemPlasma"].hold, nil)
+	eq((Settlement.run(b.ports, first, yes)), "COMMITTED")
+	b.audit("two deals", true)
+	-- Something sold or changed since it was laid on the table.
+	b = bank()
+	local stale = b.deal()
+	b.profiles[2] = ProfileRules.fresh(2)
+	eq((Settlement.run(b.ports, stale, yes)), "ABORTED")
+	eq(b.profiles[1].copies["1:Fire"].hold, nil)
+	-- An abort by another server wins against a late yes.
+	b = bank()
+	local late = b.deal()
+	eq((Settlement.run(b.ports, late, function()
+		b.time += 500
+		return true
+	end)), "ABORTED", "the lease had run out")
+	b.audit("lease", true)
+	-- A journal nobody can read decides nothing.
+	b = bank()
+	b.profiles[1] = ProfileRules.reserve(b.profiles[1], "T9", { "1:Fire" }, b.profiles[1].copies)
+	eq((Settlement.finish(b.ports, "T9")), nil)
+	eq(b.profiles[1].trade.id, "T9", "still on hold")
+	-- The same id for something else is refused.
+	b = bank()
+	Settlement.run(b.ports, b.deal(), yes)
+	local other = Settlement.deal("T1", b.party(1, { "1:Ice" }), b.party(2, { "2:GemPlasma" }), b.time)
+	eq((Settlement.run(b.ports, other, yes)), "ABORTED")
+	b.audit("reused id", true)
 end)
 
 print(`rules: {passed} passed, {failed} failed`)

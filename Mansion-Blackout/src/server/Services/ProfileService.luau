@@ -124,7 +124,7 @@ local function load(player: Player)
 	local attempt = 0
 	while player.Parent == Players do
 		local ok, value = read(player.UserId)
-		local profile = if ok then ProfileRules.read(value) else nil
+		local profile = if ok then ProfileRules.read(value, player.UserId) else nil
 		if player.Parent ~= Players then
 			return
 		end
@@ -169,7 +169,7 @@ end
 
 local function reconcile(userId: number, saved: any)
 	local player = Players:GetPlayerByUserId(userId)
-	local fresh = saved and ProfileRules.read(saved)
+	local fresh = saved and ProfileRules.read(saved, userId)
 	local current = player and profiles[player]
 	if player and fresh and current then
 		fresh.preferences = current.preferences -- a newer choice may still be waiting its turn to save
@@ -186,7 +186,7 @@ function ProfileService.award(userId: number, award: ProfileRules.Award)
 		local started, delay = os.clock(), 1
 		while true do
 			local ok, saved = write(userId, function(old)
-				local profile = ProfileRules.read(old)
+				local profile = ProfileRules.read(old, userId)
 				if not profile then
 					return nil
 				end
@@ -229,7 +229,7 @@ local function insist(userId: number, change: (ProfileRules.Profile) -> ProfileR
 		local started, delay = os.clock(), 1
 		while true do
 			local ok, saved = write(userId, function(old)
-				local profile = ProfileRules.read(old)
+				local profile = ProfileRules.read(old, userId)
 				return if profile then change(profile) else nil
 			end)
 			if ok then
@@ -271,7 +271,7 @@ end
 -- Studio tests only: sets a player's wins and trophies without a round. Everything owned stays.
 function ProfileService.testSetWins(player: Player, wins: number, trophies: number?)
 	assert(RunService:IsStudio(), "test hook")
-	local profile = table.clone(profiles[player] or ProfileRules.fresh())
+	local profile = table.clone(profiles[player] or ProfileRules.fresh(player.UserId))
 	profile.lifetimeWins, profile.trophies = wins, trophies or wins
 	memory[player.UserId] = profile
 	profiles[player], states[player] = table.clone(profile), "Ready"
@@ -312,7 +312,7 @@ local function spend(
 		for attempt = 1, 4 do
 			local status = "Failed"
 			local ok, saved = write(userId, function(old)
-				local latest = ProfileRules.read(old)
+				local latest = ProfileRules.read(old, userId)
 				if not latest then
 					return nil
 				end
@@ -356,7 +356,7 @@ function ProfileService.start(canChange: (Player) -> boolean, changed: (Player) 
 			profiles[player] = chosen
 			queue(player.UserId, function()
 				write(player.UserId, function(old)
-					local latest = ProfileRules.read(old)
+					local latest = ProfileRules.read(old, player.UserId)
 					if not latest then
 						return nil
 					end

@@ -20,6 +20,8 @@ return {
 	ProximityCloseRadius = 10,
 	ProximityExitMargin = 1, -- leaving takes this much more than entering
 	ProximityVertical = 8,
+	DarkLordTrophies = 30, -- the price of the Dark Lord with the Red Crystal
+	TradingEnabled = true, -- false stops new trades; ones already under way are still finished
 	EntrySeconds = 3, -- how long the Beast sees which way somebody came into its circle
 
 	GunCooldownSeconds = 1, -- one shot a second, for everybody who has the gun

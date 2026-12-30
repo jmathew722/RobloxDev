@@ -3,7 +3,14 @@
 -- role a Hider takes into the round. Display text and unlock terms only; the server
 -- decides who really owns what.
 
-export type Loadout = { weapon: string, circle: string, ability: string, skin: string, taunt: string }
+export type Loadout = {
+	weapon: string,
+	circle: string,
+	ability: string,
+	skin: string,
+	gem: string,
+	taunt: string,
+}
 -- items: ids bought with trophies, won as a rare drop, or verified as a game pass.
 export type Owned = { wins: number, items: { [string]: boolean }, preview: boolean }
 export type Item = {
@@ -13,18 +20,31 @@ export type Item = {
 	wins: number?, -- lifetime wins that unlock it for free
 	trophies: number?, -- one-time price in trophies
 	pass: boolean?, -- a Roblox game pass that can also be won (see RewardRules)
+	with: string?, -- comes with this skin, or by trade
 }
 
 local Config = require("./Config")
 
 local Catalog = {}
 
-Catalog.beastSlots = { "weapon", "circle", "ability", "skin" }
-Catalog.slots = { "weapon", "circle", "ability", "skin", "taunt" }
-Catalog.titles =
-	{ weapon = "Weapon", circle = "B Circle", ability = "Ability", skin = "Skins", taunt = "Taunt Roles" }
-Catalog.default =
-	{ weapon = "Gun", circle = "Boost", ability = "None", skin = "Default", taunt = "NoTaunt" } :: Loadout
+Catalog.beastSlots = { "weapon", "circle", "ability", "skin", "gem" }
+Catalog.slots = { "weapon", "circle", "ability", "skin", "gem", "taunt" }
+Catalog.titles = {
+	weapon = "Weapon",
+	circle = "B Circle",
+	ability = "Ability",
+	skin = "Beast Skins",
+	gem = "Gemstones",
+	taunt = "Taunt Roles",
+}
+Catalog.default = {
+	weapon = "Gun",
+	circle = "Boost",
+	ability = "None",
+	skin = "Default",
+	gem = "NoGem",
+	taunt = "NoTaunt",
+} :: Loadout
 
 Catalog.items = {
 	weapon = {
@@ -69,10 +89,44 @@ Catalog.items = {
 		},
 	},
 	skin = {
-		{ id = "Default", name = "Beast", blurb = "The original hood and horns." },
-		{ id = "Fire", name = "Fire Beast", blurb = "Charcoal and embers. Looks only.", trophies = 10 },
-		{ id = "Ice", name = "Ice Beast", blurb = "Midnight and frost. Looks only.", pass = true },
-		{ id = "Electric", name = "Electric Beast", blurb = "Indigo and sparks. Looks only.", pass = true },
+		{ id = "Default", name = "Regular Beast", blurb = "Graphite hood and iron horns." },
+		{
+			id = "Fire",
+			name = "Fire Beast",
+			blurb = "Basalt and embers. Comes with the Fire gem.",
+			trophies = 10,
+		},
+		{
+			id = "Ice",
+			name = "Ice Beast",
+			blurb = "Shards and frost. Comes with the Freeze gem.",
+			pass = true,
+		},
+		{
+			id = "Electric",
+			name = "Electric Beast",
+			blurb = "Violet sparks. Comes with the Plasma Matter gem.",
+			pass = true,
+		},
+		{
+			id = "DarkLord",
+			name = "Dark Lord",
+			blurb = "A black iron crown. Comes with the Red Crystal gem.",
+			trophies = Config.DarkLordTrophies,
+		},
+	},
+	-- How a Hider the Beast has caught goes out. Looks only, and worn with any skin.
+	gem = {
+		{ id = "NoGem", name = "None", blurb = "No effect when you catch a Hider." },
+		{ id = "GemFire", name = "Fire", blurb = "Curling flames and ash.", with = "Fire" },
+		{ id = "GemFreeze", name = "Freeze", blurb = "Ice shards and cold mist.", with = "Ice" },
+		{
+			id = "GemPlasma",
+			name = "Plasma Matter",
+			blurb = "Violet rings that fall inwards.",
+			with = "Electric",
+		},
+		{ id = "GemRed", name = "Red Crystal", blurb = "Ruby facets fold into a crown.", with = "DarkLord" },
 	},
 	-- Hiders only. Bought once, kept for good, one per round.
 	taunt = {
@@ -133,7 +187,7 @@ function Catalog.isOwned(slot: any, id: any, owned: Owned): boolean
 		return false
 	elseif owned.preview then
 		return true
-	elseif item.trophies or item.pass then
+	elseif item.trophies or item.pass or item.with then
 		return owned.items[item.id] == true
 	end
 	return owned.wins >= (item.wins or 0)

@@ -5,6 +5,7 @@
 
 local Catalog = require("./Catalog")
 local ChallengeRules = require("./ChallengeRules")
+local Collection = require("./Collection")
 local RewardRules = require("./RewardRules")
 local StatsRules = require("./StatsRules")
 
@@ -33,7 +34,11 @@ export type Profile = {
 	trophies: number,
 	hunterStats: StatsRules.Stats,
 	ownedWeapons: { [string]: boolean }, -- bought with trophies
-	ownedEarnedSkins: { [string]: boolean }, -- bought with trophies or won. Never a game pass.
+	userId: number, -- whose it is; part of the id of everything first given here
+	copies: Collection.Copies, -- Beast skins and gemstones
+	grants: Collection.Grants, -- which skins this account was ever given. Trading them away changes nothing here.
+	trade: { id: string, out: { string }, applied: boolean }?, -- the one under way
+	tradeReceipts: { [string]: { state: string, at: number } },
 	ownedTaunts: { [string]: boolean }, -- Hider roles bought with trophies
 	ownedCircles: { [string]: boolean }, -- B Circles bought with trophies
 	challenges: ChallengeRules.Challenges,
@@ -43,22 +48,27 @@ export type Profile = {
 	migratedFromVersion: number?,
 }
 
-ProfileRules.VERSION = 5
+ProfileRules.VERSION = 6
 ProfileRules.MAX_AWARD = 5
 ProfileRules.RECEIPT_KEEP_SECONDS = 7 * 24 * 3600
+ProfileRules.TRADE_KEEP_SECONDS = 30 * 24 * 3600
 -- Retrying stops long before a receipt may be pruned.
 ProfileRules.RETRY_LIMIT_SECONDS = 3600
 
-local EARNED_SKINS = { "Fire", "Ice", "Electric" }
+local EARNED_SKINS = { "Fire", "Ice", "Electric" } -- all there was before version 6
 
-function ProfileRules.fresh(): Profile
+function ProfileRules.fresh(userId: number?): Profile
 	return {
+		userId = userId or 0,
+		copies = {},
+		grants = {},
+		trade = nil,
+		tradeReceipts = {},
 		schemaVersion = ProfileRules.VERSION,
 		lifetimeWins = 0,
 		trophies = 0,
 		hunterStats = StatsRules.fresh(),
 		ownedWeapons = {},
-		ownedEarnedSkins = {},
 		ownedTaunts = {},
 		ownedCircles = {},
 		challenges = ChallengeRules.fresh(),
@@ -77,12 +87,12 @@ end
 
 -- V2 kept one number, "wins". Those wins become both lifetime wins and the first trophies, once: after
 -- this the record is in the current version and never comes through here again.
-local function fromV2(stored: any): Profile?
+local function fromV2(stored: any, userId: number?): Profile?
 	local wins = whole(stored.wins)
 	if not wins then
 		return nil
 	end
-	local profile = ProfileRules.fresh()
+	local profile = ProfileRules.fresh(userId)
 	profile.lifetimeWins, profile.trophies = wins, wins
 	profile.migratedFromVersion = 2
 	if stored.preferredWeapon == "Scythe" then
@@ -101,18 +111,20 @@ end
 
 -- A copy of stored data in the current shape. nil means "not a profile we understand": the caller must
 -- leave the stored value alone rather than overwrite it with a fresh one.
+-- Version 6 turned the skins somebody had into copies with an id, each with its gemstone. An older server
+-- does not understand version 6 and leaves the record alone, so it can never spend what it cannot see.
 -- V3 called trophies "winCredits". What was left of them moves across as it is: spent credits stay spent.
-function ProfileRules.read(stored: any): Profile?
+function ProfileRules.read(stored: any, userId: number?): Profile?
 	if stored == nil then
-		return ProfileRules.fresh()
+		return ProfileRules.fresh(userId)
 	end
 	if type(stored) ~= "table" then
 		return nil
 	end
 	local version = stored.schemaVersion
 	if version == 2 then
-		return fromV2(stored)
-	elseif version ~= 3 and version ~= 4 and version ~= ProfileRules.VERSION then
+		return fromV2(stored, userId)
+	elseif version ~= 3 and version ~= 4 and version ~= 5 and version ~= ProfileRules.VERSION then
 		return nil
 	end
 	local lifetime = whole(stored.lifetimeWins)
@@ -120,22 +132,42 @@ function ProfileRules.read(stored: any): Profile?
 	if not lifetime or not trophies then
 		return nil
 	end
-	local profile = ProfileRules.fresh()
+	local profile = ProfileRules.fresh(userId or whole(stored.userId))
 	profile.lifetimeWins, profile.trophies = lifetime, trophies
 	profile.migratedFromVersion = if version == ProfileRules.VERSION
 		then stored.migratedFromVersion
 		else version
-	local skins = if version == 3 then stored.ownedSkins else stored.ownedEarnedSkins
-	if type(skins) == "table" then
+	if version < 6 then
+		local skins = if version == 3 then stored.ownedSkins else stored.ownedEarnedSkins
 		for _, id in EARNED_SKINS do
-			-- V3 could only ever hold Fire here.
-			if skins[id] == true and (version ~= 3 or id == "Fire") then
-				profile.ownedEarnedSkins[id] = true
+			-- V3 could only ever hold Fire here. All of these were earned: a pass was never saved.
+			if type(skins) == "table" and skins[id] == true and (version ~= 3 or id == "Fire") then
+				profile.copies, profile.grants =
+					Collection.grant(profile.copies, profile.grants, profile.userId, id, "Earned")
 			end
+		end
+	else
+		profile.copies = Collection.read(stored.copies)
+		profile.grants, profile.tradeReceipts, profile.trade = {}, {}, nil
+		for id, origin in (if type(stored.grants) == "table" then stored.grants else {}) :: { [any]: any } do
+			if type(id) == "string" then
+				profile.grants[id] = origin
+			end
+		end
+		for id, receipt in
+			(if type(stored.tradeReceipts) == "table" then stored.tradeReceipts else {}) :: { [any]: any }
+		do
+			if type(id) == "string" and type(receipt) == "table" and type(receipt.at) == "number" then
+				profile.tradeReceipts[id] = { state = tostring(receipt.state), at = receipt.at }
+			end
+		end
+		local trade = stored.trade
+		if type(trade) == "table" and type(trade.id) == "string" and type(trade.out) == "table" then
+			profile.trade = { id = trade.id, out = table.clone(trade.out), applied = trade.applied == true }
 		end
 	end
 	-- V4 had no Taunt Roles or challenges: they start empty and nothing else changes.
-	if version == ProfileRules.VERSION then
+	if version >= 5 then
 		-- Every role is kept, also one this version has never heard of: an older server must not take away
 		-- what a newer one sold.
 		for _, name in { "ownedTaunts", "ownedCircles", "ownedWeapons" } do
@@ -147,7 +179,7 @@ function ProfileRules.read(stored: any): Profile?
 		end
 		profile.challenges = ChallengeRules.read(stored.challenges)
 		for name, value in stored do
-			if (profile :: any)[name] == nil and type(name) == "string" then
+			if (profile :: any)[name] == nil and type(name) == "string" and name ~= "ownedEarnedSkins" then
 				(profile :: any)[name] = value -- the same for whole fields
 			end
 		end
@@ -163,6 +195,11 @@ function ProfileRules.read(stored: any): Profile?
 			if Catalog.find(slot, stored.preferences[slot]) then
 				(profile.preferences :: any)[slot] = stored.preferences[slot]
 			end
+		end
+		-- Whoever wore a skin before there were gemstones wears the one that belongs to it.
+		local gem = Collection.PAIRS[profile.preferences.skin]
+		if version < 6 and gem then
+			profile.preferences.gem = gem
 		end
 	end
 	if type(stored.awardReceipts) == "table" then
@@ -203,25 +240,154 @@ function ProfileRules.read(stored: any): Profile?
 	return profile
 end
 
--- Everything owned: bought or won (saved) plus the game passes Roblox has confirmed (never saved).
+-- Everything owned: bought or won (saved) plus the game passes Roblox has confirmed (never saved). A pass is
+-- a right to wear the skin and stays with the account whatever happens to the copy that came with it.
+-- What is on hold for a trade belongs to nobody until that is over.
 function ProfileRules.owned(profile: Profile?, passes: { [string]: boolean }, preview: boolean): Catalog.Owned
 	local items = table.clone(passes)
 	if profile then
-		for _, list in
-			{ profile.ownedWeapons, profile.ownedEarnedSkins, profile.ownedTaunts, profile.ownedCircles }
-		do
+		for _, list in { profile.ownedWeapons, profile.ownedTaunts, profile.ownedCircles } do
 			for id, has in list do
 				items[id] = items[id] or has
+			end
+		end
+		for _, copy in profile.copies do
+			if not copy.hold then
+				items[copy.item] = true
 			end
 		end
 	end
 	return { wins = if profile then profile.lifetimeWins else 0, items = items, preview = preview }
 end
 
+-- The copies that come with a game pass, once per account. nil when there is nothing to give.
+function ProfileRules.licence(profile: Profile, passes: { [string]: boolean }): Profile?
+	local copy: Profile? = nil
+	for skin, has in passes do
+		if has and Collection.PAIRS[skin] and not profile.grants[skin] then
+			local new = copy or table.clone(profile)
+			new.copies, new.grants = Collection.grant(new.copies, new.grants, profile.userId, skin, "Paid")
+			copy = new
+		end
+	end
+	return copy
+end
+
+-- ---------------------------------------------------------------- trades: one save's half of each step
+
+-- Puts the outgoing copies on hold. `items` is what the deal says they are; a save that disagrees refuses.
+function ProfileRules.reserve(
+	profile: Profile,
+	tradeId: string,
+	out: { string },
+	items: Collection.Copies
+): (Profile?, string)
+	if profile.trade then
+		return nil, if profile.trade.id == tradeId then "" else "Busy"
+	elseif profile.tradeReceipts[tradeId] then
+		return nil, "Over"
+	end
+	local copy = table.clone(profile)
+	copy.copies = table.clone(profile.copies)
+	for _, id in out do
+		local mine, said = profile.copies[id], items[id]
+		if
+			not mine
+			or not said
+			or mine.hold
+			or mine.item ~= said.item
+			or mine.origin ~= said.origin
+			or Collection.refusal(mine, true) ~= nil
+		then
+			return nil, "Gone"
+		end
+		local held = table.clone(mine)
+		held.hold = tradeId
+		copy.copies[id] = held
+	end
+	copy.trade = { id = tradeId, out = table.clone(out), applied = false }
+	return copy, ""
+end
+
+-- Gives up what was on hold and takes in the other side's, still on hold. Only ever from a hold of this very
+-- trade, so a late repeat finds nothing to do.
+function ProfileRules.applyTrade(
+	profile: Profile,
+	tradeId: string,
+	incoming: { string },
+	items: Collection.Copies
+): Profile?
+	local trade = profile.trade
+	if not trade or trade.id ~= tradeId or trade.applied then
+		return nil
+	end
+	local copy = table.clone(profile)
+	copy.copies = table.clone(profile.copies)
+	for _, id in trade.out do
+		copy.copies[id] = nil
+	end
+	for _, id in incoming do
+		local item = table.clone(items[id])
+		item.hold = tradeId
+		copy.copies[id] = item
+	end
+	copy.trade = { id = tradeId, out = trade.out, applied = true }
+	return copy
+end
+
+function ProfileRules.hasApplied(profile: Profile, tradeId: string): boolean
+	local receipt = profile.tradeReceipts[tradeId]
+	return (profile.trade ~= nil and profile.trade.id == tradeId and profile.trade.applied)
+		or (receipt ~= nil and receipt.state == "COMMITTED")
+end
+
+-- The deal is over: holds off, a receipt kept, and nothing worn that is no longer there.
+function ProfileRules.releaseTrade(profile: Profile, tradeId: string, state: string, now: number): Profile?
+	local trade = profile.trade
+	if not trade or trade.id ~= tradeId or (state == "COMMITTED") ~= trade.applied then
+		return nil
+	end
+	local copy = table.clone(profile)
+	copy.copies = {}
+	for id, item in profile.copies do
+		if item.hold == tradeId then
+			item = table.clone(item)
+			item.hold = nil
+		end
+		copy.copies[id] = item
+	end
+	copy.trade = nil
+	copy.tradeReceipts = { [tradeId] = { state = state, at = now } }
+	for id, receipt in profile.tradeReceipts do
+		if now - receipt.at < ProfileRules.TRADE_KEEP_SECONDS then
+			copy.tradeReceipts[id] = receipt
+		end
+	end
+	return ProfileRules.tidy(copy)
+end
+
+-- Takes off a skin or gemstone whose last copy has gone. A skin from a game pass can still be worn.
+function ProfileRules.tidy(profile: Profile): Profile
+	local worn = table.clone(profile.preferences)
+	for _, slot in { "skin", "gem" } do
+		local item = (worn :: any)[slot]
+		if
+			Collection.kindOf(item)
+			and Collection.count(profile.copies, item) == 0
+			and not (slot == "skin" and profile.grants[item] == "Paid")
+		then
+			(worn :: any)[slot] = (Catalog.default :: any)[slot]
+		end
+	end
+	local copy = table.clone(profile)
+	copy.preferences = worn
+	return copy
+end
+
 -- Settles one round for one person, once, however often it is retried. The receipt records what was really given, so a
 -- replay reports the same thing even if the player owns more by then.
--- A rare skin replaces the trophies, never the lifetime wins or the King's Foot bonus. Someone who already
--- has it gets trophies. Losing can still pay the bonus, and always decides Call of the Wild.
+-- A rare skin (with its gemstone) replaces the trophies, never the lifetime wins or the King's Foot bonus. Someone who was
+-- given it before gets trophies, also when they have traded it away since. Losing can still pay the bonus, and always decides Call of the Wild.
 function ProfileRules.award(
 	profile: Profile,
 	award: Award,
@@ -245,7 +411,7 @@ function ProfileRules.award(
 	end
 	local skin: string? = nil
 	if amount > 0 and award.candidate ~= "Trophies" then
-		if not (profile.ownedEarnedSkins[award.candidate] or passes[award.candidate]) then
+		if not (profile.grants[award.candidate] or passes[award.candidate]) then
 			skin = award.candidate
 		end
 	end
@@ -253,8 +419,8 @@ function ProfileRules.award(
 	copy.lifetimeWins += amount
 	copy.trophies += trophies
 	if skin then
-		copy.ownedEarnedSkins = table.clone(profile.ownedEarnedSkins)
-		copy.ownedEarnedSkins[skin] = true
+		copy.copies, copy.grants =
+			Collection.grant(profile.copies, profile.grants, profile.userId, skin, "Earned")
 	end
 	copy.awardReceipts[roundId] = {
 		amount = amount,
@@ -275,7 +441,7 @@ local function shelf(id: any): (string?, number)
 		{
 			weapon = "ownedWeapons",
 			circle = "ownedCircles",
-			skin = "ownedEarnedSkins",
+			skin = "grants",
 			taunt = "ownedTaunts",
 		} :: { [string]: string }
 	do
@@ -287,8 +453,8 @@ local function shelf(id: any): (string?, number)
 	return nil, 0
 end
 
--- Spends trophies on the Flamethrower, the Fire skin or a Taunt Role. Owning it is the permanent proof of purchase,
--- so a repeat is free.
+-- Spends trophies on anything the shop sells for them. Having it is the permanent proof of purchase, so a
+-- repeat is free. A skin comes with its gemstone, for one price, once per account.
 function ProfileRules.buy(profile: Profile, id: any, operationId: string, now: number): (Profile?, string)
 	local key, price = shelf(id)
 	if not key then
@@ -302,9 +468,14 @@ function ProfileRules.buy(profile: Profile, id: any, operationId: string, now: n
 	end
 	local copy = table.clone(profile)
 	copy.trophies -= price
-	local list = table.clone((profile :: any)[key])
-	list[id] = true
-	(copy :: any)[key] = list
+	if key == "grants" then
+		copy.copies, copy.grants =
+			Collection.grant(profile.copies, profile.grants, profile.userId, id, "Earned")
+	else
+		local list = table.clone((profile :: any)[key])
+		list[id] = true
+		(copy :: any)[key] = list
+	end
 	copy.purchaseReceipts = table.clone(profile.purchaseReceipts)
 	copy.purchaseReceipts[operationId] = { item = id, trophies = price, at = now }
 	return copy, "Bought"
