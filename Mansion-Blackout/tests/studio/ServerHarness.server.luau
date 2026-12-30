@@ -44,6 +44,7 @@ local function faults(list)
 		if
 			not string.find(text, "Authentication required")
 			and not string.find(text, "failed to load, assetId")
+			and not string.find(text, "Context.StarterScript", 1, true) -- Roblox's own menus
 		then
 			table.insert(real, text)
 		end
@@ -2602,10 +2603,13 @@ local function crew()
 		)
 		local tally = {}
 		for index, hider in hiders do
+			if phase() ~= "HuntPhase" then
+				break
+			end
 			put(hider, -16, 0, -1, -20, -1)
 			task.wait(0.4)
 			local before = Round.beastHealth()
-			for _ = 1, if index == 4 then 1 else 4 do
+			for _ = 1, 6 do -- one more than anybody has
 				tell(hider, "key", "RoleB")
 				task.wait(0.72)
 				if phase() ~= "HuntPhase" then
@@ -2615,9 +2619,9 @@ local function crew()
 			table.insert(tally, before - (if phase() == "HuntPhase" then Round.beastHealth() else 0))
 			put(hider, 20 + index * 3, 0, -20)
 		end
-		check("3+3+3+1 is a knockout", waitFor(2, function()
+		check("five punches each: two Hiders are a knockout", waitFor(2, function()
 			return phase() == "RoundEnd"
-		end) and table.concat(tally, "+") == "3+3+3+1", table.concat(tally, "+"))
+		end) and table.concat(tally, "+") == "5+5", table.concat(tally, "+"))
 		task.wait(2)
 		s = state(hiders[4])
 		check(

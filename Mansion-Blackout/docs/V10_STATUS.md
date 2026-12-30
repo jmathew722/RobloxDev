@@ -2,12 +2,15 @@
 
 Branch `V10`, from V9 `914e0c9`. The specification is in `docs/v10/`. Nothing here has been published.
 
+V9 is live as version 21. V10 is ready to publish by hand: [V10_RELEASE_NOTES.md](V10_RELEASE_NOTES.md).
+
 | Stage | State |
 |---|---|
 | 00 Audit | done |
-| 01–06 Fist, Scream, Punch, Angel wings, Slow, indoors | written, rule tests pass; Studio next |
-| 07 House | written, map check passes; Studio next |
-| 08–09 Integration, full regression | to do |
+| 01–06 Fist, Scream, Punch, Angel wings, Slow, indoors | done |
+| 07 House | done: [V10_MATERIALS.md](V10_MATERIALS.md) |
+| 08 Integration | done; a real phone, a gamepad and a live server not tried; three tests for several people to repeat once Studio is signed in |
+| 09 Tests and release | done: [V10_TEST_RESULTS.md](V10_TEST_RESULTS.md), [v10/ACCEPTANCE.md](v10/ACCEPTANCE.md) |
 
 ## Before and after
 
@@ -29,3 +32,5 @@ Branch `V10`, from V9 `914e0c9`. The specification is in `docs/v10/`. Nothing he
 - **A miss costs nothing.** The brief says to keep an existing rule; since V5 only punches that land are counted.
 - **The King's Challenge still needs aim.** It shares the punch code, but V10 does not mention it.
 - **The Fist has no attack button.** It hits by touch all through the hunt, so "holding attack" is having it equipped.
+- **What an Angel looks through is clear as a whole.** Roblox fades only the solid part of a plant or sofa; the leaves and cushions now follow. The outer walls never fade.
+- **Two Hiders can now knock out the Beast**, where it took four. It follows from five punches each; the Beast's health was not asked for and stays 10.
