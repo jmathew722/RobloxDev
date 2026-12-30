@@ -43,6 +43,11 @@ Manifest.cues = {
 	Alert = { id = SONAR, volume = 0.6, speed = 1.3 },
 	AngelBorn = { id = SONAR, volume = 0.6, speed = 1.9 },
 	Shield = { id = SONAR, volume = 0.55, speed = 1.7 },
+	BombSet = { id = 9119421599, volume = 0.5, speed = 1.2 },
+	Blast = { id = 9119421599, volume = 0.8, speed = 0.5 },
+	FlashSet = { id = SONAR, volume = 0.45, speed = 1.45 },
+	FlashPop = { id = 9119421596, volume = 0.5, speed = 1.6 },
+	Fizzle = { id = 9119421596, volume = 0.3, speed = 0.8 },
 	RobotAim = { id = 136924498052589, volume = 0.25, stop = 0.4 },
 	Countdown = { id = 136924498052589, volume = 0.3, stop = 2.9 }, -- beeps at 0, 1 and 2 s
 	Release = { id = 1839895012, volume = 0.6 },

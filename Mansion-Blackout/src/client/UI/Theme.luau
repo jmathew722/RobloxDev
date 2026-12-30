@@ -12,6 +12,7 @@ local Theme = {
 	title = Enum.Font.Bodoni,
 	body = Enum.Font.GothamMedium,
 	reducedFlashes = false,
+	softFlash = false, -- a Flashbang whites out in grey instead
 }
 
 function Theme.make(class: string, properties: { [string]: any }): Instance

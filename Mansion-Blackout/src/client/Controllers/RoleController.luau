@@ -33,6 +33,7 @@ RoleController.onNote = nil :: ((string) -> ())?
 
 local sequence = 0
 local readyForLaunch = false -- the first press has been let go
+local askedAt = 0 -- a device was asked for and the answer is still on its way
 
 -- The state, when it belongs to the round and role on screen.
 local function current(): Types.RoleState?
@@ -169,6 +170,15 @@ function RoleController.buttons(): { Button }
 		)
 		throw.pips, throw.pipsOf = state.injector.hits, Config.InjectorHits
 		return { throw }
+	elseif state.taunt == "SelfDestruct" then
+		local plant = button("Plant", if state.bombSpent then "USED" else "BLAST", 0, 1)
+		plant.activeUntil, plant.activeLength = state.plantedUntil, Config.BombFuseSeconds
+		plant.enabled = not state.bombSpent
+		return { plant }
+	elseif state.taunt == "Flashbang" then
+		local flash = button("Flash", if state.flashSpent then "USED" else "FLASH", 0, 1)
+		flash.enabled = not state.flashSpent
+		return { flash }
 	elseif state.taunt == "Angel" then
 		if not state.armed then
 			return { button("Arm", "ARM", 0, 1) }
@@ -194,11 +204,22 @@ function RoleController.press(id: string)
 		local key = if RoleController.candidate then RoleController.candidate() else nil
 		send(id, if key then { target = key } else nil)
 		return
+	end
+	local state = current()
+	if state and (id == "Plant" or id == "Flash") then
+		if id == "Plant" and state.bombSpent then
+			if ClientState.now() >= state.plantedUntil and RoleController.onNote then
+				RoleController.onNote("Self-Destruct already used this round.")
+			end
+		elseif not (id == "Flash" and state.flashSpent) and os.clock() - askedAt > 1 then
+			askedAt = os.clock()
+			send(id)
+		end
+		return
 	elseif id ~= "Inject" then
 		send(id)
 		return
 	end
-	local state = current()
 	if not state then
 		return
 	elseif state.injector.state == "Aiming" then
@@ -235,6 +256,7 @@ function RoleController.init()
 			readyForLaunch = false -- a button held through a change of role does nothing new
 		end
 		RoleController.state = state
+		askedAt = 0
 		if state.note and RoleController.onNote then
 			RoleController.onNote(state.note)
 		end

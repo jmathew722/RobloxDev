@@ -15,7 +15,9 @@ local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
 local Rig = require(script.Parent.Parent.Rig)
+local Rings = require(script.Parent.Parent.Rings)
 local Theme = require(script.Parent.Parent.UI.Theme)
+local FieldController = require(script.Parent.FieldController)
 local HUDController = require(script.Parent.HUDController)
 local RoleController = require(script.Parent.RoleController)
 local SoundController = require(script.Parent.SoundController)
@@ -27,16 +29,7 @@ local GOLD, GREEN, RED =
 local PEARL = Color3.fromRGB(240, 244, 255)
 local folder: Folder
 
-local function part(size: Vector3, color: Color3, transparency: number?): Part
-	local item = Instance.new("Part")
-	item.Anchored = true
-	item.CanCollide, item.CanQuery, item.CanTouch, item.CastShadow = false, false, false, false
-	item.Material = Enum.Material.Neon
-	item.Color = color
-	item.Size = size
-	item.Transparency = transparency or 0
-	return item
-end
+local part, newRing = Rings.part, Rings.new
 
 local function floorOf(root: BasePart): Vector3
 	local humanoid = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
@@ -78,26 +71,10 @@ end
 
 -- ---------------------------------------------------------------- rings on the floor
 
-type Ring = { parts: { Part }, radius: number }
-
-local function newRing(radius: number, count: number, cover: number, color: Color3, thickness: number): Ring
-	local parts = {}
-	for index = 1, count do
-		parts[index] = part(Vector3.new(2 * math.pi * radius / count * cover, 0.08, thickness), color, 0.15)
-	end
-	return { parts = parts, radius = radius }
-end
+type Ring = Rings.Ring
 
 local function placeRing(ring: Ring, centre: Vector3?, turn: number)
-	local count = #ring.parts
-	for index, item in ring.parts do
-		if centre then
-			local angle = index / count * 2 * math.pi + turn
-			local at = centre + Vector3.new(math.cos(angle), 0, math.sin(angle)) * ring.radius
-			item.CFrame = CFrame.lookAt(at, centre)
-		end
-		item.Parent = if centre then folder else nil
-	end
+	Rings.place(ring, centre, turn, folder)
 end
 
 -- ---------------------------------------------------------------- wings
@@ -392,6 +369,19 @@ local POSES: { [string]: (number) -> Rig.Pose } = {
 			lean = -0.2,
 		}
 	end,
+	-- Arms wrapped tight round something, and shaking harder as it runs out.
+	Brace = function(t)
+		local shake = if Theme.reducedFlashes then 0 else math.sin(os.clock() * 24) * 0.05 * t
+		return {
+			right = { raise = 1.15 + shake, out = -0.45 },
+			left = { raise = 1.15 - shake, out = -0.45 },
+			lean = 0.3,
+		}
+	end,
+	Place = function(t)
+		local down = math.sin(t * math.pi)
+		return { right = { raise = 0.9 * down }, left = { raise = -0.2 }, lean = 0.6 * down }
+	end,
 	Hover = function(_t)
 		local sway = math.sin(os.clock() * 1.8) * 0.08
 		return {
@@ -649,7 +639,13 @@ local function drawMarkers()
 		local best = Config.ProtectRadius
 		for _, person in s.marks or {} do
 			local root = Actors.root(person.key)
-			if person.role == "Hider" and root and mine and not shields[person.key] then
+			if
+				person.role == "Hider"
+				and root
+				and mine
+				and not shields[person.key]
+				and person.key ~= FieldController.planter() -- nothing can save them now
+			then
 				local distance = (root.Position - mine.Position).Magnitude
 				if distance <= best then
 					best, RoleEffects.candidate = distance, person.key
@@ -822,6 +818,10 @@ local function hears(data: any)
 		if root then
 			burst(root.Position, RED, 8)
 		end
+	elseif kind == "Plant" then
+		act(data.key, "Brace", Config.BombFuseSeconds)
+	elseif kind == "Flash" then
+		act(data.key, "Place", 0.6)
 	elseif kind == "Armed" then
 		if root then
 			burst(root.Position + Vector3.new(0, 1, 0), PEARL, 8)
@@ -870,6 +870,12 @@ function RoleEffects.init()
 		return RoleEffects.candidate
 	end
 	remote(NetNames.RoleCue).OnClientEvent:Connect(hears)
+	remote(NetNames.FieldState).OnClientEvent:Connect(function(state: Types.FieldState)
+		local key = state.planter
+		if key and state.state ~= "Placed" and acts[key] and acts[key].name == "Brace" then
+			acts[key] = nil
+		end
+	end)
 	-- The Mini is sent the one Hider its alert found. The Beast's copy is drawn by ScanController.
 	remote(NetNames.ScanStart).OnClientEvent:Connect(function(grant: Types.ScanStart)
 		local s = ClientState.snapshot

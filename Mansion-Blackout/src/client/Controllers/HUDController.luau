@@ -22,6 +22,8 @@ local HUD = require(script.Parent.Parent.UI.HUD)
 local Theme = require(script.Parent.Parent.UI.Theme)
 local ActionsController = require(script.Parent.ActionsController)
 local EffectsController = require(script.Parent.EffectsController)
+local FieldController = require(script.Parent.FieldController)
+local MaskController = require(script.Parent.MaskController)
 local RoleController = require(script.Parent.RoleController)
 local SpectatorController = require(script.Parent.SpectatorController)
 local SoundController = require(script.Parent.SoundController)
@@ -119,24 +121,30 @@ local function rewardText(summary: Types.Summary, role: string): string
 	return text
 end
 
-local function resultText(summary: Types.Summary, role: string, status: string): string
+local function resultText(summary: Types.Summary, role: string, status: string, cause: string?): string
 	local you = "You watched this one from the lobby."
 	if role == "Seeker" then
 		you = if summary.knockout
-			then "Ten punches knocked you out."
+			then (if summary.blast
+				then "A Self-Destruct finished you off."
+				else "Ten punches knocked you out.")
 			else `You were the Beast and tagged {summary.tags}.`
 	elseif role == "Mini" then
 		you = "You were the Mini Beast."
 	elseif role == "Angel" then
 		you = "You were an Angel for the Hiders."
 	elseif role == "Hider" then
-		you = if status == "Eliminated"
-			then "You were found."
+		you = if cause == "SelfSacrifice"
+			then (if summary.blast then "Your blast won it." else "You blew yourself up.")
+			elseif cause == "BlastCollateral" then "You were caught in a teammate's blast."
+			elseif status == "Eliminated" then "You were found."
 			elseif status == "Forfeited" then "You left play before the end."
 			elseif summary.outcome == "Aborted" then "You were a Hider."
 			else "You survived."
 	end
-	return `{summary.reason} {you}\nTagged {summary.tags}   Forfeited {summary.forfeits}   Survived {summary.survivors}   Hunt time {TimeFormat.clock(
+	local lost = summary.sacrifices + summary.collateral
+	local blown = if lost > 0 then `   Blown up {lost}` else ""
+	return `{summary.reason} {you}\nTagged {summary.tags}{blown}   Forfeited {summary.forfeits}   Survived {summary.survivors}   Hunt time {TimeFormat.clock(
 		summary.elapsed
 	)}\n{rewardText(summary, role)}`
 end
@@ -149,7 +157,7 @@ local WEAPON_HELP: { [string]: string } = {
 }
 
 local TOUCH_HELP: { [string]: string } = {
-	Gun = "Hold the right side of the screen to fire, and drag to aim. A tap fires once.",
+	Gun = "Hold the right side of the screen to fire, and drag the same thumb to aim.",
 	Flamethrower = "Hold the right side of the screen for 3 seconds to light the flame, and keep holding to burn.",
 }
 
@@ -161,6 +169,8 @@ end
 local TAUNT_HELP: { [string]: string } = {
 	ShoutSlap = "SCREAM doubles your speed for 5 seconds, but the Beast sees you for 3. Land up to 3 punches: ten from the team knock the Beast out.",
 	Angel = "Get near the Beast and press ARM. If it tags you within 15 seconds, you come back as a flying protector.",
+	SelfDestruct = `BLAST roots you for {Config.BombFuseSeconds} seconds, then explodes: you die, a Beast in the ring loses half its full health, and teammates in it die too. It slows the Beast, who sees you for the last {Config.BombWarnSeconds} seconds; a tag stops it. One use for the whole team.`,
+	Flashbang = `FLASH leaves a device that goes off in {Config.FlashFuseSeconds} seconds. In the double ring, the Beast sees black for {Config.FlashBlackSeconds} seconds and everyone else, you too, sees white for {Config.FlashWhiteSeconds}. One each per round.`,
 	Extractor = "First press aims, second press throws. Land 3 syringes on the Beast first and you become the Mini Beast.",
 }
 
@@ -248,6 +258,7 @@ function HUDController.refreshStore()
 	end
 	store.heading.Visible = menu ~= "Loadout"
 	store.heading.Text = SHELF[menu or ""] or ""
+	store.shelf.Visible = storeTab == "taunt"
 	for _, card in store.cards do
 		card.frame.Visible = card.slot == storeTab
 		local item: Catalog.Item = card.item
@@ -264,11 +275,13 @@ function HUDController.refreshStore()
 			action, enabled = `Locked: {math.min(profile.lifetimeWins, item.wins)}/{item.wins}`, false
 		elseif item.trophies then
 			local short = profile.trophies < item.trophies
-			state = `{item.trophies} trophies, once`
+			state = if short and profile.state == "Ready"
+				then `{item.trophies} trophies. You have {profile.trophies}.`
+				else `{item.trophies} trophies, once`
 			enabled = profile.state == "Ready" and not short and not buying
 			action = if buying
 				then "Working..."
-				elseif short then `{profile.trophies}/{item.trophies} trophies`
+				elseif short then `Need {item.trophies - profile.trophies} more`
 				else `Buy: {item.trophies}`
 		elseif item.pass then
 			local pass = profile.passes[item.id]
@@ -394,7 +407,7 @@ local function showResults(new: Types.Snapshot)
 		local skin = if saved and saved.roundId == new.roundId then saved.skin else nil
 		showCard(
 			if skin then `{string.upper(skin)} BEAST UNLOCKED` else OUTCOMES[summary.outcome],
-			resultText(summary, new.role, new.status),
+			resultText(summary, new.role, new.status, new.cause),
 			math.max(1, new.deadline - ClientState.now())
 		)
 		resultsFor = new.roundId
@@ -556,7 +569,7 @@ local function render()
 			else ""}`
 	elseif s.phase == "HuntPhase" then
 		ui.status.Text =
-			`{if s.status == "Eliminated" then "You were found" else "Round in progress"}: {TimeFormat.clock(
+			`{if s.status == "Eliminated" then "You are out" else "Round in progress"}: {TimeFormat.clock(
 				left
 			)}, {s.hidersActive}/{s.hidersTotal} hiding`
 	else
@@ -603,9 +616,12 @@ local function render()
 		alertUntil = if tier > alertTier then clock + 2 else 0
 		alertTier = tier
 	end
+	local field, fieldColor = FieldController.warning()
 	if frozen > 0 then
 		ui.alert.Text = `FROZEN • {string.format("%.1f", frozen)}s`
 		ui.alert.TextColor3 = Theme.ice
+	elseif field then
+		ui.alert.Text, ui.alert.TextColor3 = field, fieldColor
 	elseif sweeping then
 		ui.alert.Text = "ROOM SWEEP: GET OUT OF THIS ROOM"
 		ui.alert.TextColor3 = Color3.fromRGB(255, 110, 110)
@@ -638,6 +654,10 @@ local function render()
 	if clock >= feedbackUntil then
 		ui.feedback.Text = ""
 	end
+	-- Under a Flashbang nothing is left but the buttons: words could point at someone.
+	if MaskController.isOn() then
+		ui.notice.Visible, ui.card.Visible, ui.alert.Text = false, false, ""
+	end
 end
 
 -- Sized from the space the HUD really has (below the top bar, inside the notches), so phones stay
@@ -668,6 +688,7 @@ local function connectOptions()
 		buttons.Sound.Text = `Sound: {if SoundController.isEnabled() then "on" else "off"}`
 		buttons.Lines.Text = `Beast outlines: {if thick then "thick" else "normal"}`
 		buttons.Flashes.Text = `Pulsing effects: {if Theme.reducedFlashes then "off" else "on"}`
+		buttons.Soft.Text = `Flashbang whiteout: {if Theme.softFlash then "soft grey" else "white"}`
 		buttons.Size.Text = `Text and panels: {if large then "large" else "normal"}`
 	end
 	refresh()
@@ -682,6 +703,10 @@ local function connectOptions()
 	end)
 	buttons.Flashes.Activated:Connect(function()
 		Theme.reducedFlashes = not Theme.reducedFlashes
+		refresh()
+	end)
+	buttons.Soft.Activated:Connect(function()
+		Theme.softFlash = not Theme.softFlash
 		refresh()
 	end)
 	buttons.Size.Activated:Connect(function()
@@ -921,7 +946,15 @@ function HUDController.init()
 	end)
 	remote(NetNames.EliminationNotice).OnClientEvent:Connect(function(notice)
 		if notice.roundId == ClientState.snapshot.roundId then
-			if notice.status == "Eliminated" and ClientState.snapshot.role ~= "Angel" then
+			if notice.cause == "SelfSacrifice" then
+				showCard("YOU BLEW YOURSELF UP", "You can watch the rest of the round.", 3)
+			elseif notice.cause == "BlastCollateral" then
+				showCard(
+					"CAUGHT IN THE BLAST",
+					"It was a Self-Destruct. You can watch the rest of the round.",
+					3
+				)
+			elseif notice.status == "Eliminated" and ClientState.snapshot.role ~= "Angel" then
 				showCard("YOU WERE FOUND", "The Beast tagged you. You can watch the rest of the round.", 3)
 			else
 				showCard("YOU ARE OUT", "You left play, so this round counts as a forfeit.", 5)

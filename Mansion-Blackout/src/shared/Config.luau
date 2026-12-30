@@ -22,6 +22,7 @@ return {
 	ProximityVertical = 8,
 
 	GunCooldownSeconds = 1 / 3, -- exactly three shots a second
+	GunLateSeconds = 0.05, -- one this late keeps the rhythm of the last
 	GunEarlySeconds = 0.15, -- a request this early waits its turn, so network jitter loses no shots
 	MaxShotDistance = 90,
 	HitboxInflation = 0.75,

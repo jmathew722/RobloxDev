@@ -164,25 +164,50 @@ function InputController.init(buttons: { [string]: GuiButton }, handlers: Handle
 	roles(buttons)
 
 	-- Holding the attack repeats it; it stops on release, lost focus, or the end of the hunt.
-	local holding = false
-	local function hold()
-		holding = true
-		handlers.attack()
+	-- A thumb on the screen and a button are two ways to hold the one trigger: letting go of either leaves
+	-- the other, and both together still fire once.
+	local held: { [string]: boolean } = {}
+	local function hold(source: string)
+		if not next(held) then
+			handlers.attack()
+		end
+		held[source] = true
 	end
-	attack.Pressed:Connect(hold)
-	local function letGo()
-		if holding then
-			holding = false
+	local function letGo(source: string?)
+		if not next(held) then
+			return
+		elseif source then
+			held[source] = nil
+		else
+			held = {}
+		end
+		if not next(held) then
 			handlers.release()
 		end
 	end
-	attack.Released:Connect(letGo)
-	HoldFireController.init(hold, letGo, handlers.attack)
+	attack.Pressed:Connect(function()
+		if not typing() then
+			hold("Button")
+		end
+	end)
+	attack.Released:Connect(function()
+		letGo("Button")
+	end)
+	HoldFireController.init(function()
+		hold("Screen")
+	end, function()
+		letGo("Screen")
+	end)
 	sweep.Pressed:Connect(unlessTyping(handlers.sweep))
 	scan.Pressed:Connect(unlessTyping(handlers.scan))
-	UserInputService.WindowFocusReleased:Connect(letGo)
+	local function drop()
+		letGo()
+	end
+	UserInputService.WindowFocusReleased:Connect(drop)
+	UserInputService.TextBoxFocused:Connect(drop)
+	GuiService.MenuOpened:Connect(drop)
 	RunService.Heartbeat:Connect(function()
-		if holding then
+		if next(held) then
 			if ClientState.isHunting() then
 				handlers.attack()
 			else

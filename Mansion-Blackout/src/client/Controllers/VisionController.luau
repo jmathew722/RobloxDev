@@ -26,15 +26,19 @@ local active = false
 local lineScale = 1
 local broken: { [string]: boolean } = {} -- in the real map, this round
 local bubblesWereEnabled = true
+local hushed: { [string]: boolean } = {} -- who wants the chat bubbles away
 
-local function setBubbles(enabled: boolean)
+function VisionController.hush(reason: string, on: boolean)
 	-- Chat bubbles draw above ScreenGuis and would show Hiders through walls.
 	local bubbles = TextChatService:FindFirstChildOfClass("BubbleChatConfiguration")
-	if bubbles then
-		if not enabled then
+	local before = next(hushed) ~= nil
+	hushed[reason] = if on then true else nil
+	local after = next(hushed) ~= nil
+	if bubbles and before ~= after then
+		if after then
 			bubblesWereEnabled = bubbles.Enabled
 		end
-		bubbles.Enabled = enabled and bubblesWereEnabled
+		bubbles.Enabled = not after and bubblesWereEnabled
 	end
 end
 
@@ -97,7 +101,7 @@ local function start()
 	active = true
 	gui.Enabled = true
 	sinceUpdate = math.huge
-	setBubbles(false)
+	VisionController.hush("Sight", true)
 	RunService:BindToRenderStep(STEP_NAME, Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local ok, err = pcall(render, dt)
 		if not ok then
@@ -119,7 +123,7 @@ local function stop()
 	end
 	viewport.Visible = false
 	gui.Enabled = false
-	setBubbles(true)
+	VisionController.hush("Sight", false)
 end
 
 -- How many wall and furniture pieces are gone from the outline view.

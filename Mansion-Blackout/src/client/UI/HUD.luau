@@ -31,7 +31,7 @@ function HUD.build(playerGui: Instance)
 	local gui = Theme.make("ScreenGui", {
 		Name = "HUD",
 		ResetOnSpawn = false,
-		DisplayOrder = 10,
+		DisplayOrder = 12, -- the round's buttons stay up over a Flashbang (11)
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		Parent = playerGui,
 	}) :: ScreenGui
@@ -236,9 +236,9 @@ function HUD.build(playerGui: Instance)
 		Size = UDim2.new(1, -20, 0, 48),
 	})
 
-	local settings = drop("Options", 340, 212)
+	local settings = drop("Options", 340, 262)
 	local settingButtons: { [string]: TextButton } = {}
-	for index, name in { "Sound", "Lines", "Flashes", "Size" } do
+	for index, name in { "Sound", "Lines", "Flashes", "Soft", "Size" } do
 		settingButtons[name] = Theme.button(settings, name, {
 			Name = name,
 			Position = UDim2.fromOffset(10, 9 + (index - 1) * 50),

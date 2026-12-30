@@ -134,7 +134,9 @@ local function roleLooks(): { [string]: ActionButton.Look }
 		local look = timed(item.text, item.readyAt, item.length)
 		local active = item.activeUntil - now
 		if active > 0 then
-			look.text = if item.id == "Arm" then string.format("%.0f", math.ceil(active)) else item.text
+			look.text = if item.id == "Arm" or item.id == "Plant"
+				then string.format("%.0f", math.ceil(active))
+				else item.text
 			look.ring, look.ringColor = math.clamp(active / item.activeLength, 0, 1), Theme.brass
 			local inner = (item.innerUntil or 0) - now
 			look.inner = if inner > 0 then inner / (item.innerLength or 1) else nil

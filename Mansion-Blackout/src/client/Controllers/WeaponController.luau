@@ -91,7 +91,11 @@ function WeaponController.init()
 			return
 		end
 		-- The gun keeps its own steady count; an answer still on its way must not pull it back.
-		WeaponController.nextShotAt = math.max(WeaponController.nextShotAt, feedback.nextShotAt)
+		-- Nor push it on by the time the shot took to arrive: that would slow a held trigger by the network's
+		-- delay on every shot. Only a count that is really wrong is replaced.
+		if feedback.nextShotAt - WeaponController.nextShotAt > Config.GunCooldownSeconds then
+			WeaponController.nextShotAt = feedback.nextShotAt
+		end
 		WeaponController.nextDashAt = feedback.nextDashAt
 		WeaponController.nextSweepAt = feedback.nextSweepAt
 		if WeaponController.onResult then

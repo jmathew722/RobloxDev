@@ -45,37 +45,55 @@ function Store.build(gui: Instance, size: Vector2)
 		Font = Enum.Font.GothamBold,
 	})
 
+	-- The Taunt Roles are more than fit side by side: their shelf slides.
+	local shelf = Theme.make("ScrollingFrame", {
+		Name = "Shelf",
+		Position = UDim2.fromOffset(8, 54),
+		Size = UDim2.new(1, -16, 0, 220),
+		CanvasSize = UDim2.fromOffset(#Catalog.items.taunt * 180 - 4, 0),
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = Theme.brass,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Visible = false,
+		Parent = panel,
+	}) :: ScrollingFrame
+
 	local cards: { Card } = {}
 	for _, slot in Catalog.slots do
 		for index, item in Catalog.items[slot] do
-			local frame = Theme.frame(panel, {
+			local taunt = slot == "taunt"
+			local frame = Theme.frame(if taunt then shelf else panel, {
 				Name = `Item_{item.id}`,
-				Position = UDim2.fromOffset(8 + (index - 1) * 147, 54),
-				Size = UDim2.fromOffset(143, 216),
+				Position = if taunt
+					then UDim2.fromOffset((index - 1) * 180, 0)
+					else UDim2.fromOffset(8 + (index - 1) * 147, 54),
+				Size = if taunt then UDim2.fromOffset(176, 212) else UDim2.fromOffset(143, 216),
 				BackgroundColor3 = Theme.ink,
 				Visible = false,
 			})
 			task.spawn(Preview, frame, slot, item.id)
 			Theme.label(frame, item.name, 15, {
-				Position = UDim2.fromOffset(4, 80),
+				Position = UDim2.fromOffset(4, if taunt then 57 else 80),
 				Size = UDim2.new(1, -8, 0, 18),
 				Font = Enum.Font.GothamBold,
 			})
 			Theme.label(frame, item.blurb, 11, {
-				Position = UDim2.fromOffset(4, 98),
-				Size = UDim2.new(1, -8, 0, if slot == "taunt" then 54 else 40),
+				Position = UDim2.fromOffset(4, if taunt then 75 else 98),
+				Size = UDim2.new(1, -8, 0, if taunt then 76 else 40),
 				TextColor3 = Theme.muted,
 			})
 			local state = Theme.label(frame, "", 11, {
 				Name = "State",
-				Position = UDim2.fromOffset(4, if slot == "taunt" then 149 else 139),
-				Size = UDim2.new(1, -8, 0, if slot == "taunt" then 14 else 26),
+				Position = UDim2.fromOffset(4, if taunt then 151 else 139),
+				Size = UDim2.new(1, -8, 0, if taunt then 14 else 26),
 				TextColor3 = Theme.brass,
 			})
 			local button = Theme.button(frame, "", {
 				Name = "Action",
-				Position = UDim2.new(0, 5, 1, -50),
-				Size = UDim2.new(1, -10, 0, 45),
+				Position = UDim2.new(0, 5, 1, if taunt then -46 else -50),
+				Size = UDim2.new(1, -10, 0, if taunt then 42 else 45),
 				TextSize = 14,
 			})
 			table.insert(cards, { frame = frame, state = state, button = button, item = item, slot = slot })
@@ -116,6 +134,7 @@ function Store.build(gui: Instance, size: Vector2)
 		money = money,
 		heading = heading,
 		cards = cards,
+		shelf = shelf,
 		confirm = confirm,
 		question = question,
 		yes = yes,

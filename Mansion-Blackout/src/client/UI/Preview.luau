@@ -109,6 +109,23 @@ local function plain(parent: Instance, id: string)
 			CFrame.new(1, 2.7, 1.3) * CFrame.Angles(0, 0, 0.5),
 			Theme.muted
 		)
+	elseif id == "SelfDestruct" or id == "Flashbang" then
+		-- The same rings as in a round: a broken amber one, or two cyan ones and the device.
+		local bomb = id == "SelfDestruct"
+		local color = if bomb then Color3.fromRGB(255, 170, 60) else Color3.fromRGB(120, 230, 255)
+		for _, radius in if bomb then { 3.6 } else { 3.6, 3 } do
+			for index = 1, 24 do
+				local at = CFrame.Angles(0, index / 24 * 2 * math.pi, 0) * CFrame.new(0, 0.2, -radius)
+				block(parent, Vector3.new(if bomb then 0.5 else 0.95, 0.15, 0.25), at, color, neon)
+			end
+		end
+		if bomb then
+			block(parent, Vector3.new(1.3, 1.3, 0.8), CFrame.new(0, 3.1, 0.9), Color3.fromRGB(50, 52, 60))
+			block(parent, Vector3.new(0.5, 0.5, 0.1), CFrame.new(0, 3.1, 1.35), color, neon)
+		else
+			block(parent, Vector3.new(0.6, 1.2, 0.6), CFrame.new(1.9, 0.8, 1.2), Color3.fromRGB(70, 74, 84))
+			block(parent, Vector3.new(0.66, 0.3, 0.66), CFrame.new(1.9, 1.1, 1.2), color, neon)
+		end
 	end
 end
 
@@ -116,7 +133,7 @@ return function(parent: GuiObject, slot: string, id: string)
 	local view = Theme.make("ViewportFrame", {
 		Name = "Preview",
 		Position = UDim2.fromOffset(6, 6),
-		Size = UDim2.new(1, -12, 0, 72),
+		Size = UDim2.new(1, -12, 0, if slot == "taunt" then 50 else 72),
 		BackgroundColor3 = Theme.ink,
 		BorderSizePixel = 0,
 		Ambient = Color3.fromRGB(170, 170, 180),

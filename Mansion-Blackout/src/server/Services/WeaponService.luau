@@ -242,7 +242,9 @@ local function fire(actor: Actor, root: BasePart, roundId: string, aim: any, con
 	elseif context.now >= context.deadline then
 		return
 	end
-	ready.Fire = context.now + config.GunCooldownSeconds
+	-- Counted from when it was due if that was only just now, so jitter does not stretch the rhythm. After a
+	-- real pause it starts afresh: missed shots are never made up.
+	ready.Fire = math.max(ready.Fire, context.now - config.GunLateSeconds) + config.GunCooldownSeconds
 	local direction = Vector3.new(x, y, z)
 	local origin = head.Position
 	local params = ActorService.worldParams()
