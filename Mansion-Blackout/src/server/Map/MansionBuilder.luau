@@ -71,7 +71,7 @@ function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { B
 		part.Reflectance = SHEEN[box.color] or 0
 		if box.shape and string.sub(box.shape, 1, 4) == "leaf" then
 			CollectionService:AddTag(part, "Foliage") -- AmbientController lets these drift
-		elseif box.prefab == "nook" and box.kind == "trim" and box.material == "Fabric" then
+		elseif box.prefab == "nook" and box.kind == "trim" and box.material == "Carpet" then
 			CollectionService:AddTag(part, "Drape")
 		end
 		if box.kind == "trim" then

@@ -224,12 +224,12 @@ define("wardrobe", 6.4, 4, true, function()
 end)
 
 define("nook", 9, 4.6, true, function()
-	outlined(-1.6, 0, 2, 5.8, 11, 0.4, "curtain", "Fabric")
+	outlined(-1.6, 0, 2, 5.8, 11, 0.4, "curtain", "Carpet")
 	outlined(0, 11, 2, 9, 0.6, 0.6, "brass", "Metal")
 	solid(4.3, 0, 2, 0.4, 11, 0.5, "brass", "Metal", "cylinder")
 	for fold = 0, 9 do
 		local color = if fold % 2 == 0 then "curtain" else "curtain2"
-		post(-4.2 + fold * 0.58, 0.05, 2.12, 0.6, 10.9, color, "Fabric")
+		post(-4.2 + fold * 0.58, 0.05, 2.12, 0.6, 10.9, color, "Carpet")
 	end
 	for _, x in { -4.4, 4.4 } do
 		knob(x, 10.85, 2, 0.88, "brass")
@@ -267,7 +267,7 @@ local function vase(x: number, y: number, z: number)
 	post(x, y, z, 0.6, 0.7, "blueglaze", "SmoothPlastic")
 	post(x, y + 0.7, z, 0.35, 0.3, "blueglaze", "SmoothPlastic")
 	for _, bloom in { { -0.2, 1, 0.1 }, { 0.2, 1.05, -0.1 }, { 0, 1.25, 0.05 } } do
-		detail(x + bloom[1], y + bloom[2], z + bloom[3], 0.42, 0.42, 0.42, "bloom", "Fabric", "ball")
+		detail(x + bloom[1], y + bloom[2], z + bloom[3], 0.42, 0.42, 0.42, "bloom", "Carpet", "ball")
 	end
 end
 
@@ -330,8 +330,8 @@ define("rack", 8, 2.4, true, function()
 		post(-3 + index * 1.15, 3.25, 0.7, 0.65, 0.9 + (index % 2) * 0.5, color, "SmoothPlastic")
 	end
 	detail(-2, 5.85, 0.7, 2, 1.4, 0.7, "crate", "WoodPlanks")
-	detail(1, 5.85, 0.7, 2.2, 0.5, 0.7, "linen", "Fabric")
-	detail(1, 6.35, 0.7, 2, 0.5, 0.65, "fabric", "Fabric")
+	detail(1, 5.85, 0.7, 2.2, 0.5, 0.7, "linen", "Carpet")
+	detail(1, 6.35, 0.7, 2, 0.5, 0.65, "fabric", "Carpet")
 	post(3, 5.85, 0.7, 0.7, 1.3, "bottle", "Glass")
 end)
 
@@ -360,7 +360,7 @@ define("desk", 7, 3.4, false, function()
 			knob(x, 0.52 + row * 0.92, 1.52, 0.18, "brass")
 		end
 	end
-	detail(0, 3.5, 0.4, 2.6, 0.05, 1.7, "moss", "Fabric")
+	detail(0, 3.5, 0.4, 2.6, 0.05, 1.7, "moss", "Carpet")
 	detail(0.1, 3.55, 0.4, 1.1, 0.03, 1.3, "cream", "SmoothPlastic")
 	tableLamp(-2.6, 3.5, -0.7)
 	detail(2.5, 3.5, -0.5, 1.1, 0.25, 1.4, "book", "Leather")
@@ -373,7 +373,7 @@ define("table", 6, 4, false, function()
 	outlined(0, 0, 0, 1.2, 2.8, 1.2, "darkwood", "Wood", "cylinder")
 	post(0, 0, 0, 2.4, 0.35, "darkwood", "Wood")
 	post(0, 2.45, 0, 2, 0.35, "darkwood", "Wood")
-	detail(0, 3.2, 0, 5.9, 0.04, 1.4, "curtain", "Fabric")
+	detail(0, 3.2, 0, 5.9, 0.04, 1.4, "curtain", "Carpet")
 	vase(0, 3.24, 0)
 	for _, x in { -2, 2 } do
 		post(x, 3.24, 0.1, 0.8, 0.08, "cream", "SmoothPlastic")
@@ -388,7 +388,7 @@ define("longtable", 16, 4.6, false, function()
 		detail(x, 0, 0, 1.6, 0.4, 3.6, "darkwood", "Wood")
 	end
 	detail(0, 0.9, 0, 9.8, 0.5, 0.5, "darkwood", "Wood")
-	detail(0, 3.5, 0, 15.9, 0.04, 1.3, "curtain", "Fabric")
+	detail(0, 3.5, 0, 15.9, 0.04, 1.3, "curtain", "Carpet")
 	for _, x in { -4.5, 0, 4.5 } do
 		post(x, 3.54, 0, 0.7, 0.15, "brass", "Metal")
 		post(x, 3.69, 0, 0.16, 0.8, "brass", "Metal")
@@ -452,15 +452,15 @@ local function upholstered(
 	legs(width / 2 - 0.4, 1.3, 0.4, 0.4, "darkwood")
 end
 define("sofa", 8, 3.4, false, function()
-	upholstered(8, 0.8, 3, 4.6, "fabric", "fabric2", "Fabric")
-	detail(-2.6, 2.1, -0.05, 1.1, 1.1, 0.35, "curtain", "Fabric")
+	upholstered(8, 0.8, 3, 4.6, "fabric", "fabric2", "Carpet")
+	detail(-2.6, 2.1, -0.05, 1.1, 1.1, 0.35, "curtain", "Carpet")
 end)
 define("armchair", 3.8, 3.4, false, function()
 	upholstered(3.8, 0.75, 1, 5, "curtain", "curtain2", "Leather")
 end)
 
 define("screen", 7, 0.5, false, function()
-	outlined(0, 0.3, 0, 7, 7.2, 0.3, "fabric", "Fabric")
+	outlined(0, 0.3, 0, 7, 7.2, 0.3, "fabric", "Carpet")
 	for _, x in { -3.4, -1.13, 1.13, 3.4 } do
 		detail(x, 0, 0, 0.22, 7.7, 0.5, "darkwood", "Wood")
 	end
@@ -470,7 +470,7 @@ define("screen", 7, 0.5, false, function()
 			detail(x, y, 0, 2.04, 0.22, 0.42, "darkwood", "Wood")
 		end
 		for _, side in { -1, 1 } do
-			detail(x, 3.1, side * 0.17, 1.4, 3.6, 0.04, "fabric2", "Fabric")
+			detail(x, 3.1, side * 0.17, 1.4, 3.6, 0.04, "fabric2", "Carpet")
 			detail(x, 4.4, side * 0.2, 0.9, 0.9, 0.04, "brass", "Metal", "rollz")
 		end
 	end
@@ -542,15 +542,15 @@ end)
 define("plant", 2.8, 2.8, false, function()
 	outlined(0, 0, 0, 2.1, 1.7, 2.1, "clay", "Sandstone", "cylinder")
 	post(0, 1.7, 0, 2.4, 0.3, "clay", "Sandstone")
-	outlined(0, 2, 0, 2.2, 4.8, 2.2, "leaf", "LeafyGrass", "cylinder")
+	outlined(0, 2, 0, 2.2, 4.8, 2.2, "leaf", "Grass", "cylinder")
 	for index, y in { 2, 3.2, 4.4 } do
 		local color = if index % 2 == 0 then "leaf2" else "leaf"
-		detail(0, y, 0, 2.75, 2.75, 2.75, color, "LeafyGrass", "ball")
+		detail(0, y, 0, 2.75, 2.75, 2.75, color, "Grass", "ball")
 	end
 	for index = 0, 5 do
 		local angle = index * 2.4
 		local x, z = math.cos(angle) * 0.85, math.sin(angle) * 0.85
-		detail(x, 2.3 + index * 0.72, z, 1.3, 1.3, 1.3, "leaf2", "LeafyGrass", "ball")
+		detail(x, 2.3 + index * 0.72, z, 1.3, 1.3, 1.3, "leaf2", "Grass", "ball")
 	end
 	-- Long leaves, hanging outwards all the way round.
 	for index = 0, 8 do
@@ -566,7 +566,7 @@ define("plant", 2.8, 2.8, false, function()
 			0.1,
 			1.5,
 			color,
-			"Fabric",
+			"Carpet",
 			`leaf:{yaw}:{24 + (index % 3) * 8}`
 		)
 	end
@@ -574,15 +574,15 @@ end)
 
 define("hedge", 9, 2.4, false, function()
 	outlined(0, 0, 0, 9, 1.2, 2.4, "clay", "Brick")
-	outlined(0, 1.2, 0, 8.7, 6.3, 2, "leaf", "LeafyGrass")
+	outlined(0, 1.2, 0, 8.7, 6.3, 2, "leaf", "Grass")
 	detail(0, 0.95, 0, 9.2, 0.3, 2.6, "stone", "Limestone")
 	for index = 0, 7 do
 		local x = -3.8 + index * 1.08
 		local color = if index % 2 == 0 then "leaf2" else "leaf"
-		detail(x, 6.7, 0, 1.6, 1.6, 1.6, color, "LeafyGrass", "ball")
+		detail(x, 6.7, 0, 1.6, 1.6, 1.6, color, "Grass", "ball")
 		for _, side in { -1, 1 } do
 			local y = 1.6 + ((index * 5 + side + 1) % 7) * 0.65
-			detail(x, y, side * 0.5, 1.5, 1.5, 1.5, "leaf2", "LeafyGrass", "ball")
+			detail(x, y, side * 0.5, 1.5, 1.5, 1.5, "leaf2", "Grass", "ball")
 		end
 	end
 end)
@@ -606,12 +606,12 @@ end)
 define("mannequin", 2.2, 2.2, false, function()
 	outlined(0, 0, 0, 0.35, 2.4, 0.35, "brass", "Metal", "cylinder")
 	post(0, 0, 0, 1.9, 0.2, "darkwood", "Wood")
-	outlined(0, 2.4, 0, 1.6, 2.7, 1.1, "linen", "Fabric")
-	detail(0, 4.35, 0, 2.1, 1, 1, "linen", "Fabric", "rollx")
+	outlined(0, 2.4, 0, 1.6, 2.7, 1.1, "linen", "Carpet")
+	detail(0, 4.35, 0, 2.1, 1, 1, "linen", "Carpet", "rollx")
 	solid(0, 5.1, 0, 0.45, 0.7, 0.45, "darkwood", "Wood", "cylinder")
 	knob(0, 5.7, 0, 0.6, "brass")
-	post(0, 1.6, 0, 1.9, 1, "curtain", "Fabric")
-	detail(0, 3.3, 0, 1.7, 0.35, 1.2, "brass", "Fabric")
+	post(0, 1.6, 0, 1.9, 1, "curtain", "Carpet")
+	detail(0, 3.3, 0, 1.7, 0.35, 1.2, "brass", "Carpet")
 end)
 
 define("bench", 7, 2, true, function()
@@ -620,7 +620,7 @@ define("bench", 7, 2, true, function()
 		outlined(x, 0, 0, 0.6, 1.3, 1.6, "darkwood", "Wood")
 	end
 	detail(0, 0.5, 0, 4.8, 0.3, 0.3, "darkwood", "Wood")
-	detail(0, 1.65, 0, 6.6, 0.3, 1.8, "curtain", "Fabric")
+	detail(0, 1.65, 0, 6.6, 0.3, 1.8, "curtain", "Carpet")
 	for _, x in { -2, 0, 2 } do
 		detail(x, 1.88, 0, 0.16, 0.16, 0.16, "brass", "Metal", "ball")
 	end
@@ -634,7 +634,7 @@ define("pew", 10, 2.2, false, function()
 		detail(x, 3.3, 0, 0.45, 0.45, 2.2, "wood", "Wood", "rollz")
 	end
 	detail(0, 4.7, -0.75, 9.6, 0.25, 0.7, "wood", "Wood")
-	detail(0, 1.7, 0.3, 9.2, 0.2, 1.3, "curtain", "Fabric")
+	detail(0, 1.7, 0.3, 9.2, 0.2, 1.3, "curtain", "Carpet")
 	for index = -1, 1 do
 		detail(index * 3, 2.3, -0.47, 2.6, 1.9, 0.06, "wood", "Wood")
 	end
@@ -647,7 +647,7 @@ define("billiard", 10, 5.4, false, function()
 			outlined(x, 0, z, 0.9, 2.1, 0.9, "wood", "Wood")
 		end
 	end
-	detail(0, 3.2, 0, 9.2, 0.06, 4.6, "felt", "Fabric")
+	detail(0, 3.2, 0, 9.2, 0.06, 4.6, "felt", "Carpet")
 	for _, side in { -1, 1 } do
 		detail(0, 3.2, side * 2.5, 10, 0.3, 0.4, "wood", "Wood")
 		detail(side * 4.8, 3.2, 0, 0.4, 0.3, 4.6, "wood", "Wood")
@@ -685,7 +685,7 @@ end)
 
 define("bed", 7, 9, true, function()
 	outlined(0, 0.5, 0, 6.8, 1, 8.8, "darkwood", "Wood")
-	outlined(0, 1.5, 0.05, 6.4, 1.1, 8, "cream", "Fabric")
+	outlined(0, 1.5, 0.05, 6.4, 1.1, 8, "cream", "Carpet")
 	outlined(0, 0, -4.2, 7.4, 6.4, 0.5, "darkwood", "Wood")
 	outlined(0, 0, 4.25, 7.2, 3.2, 0.4, "darkwood", "Wood")
 	for _, x in { -3.5, 3.5 } do
@@ -694,11 +694,11 @@ define("bed", 7, 9, true, function()
 		post(x, 0, 4.2, 0.65, 3.6, "wood", "Wood")
 		knob(x, 3.45, 4.2, 0.65, "brass")
 	end
-	detail(0, 1.55, 1.35, 6.6, 1.2, 5.35, "fabric", "Fabric")
-	detail(0, 1.6, -1.65, 6.66, 1.24, 0.7, "fabric2", "Fabric")
+	detail(0, 1.55, 1.35, 6.6, 1.2, 5.35, "fabric", "Carpet")
+	detail(0, 1.6, -1.65, 6.66, 1.24, 0.7, "fabric2", "Carpet")
 	for _, x in { -1.6, 1.6 } do
-		detail(x, 2.6, -3, 2.7, 0.6, 1.5, "linen", "Fabric")
-		detail(x, 2.75, -2.7, 2.1, 0.55, 1.1, "fabric2", "Fabric")
+		detail(x, 2.6, -3, 2.7, 0.6, 1.5, "linen", "Carpet")
+		detail(x, 2.75, -2.7, 2.1, 0.55, 1.1, "fabric2", "Carpet")
 		detail(x, 2.6, -3.93, 2.7, 3, 0.06, "wood", "Wood")
 	end
 end)
@@ -718,7 +718,7 @@ define("bathtub", 8, 4, true, function()
 	for _, x in { -0.6, 0.6 } do
 		knob(x, 2.85, -1.7, 0.35, "brass")
 	end
-	detail(2.4, 2.9, 1.7, 1.2, 0.12, 0.7, "fabric2", "Fabric")
+	detail(2.4, 2.9, 1.7, 1.2, 0.12, 0.7, "fabric2", "Carpet")
 end)
 
 define("washer", 3.6, 3.4, true, function()

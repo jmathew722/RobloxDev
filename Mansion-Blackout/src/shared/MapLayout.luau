@@ -933,7 +933,7 @@ function MapLayout.build(variantId: string?): Layout
 		end
 		local band, bandMaterial = "darkwood", "Wood"
 		if room.theme == "red" then
-			band, bandMaterial = "curtain2", "Fabric"
+			band, bandMaterial = "curtain2", "Carpet"
 		elseif room.theme == "stone" then
 			band, bandMaterial = "slate", "CeramicTiles"
 		end
@@ -964,9 +964,9 @@ function MapLayout.build(variantId: string?): Layout
 			-- A woven rug: border, field, and a lighter line between them.
 			local rw, rd = math.min(w * 0.56, 22), math.min(d * 0.56, 22)
 			local field = if room.theme == "blue" then "rug_blue" else "rug_green"
-			lay(cx, cz, rw, rd, 0.04, "rug_edge", "Fabric")
-			lay(cx, cz, rw - 1.2, rd - 1.2, 0.055, "rug_line", "Fabric")
-			lay(cx, cz, rw - 1.6, rd - 1.6, 0.07, field, "Fabric")
+			lay(cx, cz, rw, rd, 0.04, "rug_edge", "Carpet")
+			lay(cx, cz, rw - 1.2, rd - 1.2, 0.055, "rug_line", "Carpet")
+			lay(cx, cz, rw - 1.6, rd - 1.6, 0.07, field, "Carpet")
 		end
 		if room.theme == "wood" or room.theme == "blue" then
 			local alongX = w >= d

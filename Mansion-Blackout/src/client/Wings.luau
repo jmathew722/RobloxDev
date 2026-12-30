@@ -11,6 +11,7 @@ local IVORY, SILVER, GOLD =
 	Color3.fromRGB(236, 230, 214), Color3.fromRGB(178, 186, 204), Color3.fromRGB(255, 226, 150)
 local EDGE = Color3.fromRGB(150, 156, 176) -- the dim glow the wings always had, now only along their edges
 local HALO = 10
+local NEAR = 8 -- studs from the camera at which the wings begin to fade
 
 -- Lengths of the arm, and how the arm stands closed and open: angles from straight up, outwards.
 local UPPER, FORE = 0.95, 1.25
@@ -35,6 +36,7 @@ export type Rig = {
 	bank: number,
 	reach: number,
 	pace: number,
+	near: number, -- how far the wings have faded for a camera right behind them
 }
 
 local function round(size: Vector3, color: Color3): Part
@@ -113,7 +115,24 @@ function Wings.new(rich: boolean): Rig
 		bank = 0,
 		reach = 0.05,
 		pace = 2,
+		near = 0,
 	}
+end
+
+-- With its back to a wall an Angel has the camera among its own feathers: they thin out as it comes close.
+local function thin(rig: Rig, root: BasePart)
+	local camera = workspace.CurrentCamera
+	local away = if camera then (camera.CFrame.Position - root.Position).Magnitude else 99
+	local near = math.floor(math.clamp((NEAR - away) / 4, 0, 1) * 18) / 20
+	if near == rig.near then
+		return
+	end
+	rig.near = near
+	for _, item in rig.model:GetChildren() do
+		if item:IsA("BasePart") then
+			item.LocalTransparencyModifier = near
+		end
+	end
 end
 
 local function mix(a: number, b: number, share: number): number
@@ -199,6 +218,7 @@ function Wings.draw(rig: Rig, body: Model, root: BasePart, dt: number, parent: I
 		local at = over + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 0.62
 		item.CFrame = CFrame.lookAt(at, over)
 	end
+	thin(rig, root)
 	rig.model.Parent = parent
 end
 
