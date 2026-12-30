@@ -2,6 +2,10 @@
 
 Newest first. Every entry says what changed, what was tested, what was not, and what is next.
 
+## Version 19
+
+- bluberry_oreo may use `/dev`. Published and checked on the live game.
+
 ## Published
 
 - Live version 18, checked on the live game. See `V5_RELEASE_REPORT.md`.

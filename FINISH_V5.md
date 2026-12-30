@@ -1,6 +1,6 @@
 # Mansion Blackout V5: finished
 
-V5 is live as version 18 (30 December 2026 UTC). It is on `main`; branch `V5` is the same.
+V5 is live, now as version 19 (30 December 2026 UTC). It is on `main`; branch `V5` is the same.
 
 - What was released, and the live check: [V5_RELEASE_REPORT.md](Mansion-Blackout/docs/V5_RELEASE_REPORT.md)
 - Stage by stage: [V5_STATUS.md](Mansion-Blackout/docs/V5_STATUS.md)

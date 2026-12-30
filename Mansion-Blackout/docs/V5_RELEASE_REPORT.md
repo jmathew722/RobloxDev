@@ -23,6 +23,14 @@ Joined version 18 on a Mac, on a server that started for the visit:
 
 Not checked live: a finished round, buying anything, a round with several people, a phone, a gamepad. Hold to shoot was tested with emulated touch in Studio only.
 
+## Update: version 19
+
+Published 30 December 2026 03:40 UTC, marked Published in Creator Hub. The only change is developer access for bluberry_oreo (4910449105) in `DevAccess`.
+
+- Commit `f2705318b9e893cedd0fd3c5370a4d1bdd495585`; place file SHA-256 `107b91a72cd3b769d113da202e8f532dfae5841219bfb5a3d90fe596f0f5f753`.
+- Rules 88, map 0 problems, V4 shop and Admin Room test 15 in Studio; no failures.
+- Joined live on a new server: the lobby and Shop work. The new developer has not tried `/dev` yet.
+
 ## V4 folder
 
 Checked against checksums taken before the work: source, place file and Git data are unchanged. One generated file that Git ignores, `build/Mansion-Blackout.rbxlx`, was saved again by Studio on 29 December at 12:55; by whom is not known. The owner added `V5/` and `.vscode/`.
