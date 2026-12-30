@@ -12,16 +12,20 @@ export type HiderSenses = {
 	waited: number, -- seconds since it got there
 	patience: number, -- how long it stays before changing place
 	roll: number, -- 0 to 1, fresh each time the danger changes
+	field: boolean?, -- standing in a bomb or flash ring it can see
 }
 export type BeastSenses = {
 	revealed: boolean, -- a scan is showing Hiders right now
 	memory: boolean, -- it remembers where one was
 	near: boolean, -- "someone is near", nothing more
+	field: boolean?, -- standing in a ring it can see
 }
 
 function BotRules.hider(senses: HiderSenses): string
 	if senses.frozen then
 		return "Wait"
+	elseif senses.field then
+		return "Clear"
 	elseif senses.sees then
 		return "Flee"
 	elseif senses.tier >= 2 then
@@ -65,8 +69,16 @@ function BotRules.patience(roll: number): number
 	return 3 + 4 * roll
 end
 
+-- Is this place in the ring, or close enough to its edge that a step would be? The margin keeps a bot that
+-- has just got out from turning back at the line.
+function BotRules.unsafe(dx: number, dz: number, radius: number, margin: number): boolean
+	return dx * dx + dz * dz <= (radius + margin) ^ 2
+end
+
 function BotRules.beast(senses: BeastSenses): string
-	if senses.revealed then
+	if senses.field then
+		return "Clear"
+	elseif senses.revealed then
 		return "Chase"
 	elseif senses.memory then
 		return "Recall"

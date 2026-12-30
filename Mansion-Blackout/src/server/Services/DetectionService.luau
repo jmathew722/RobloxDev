@@ -14,7 +14,7 @@ local Settings = require(script.Parent.Settings)
 local DetectionService = {}
 
 type Grant = {
-	source: string, -- "Scan", "Scream:<key>" or "Alert:<key>"
+	source: string, -- "Scan", "Scream:<key>", "Alert:<key>" or "Bomb:<key>"
 	roundId: string,
 	sequence: number,
 	expiresAt: number,
@@ -119,6 +119,17 @@ function DetectionService.remove(key: string)
 	if roundId then
 		for viewer in viewers do
 			NetworkService.send(NetNames.ScanRemove, viewer, { roundId = roundId, key = key })
+		end
+	end
+end
+
+-- Ends one reveal early. Any other that shows the same Hider carries on.
+function DetectionService.revoke(source: string)
+	local grant = grants[source]
+	if grant then
+		grants[source] = nil
+		for viewer in viewers do
+			NetworkService.send(NetNames.ScanRemove, viewer, { roundId = grant.roundId, source = source })
 		end
 	end
 end

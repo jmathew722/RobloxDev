@@ -41,6 +41,8 @@ return {
 	EliminationNotice = "EliminationNotice",
 	RoleState = "RoleState",
 	RoleCue = "RoleCue",
+	FieldState = "FieldState",
+	SenseState = "SenseState",
 	DuelState = "DuelState",
 	Notice = "Notice",
 }

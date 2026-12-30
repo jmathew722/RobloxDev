@@ -27,6 +27,8 @@ local ChallengeRules = require("../src/shared/ChallengeRules")
 local TauntRules = require("../src/shared/TauntRules")
 local SeatRules = require("../src/server/Logic/SeatRules")
 local DuelRules = require("../src/server/Logic/DuelRules")
+local FieldRules = require("../src/shared/FieldRules")
+local HoldRules = require("../src/shared/HoldRules")
 
 local passed, failed = 0, 0
 local function test(name, body)
@@ -119,8 +121,14 @@ local function world(seekerIndex)
 				table.insert(w.log, "hunt")
 				return w.releaseOk
 			end,
-			participantOut = function(id, status)
+			participantOut = function(id, status, cause)
 				table.insert(w.log, `out:{id}:{status}`)
+				table.insert(w.log, `cause:{id}:{cause}`)
+			end,
+			due = function()
+				if w.due then
+					w.due()
+				end
 			end,
 			roleChanged = function(id, role)
 				table.insert(w.log, `role:{id}:{role}`)
@@ -1708,6 +1716,361 @@ test("duel: ten punches however many swings, one shot loses, and time runs out",
 	d = DuelRules.new(Config, 0)
 	DuelRules.cancel(d, "x")
 	eq(d.state, "Ended")
+end)
+
+-- ---------------------------------------------------------------- Version 6
+
+test("V6 numbers match the specification", function()
+	eq(Catalog.find("taunt", "SelfDestruct").trophies, 15)
+	eq(Catalog.find("taunt", "Flashbang").trophies, 10)
+	eq(Config.BombFuseSeconds, 5)
+	eq(Config.BombWarnSeconds, 3)
+	eq(Config.BombRadius, 18)
+	eq(Config.BombSlow, 0.8)
+	eq(Config.BombDamageShare, 0.5)
+	eq(Config.FlashFuseSeconds, 2)
+	eq(Config.FlashRadius, 26)
+	eq(Config.FlashBlackSeconds, 3.5)
+	eq(Config.FlashWhiteSeconds, 3)
+	eq(Config.HoldFireSeconds, 0.14)
+end)
+test("V6 roles: 15 and 10 trophies, once each, 25 for both, 80 for all five", function()
+	for id, price in { SelfDestruct = 15, Flashbang = 10 } do
+		local p = ProfileRules.fresh()
+		p.lifetimeWins, p.trophies = 60, price - 1
+		local none, why = ProfileRules.buy(p, id, "op", 1)
+		eq(none, nil)
+		eq(why, "Insufficient")
+		eq(p.trophies, price - 1)
+		p.trophies = price
+		local bought = ProfileRules.buy(p, id, "op", 1)
+		eq(bought.trophies, 0)
+		eq(bought.lifetimeWins, 60)
+		eq(ProfileRules.buy(bought, id, "op", 1).trophies, 0, "same operation")
+		eq(select(2, ProfileRules.buy(bought, id, "op2", 1)), "Owned")
+		eq(ProfileRules.read(bought).ownedTaunts[id], true)
+	end
+	local p = ProfileRules.fresh()
+	p.trophies = 25
+	p = ProfileRules.buy(ProfileRules.buy(p, "SelfDestruct", "a", 1), "Flashbang", "b", 1)
+	eq(p.trophies, 0)
+	local short = ProfileRules.fresh()
+	short.trophies = 15
+	short = ProfileRules.buy(short, "SelfDestruct", "a", 1)
+	eq(select(2, ProfileRules.buy(short, "Flashbang", "b", 1)), "Insufficient", "both with 15")
+	local all = ProfileRules.fresh()
+	all.trophies = 80
+	for index, id in { "Extractor", "ShoutSlap", "Angel", "SelfDestruct", "Flashbang" } do
+		all = ProfileRules.buy(all, id, `op{index}`, 1)
+	end
+	eq(all.trophies, 0)
+	local owned = ProfileRules.owned(all, {}, false)
+	all = ProfileRules.prefer(all, "taunt", "SelfDestruct", owned)
+	all = ProfileRules.prefer(all, "taunt", "Flashbang", owned)
+	eq(ProfileRules.read(all).preferences.taunt, "Flashbang", "one slot")
+end)
+test("profile: a V5 save keeps everything, and nothing a newer version wrote is lost", function()
+	local stored = {
+		schemaVersion = 5,
+		lifetimeWins = 12,
+		trophies = 9,
+		hunterStats = { speed = 1, visibility = 2, hitbox = 0 },
+		ownedWeapons = { Flamethrower = true },
+		ownedEarnedSkins = { Fire = true },
+		ownedTaunts = { Angel = true, Teleporter = true },
+		challenges = { king = true, wild = { state = "Active", streak = 1, attempt = 2 } },
+		preferences = {
+			weapon = "Gun",
+			circle = "Speed",
+			ability = "NoAbility",
+			skin = "Classic",
+			taunt = "Angel",
+		},
+		awardReceipts = {},
+		purchaseReceipts = { op = { item = "Angel" } },
+		season = { level = 4 },
+	}
+	local p = ProfileRules.read(stored)
+	eq(p.trophies, 9)
+	eq(p.ownedTaunts.Angel, true)
+	eq(p.ownedTaunts.Teleporter, true, "a role from later")
+	eq((p :: any).season.level, 4, "a field from later")
+	eq(p.ownedTaunts.SelfDestruct, nil, "nothing granted")
+	eq(p.challenges.king, true)
+	eq(p.preferences.taunt, "Angel")
+	-- What a V5 server would write back: the role gone, the receipt still there.
+	local back = ProfileRules.read({
+		schemaVersion = 5,
+		lifetimeWins = 12,
+		trophies = 0,
+		hunterStats = { speed = 1, visibility = 2, hitbox = 0 },
+		ownedWeapons = {},
+		ownedEarnedSkins = {},
+		ownedTaunts = {},
+		preferences = p.preferences,
+		awardReceipts = {},
+		purchaseReceipts = { op = { item = "SelfDestruct" }, other = { item = "Fire" } },
+	})
+	eq(back.ownedTaunts.SelfDestruct, true)
+	eq(back.ownedTaunts.Fire, nil)
+end)
+test("fields: the edge counts, corners do not, floors do", function()
+	for _, radius in { 18, 26 } do
+		for _, sign in { -1, 1 } do
+			eq(FieldRules.inside(sign * radius, 0, radius, "G", "G"), true)
+			eq(FieldRules.inside(0, sign * radius, radius, "G", "G"), true)
+			eq(FieldRules.inside(sign * (radius + 0.001), 0, radius, "G", "G"), false)
+			eq(FieldRules.inside(0, sign * (radius - 0.001), radius, "G", "G"), true)
+			eq(FieldRules.inside(sign * radius, 0, radius, "G", "U"), false)
+		end
+		eq(FieldRules.inside(0, 0, radius, nil, nil), false, "nowhere")
+	end
+	eq(FieldRules.inside(13, 13, 18, "G", "G"), false)
+end)
+test("fields: who learns of them, and when they are due", function()
+	local warn = FieldRules.warnAt(Config, "Bomb", 100)
+	eq(warn, 102)
+	eq(FieldRules.warnAt(Config, "Flash", 100), 100)
+	for _, role in { "Seeker", "Mini" } do
+		eq(FieldRules.sees(role, 101.999, warn), false)
+		eq(FieldRules.sees(role, 102, warn), true)
+		eq(FieldRules.sees(role, 100, 100), true, "a flash at once")
+	end
+	eq(FieldRules.sees("Hider", 100, warn), true)
+	eq(FieldRules.sees("Angel", 100, warn), true)
+	eq(FieldRules.sees("None", 104, warn), false)
+	eq(FieldRules.due(104.999, 105, 280), false)
+	eq(FieldRules.due(105, 105, 280), true)
+	eq(FieldRules.due(110, 105, 106), true, "late, but it was due in time")
+	eq(FieldRules.due(110, 105, 105), false, "due exactly at the end")
+end)
+test("blast: what it does to each", function()
+	eq(FieldRules.blast("Hider", true, true, false), "SelfSacrifice")
+	eq(FieldRules.blast("Hider", true, false, true), "SelfSacrifice", "always")
+	eq(FieldRules.blast("Seeker", false, true, false), "BombDamage")
+	eq(FieldRules.blast("Seeker", false, false, false), "Keep")
+	eq(FieldRules.blast("Hider", false, true, true), "Keep")
+	eq(FieldRules.blast("Hider", false, true, false), "BlastCollateral")
+	eq(FieldRules.blast("Hider", false, false, false), "Keep")
+	eq(FieldRules.blast("Mini", false, true, false), "BlastCollateral")
+	eq(FieldRules.blast("Angel", false, true, false), "Keep")
+end)
+test("mask: black for the Beast, white for the rest, no stacking and no strobe", function()
+	local dark = FieldRules.mask(Config, "Seeker", 102)
+	eq(dark.color, "Black")
+	eq(FieldRules.masked(dark, 105.499), true)
+	eq(FieldRules.masked(dark, 105.5), false)
+	for _, role in { "Hider", "Angel", "Mini" } do
+		local white = FieldRules.mask(Config, role, 102)
+		eq(white.color, "White")
+		eq(FieldRules.masked(white, 104.999), true)
+		eq(FieldRules.masked(white, 105), false)
+	end
+	eq(FieldRules.mask(Config, "Lobby", 102), nil)
+	eq(FieldRules.mask(Config, "Seeker", 103, dark).untilAt, 106.5, "the later end")
+	local turned = FieldRules.mask(Config, "Mini", 103, FieldRules.mask(Config, "Seeker", 102.9))
+	eq(turned.color, "Black", "the first colour stays")
+	eq(turned.untilAt, 106.4)
+	eq(FieldRules.mask(Config, "Mini", 105.5, dark).color, "White", "a new one after the old ended")
+end)
+test("speed: a bomb field takes a fifth off whatever is left, once", function()
+	local function speed(base, frozen, breaking, boosted, slowed)
+		return MovementRules.speed(Config, base, frozen, breaking, boosted, false, slowed)
+	end
+	local function near(actual, expected)
+		eq(math.abs(actual - expected) < 1e-6, true, `{actual} for {expected}`)
+	end
+	near(speed(16, false, false, false, true), 12.8)
+	near(speed(16, false, false, true, true), 16)
+	near(speed(16, false, true, false, true), 25.6)
+	near(speed(16, false, true, true, true), 25.6)
+	near(speed(16, true, true, true, true), 0)
+	near(speed(16, false, false, true, false), 20)
+end)
+test("hold to fire: 140 ms, one finger, only from the right half", function()
+	local seconds = Config.HoldFireSeconds
+	local hold = HoldRules.new()
+	eq(HoldRules.begin(hold, "left", 399, 800, false, true, 0), false)
+	eq(HoldRules.begin(hold, "button", 600, 800, true, true, 0), false)
+	eq(HoldRules.begin(hold, "lobby", 600, 800, false, false, 0), false)
+	eq(HoldRules.step(hold, 9, seconds), false, "none of them became it")
+	eq(HoldRules.begin(hold, "right", 400, 800, false, true, 0), true)
+	eq(HoldRules.step(hold, 0.139, seconds), false)
+	eq(HoldRules.step(hold, 0.14, seconds), true)
+	eq(HoldRules.step(hold, 0.15, seconds), false, "says so once")
+	eq(HoldRules.begin(hold, "third", 700, 800, false, true, 0.2), false)
+	eq(HoldRules.finish(hold, "left"), false)
+	eq(HoldRules.finish(hold, "third"), false)
+	eq(hold.firing, true)
+	eq(HoldRules.finish(hold, "right"), true)
+	eq(HoldRules.step(hold, 0.6, seconds), false)
+	eq(HoldRules.begin(hold, "quick", 700, 800, false, true, 1), true)
+	eq(HoldRules.finish(hold, "quick"), false, "a swipe never fired")
+	eq(HoldRules.step(hold, 1.5, seconds), false)
+	HoldRules.begin(hold, "new", 700, 800, false, true, 2)
+	eq(HoldRules.step(hold, 2.2, seconds), true)
+	eq(HoldRules.finish(hold, nil), true, "anything else that stops it")
+	eq(HoldRules.step(hold, 3, seconds), false)
+end)
+test("Self-Destruct: one for the team, and none after the end or for the wrong role", function()
+	local w = world()
+	w.toHide(5)
+	eq(w.machine:plant(w.machine.roundId, 2), false, "while hiding")
+	w.advance(Config.HideSeconds)
+	local id = w.machine.roundId
+	eq(w.machine:plant("other", 2), false)
+	eq(w.machine:plant(id, 1), false, "the Beast")
+	eq(w.machine:plant(id, 2), true)
+	eq(w.machine:plant(id, 3), false, "the same step")
+	eq(w.tag(2), true, "a tag stops it")
+	eq(w.machine.planter, nil)
+	eq(w.machine:blast(id, 2, { 3 }, true, w.time), false)
+	eq(w.machine.beastHealth, 10)
+	eq(w.machine:plant(id, 3), false, "spent for good")
+	w.advance(Config.HuntSeconds)
+	w.advance(Config.ResultsSeconds)
+	w.machine:step()
+	w.toHunt(5)
+	eq(w.machine:plant(w.machine.roundId, 2), true, "a new round has a new one")
+end)
+test("blast: half of the whole health, from any health", function()
+	for health = 1, 10 do
+		local w = world()
+		w.toHunt(5)
+		local id = w.machine.roundId
+		w.machine.beastHealth = health
+		w.machine:plant(id, 2)
+		eq(w.machine:blast(id, 2, {}, true, w.time), true)
+		eq(w.machine.beastHealth, math.max(0, health - 5))
+		eq(w.machine.phase, if health <= 5 then "RoundEnd" else "HuntPhase")
+		eq(w.machine:blast(id, 2, {}, true, w.time), false, "twice")
+		eq(w.count("cause:2:SelfSacrifice"), 1)
+	end
+end)
+test("blast: five punches and one blast knock it out once; the planter shares the win", function()
+	local w = world()
+	w.toHunt(4)
+	local id = w.machine.roundId
+	w.machine:plant(id, 2)
+	for _ = 1, 3 do
+		w.machine:punch(id, 3)
+	end
+	w.machine:punch(id, 4)
+	w.machine:punch(id, 4)
+	eq(w.machine.beastHealth, 5)
+	eq(w.machine:blast(id, 2, { 4 }, true, w.time), true)
+	eq(w.machine.summary.outcome, "HidersSurvive")
+	eq(w.machine.summary.blast, true)
+	eq(w.machine.summary.tags, 0)
+	eq(w.machine.summary.sacrifices, 1)
+	eq(w.machine.summary.collateral, 1)
+	eq(w.winners(), "2,3", "the planter and the survivor, not the one it caught")
+	eq(#w.awards, 1)
+	eq(w.count("ended"), 1)
+end)
+test("blast: the last Hider wins with the last health, and loses without it", function()
+	for _, health in { 5, 6 } do
+		local w = world()
+		w.toHunt(3)
+		w.tag(3)
+		local id = w.machine.roundId
+		w.machine.beastHealth = health
+		w.machine:plant(id, 2)
+		w.machine:blast(id, 2, {}, true, w.time)
+		eq(w.machine.phase, "RoundEnd")
+		eq(w.machine.summary.outcome, if health == 5 then "HidersSurvive" else "SeekerWins")
+		eq(w.winners(), if health == 5 then "2" else "1")
+	end
+end)
+test("blast: a planter wins nothing when others outlast the round", function()
+	local w = world()
+	w.toHunt(4)
+	local id = w.machine.roundId
+	w.machine:plant(id, 2)
+	w.machine:blast(id, 2, {}, false, w.time)
+	w.advance(Config.HuntSeconds)
+	eq(w.machine.summary.outcome, "HidersSurvive")
+	eq(w.winners(), "3,4")
+end)
+test("blast: no clean sweep after a forfeit", function()
+	local w = world()
+	w.toHunt(3)
+	local id = w.machine.roundId
+	w.machine:playerLeft(3)
+	w.machine:plant(id, 2)
+	w.machine:blast(id, 2, {}, false, w.time)
+	eq(w.machine.summary.outcome, "NoContest")
+	eq(w.winners(), "")
+end)
+test("blast: a Mini loses its powers, not its side or its seat", function()
+	local w = world()
+	w.toHunt(4)
+	local id = w.machine.roundId
+	eq(w.machine:convert(id, 3), true)
+	w.machine:plant(id, 2)
+	w.machine:blast(id, 2, { 3 }, false, w.time)
+	eq(w.machine.participants[3].status, "Eliminated")
+	eq(w.machine.participants[3].cause, "Conversion")
+	eq(w.machine:convert(id, 4), false, "one seat")
+	eq(w.tag(4), true)
+	eq(w.machine.summary.outcome, "SeekerWins")
+	eq(w.machine.summary.collateral, 0, "it was not a living Hider any more")
+	eq(w.winners(), "1,3")
+end)
+test("blast: due before the end goes off however late, due at the end never does", function()
+	for _, early in { 0.5, 0 } do
+		local w = world()
+		w.toHunt(3)
+		local id = w.machine.roundId
+		local dueAt = w.machine.deadline - early
+		w.machine.beastHealth = 5
+		w.machine:plant(id, 2)
+		w.due = function()
+			if FieldRules.due(w.time, dueAt, w.machine.deadline) then
+				w.machine:blast(id, 2, {}, true, dueAt)
+			end
+		end
+		w.advance(Config.HuntSeconds + 4)
+		eq(w.machine.summary.outcome, "HidersSurvive")
+		eq(w.machine.summary.blast, early > 0)
+		eq(w.count("cause:2:SelfSacrifice"), if early > 0 then 1 else 0)
+	end
+end)
+test("blast: a fuse that ran out goes off before a later tag or punch is judged", function()
+	local w = world()
+	w.toHunt(3)
+	local id = w.machine.roundId
+	local dueAt = w.time + 5
+	w.machine:plant(id, 2)
+	w.due = function()
+		if FieldRules.due(w.time, dueAt, w.machine.deadline) then
+			w.machine:blast(id, 2, {}, false, dueAt)
+		end
+	end
+	w.time += 5.05
+	eq(w.tag(2), false)
+	eq(w.count("cause:2:SelfSacrifice"), 1)
+	eq(w.machine.summary, nil)
+end)
+test("bots: out of a ring first, and well clear of its edge", function()
+	local senses = {
+		frozen = false,
+		sees = true,
+		tier = 2,
+		hidden = false,
+		waited = 0,
+		patience = 5,
+		roll = 0,
+		field = true,
+	}
+	eq(BotRules.hider(senses), "Clear")
+	senses.frozen = true
+	eq(BotRules.hider(senses), "Wait")
+	eq(BotRules.beast({ revealed = true, memory = true, near = true, field = true }), "Clear")
+	eq(BotRules.beast({ revealed = true, memory = true, near = true }), "Chase")
+	eq(BotRules.unsafe(18, 0, 18, 0), true)
+	eq(BotRules.unsafe(20, 0, 18, 0), false)
+	eq(BotRules.unsafe(20, 0, 18, 3), true)
 end)
 
 print(`rules: {passed} passed, {failed} failed`)

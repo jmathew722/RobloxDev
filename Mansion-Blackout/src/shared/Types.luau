@@ -24,6 +24,9 @@ export type Summary = {
 	knockout: boolean, -- ten punches landed
 	tags: number,
 	conversions: number,
+	sacrifices: number, -- blew themselves up
+	collateral: number, -- Hiders caught in it
+	blast: boolean, -- the knockout came from the blast
 	forfeits: number,
 	survivors: number,
 	elapsed: number,
@@ -53,6 +56,7 @@ export type Snapshot = {
 	hidersTotal: number,
 	role: PlayerRole,
 	status: PlayerStatus,
+	cause: string?, -- why this player stopped being a living Hider
 	loadout: Catalog.Loadout,
 	visionRange: number, -- how far the Beast's outlines reach this round
 	rolePreference: string,
@@ -146,8 +150,26 @@ export type RoleState = {
 	protectReadyAt: number,
 	alertUntil: number,
 	alertReadyAt: number,
+	plantedUntil: number, -- standing in their own Self-Destruct
+	bombSpent: boolean, -- by anyone on the team
+	flashSpent: boolean,
 	note: string?,
 }
+
+-- A device on the floor, sent only to those who may know of it.
+export type FieldState = {
+	roundId: string,
+	id: number,
+	state: "Placed" | "Burst" | "Fizzle",
+	kind: "Bomb" | "Flash",
+	at: Vector3, -- on the floor
+	floor: string,
+	warnAt: number,
+	dueAt: number,
+	planter: string?, -- a bomb's, who cannot move from it
+}
+-- What a flash did to this player's eyes. An end in the past means nothing.
+export type SenseState = { roundId: string, version: number, color: "Black" | "White", untilAt: number }
 
 export type DuelState = {
 	id: string,

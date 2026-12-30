@@ -15,6 +15,8 @@ export type Item = {
 	pass: boolean?, -- a Roblox game pass that can also be won (see RewardRules)
 }
 
+local Config = require("./Config")
+
 local Catalog = {}
 
 Catalog.beastSlots = { "weapon", "circle", "ability", "skin" }
@@ -80,6 +82,18 @@ Catalog.items = {
 			name = "Beast Cell Extractor",
 			blurb = "First to land 3 syringes changes sides: you become the one Mini Beast and win with the Beast.",
 			trophies = 40,
+		},
+		{
+			id = "SelfDestruct",
+			name = "Self-Destruct",
+			blurb = `Stand still for {Config.BombFuseSeconds}s and explode. You die. Deal half the Beast's max health and eliminate nearby teammates. One use shared by all Hiders.`,
+			trophies = 15,
+		},
+		{
+			id = "Flashbang",
+			name = "Flashbang",
+			blurb = `Place a flash that bursts in {Config.FlashFuseSeconds}s. The Beast sees black for {Config.FlashBlackSeconds}s. Others inside, including you, see white for {Config.FlashWhiteSeconds}s. Everyone can keep moving.`,
+			trophies = 10,
 		},
 	},
 } :: { [string]: { Item } }

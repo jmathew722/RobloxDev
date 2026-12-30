@@ -49,7 +49,6 @@ ProfileRules.RECEIPT_KEEP_SECONDS = 7 * 24 * 3600
 ProfileRules.RETRY_LIMIT_SECONDS = 3600
 
 local EARNED_SKINS = { "Fire", "Ice", "Electric" }
-local TAUNTS = { "ShoutSlap", "Angel", "Extractor" }
 
 function ProfileRules.fresh(): Profile
 	return {
@@ -135,12 +134,19 @@ function ProfileRules.read(stored: any): Profile?
 	end
 	-- V4 had no Taunt Roles or challenges: they start empty and nothing else changes.
 	if version == ProfileRules.VERSION then
-		for _, id in TAUNTS do
-			if type(stored.ownedTaunts) == "table" and stored.ownedTaunts[id] == true then
+		-- Every role is kept, also one this version has never heard of: an older server must not take away
+		-- what a newer one sold.
+		for id, has in if type(stored.ownedTaunts) == "table" then stored.ownedTaunts else {} do
+			if type(id) == "string" and has == true then
 				profile.ownedTaunts[id] = true
 			end
 		end
 		profile.challenges = ChallengeRules.read(stored.challenges)
+		for name, value in stored do
+			if (profile :: any)[name] == nil and type(name) == "string" then
+				(profile :: any)[name] = value -- the same for whole fields
+			end
+		end
 	end
 	if version ~= 3 then
 		profile.hunterStats = StatsRules.read(stored.hunterStats)
@@ -178,6 +184,11 @@ function ProfileRules.read(stored: any): Profile?
 		for id, receipt in stored.purchaseReceipts do
 			if type(id) == "string" and type(receipt) == "table" then
 				profile.purchaseReceipts[id] = table.clone(receipt)
+				-- Version 5 servers dropped roles they did not know but kept the receipt, so what was paid for
+				-- comes back from there after a rollback.
+				if Catalog.find("taunt", receipt.item) then
+					profile.ownedTaunts[receipt.item] = true
+				end
 			end
 		end
 	end

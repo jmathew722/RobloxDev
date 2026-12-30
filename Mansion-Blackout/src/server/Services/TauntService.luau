@@ -14,6 +14,7 @@ local ProximityRules = require(script.Parent.Parent.Logic.ProximityRules)
 local WeaponRules = require(script.Parent.Parent.Logic.WeaponRules)
 local ActorService = require(script.Parent.ActorService)
 local DetectionService = require(script.Parent.DetectionService)
+local FieldService = require(script.Parent.FieldService)
 local MapService = require(script.Parent.MapService)
 local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
@@ -40,6 +41,7 @@ type Kit = {
 	protectReadyAt: number,
 	alertUntil: number,
 	alertReadyAt: number,
+	flashSpent: boolean,
 	safe: CFrame?, -- the last good place, for a protected fall or an Angel out of bounds
 	safeAt: number,
 }
@@ -93,6 +95,9 @@ local function publish(kit: Kit, note: string?)
 		protectReadyAt = kit.protectReadyAt,
 		alertUntil = kit.alertUntil,
 		alertReadyAt = kit.alertReadyAt,
+		plantedUntil = FieldService.plantedUntil(kit.actor.key) or 0,
+		bombSpent = round.bombSpent(),
+		flashSpent = kit.flashSpent,
 		note = note,
 	})
 end
@@ -470,6 +475,7 @@ local function protect(kit: Kit, context: any, payload: any)
 			other
 			and theirs
 			and (wanted == nil or wanted == hider.key)
+			and not FieldService.plantedUntil(hider.key) -- nothing saves the planter
 			and not TauntRules.active(context.now, theirs.shieldUntil)
 		then
 			table.insert(list, { key = hider.key, distance = (other.Position - root.Position).Magnitude })
@@ -496,6 +502,57 @@ local function protect(kit: Kit, context: any, payload: any)
 	cue(allies(), { kind = "Shield", key = key, by = kit.actor.key, untilTime = target.shieldUntil })
 end
 
+-- ---------------------------------------------------------------- Self-Destruct and Flashbang
+
+local function plant(kit: Kit, context: any)
+	local key = kit.actor.key
+	if round.bombSpent() then
+		publish(kit, "Self-Destruct already used this round.")
+		return
+	elseif TauntRules.active(context.now, kit.shieldUntil) then
+		publish(kit, "Wait for protection to end.")
+		return
+	elseif MovementService.isFrozen(key) then
+		return
+	end
+	local placed, note = FieldService.place(kit.actor, "Bomb", function()
+		return round.plant(context.roundId, kit.actor)
+	end)
+	-- One for the whole team: everyone who carries it learns that it is gone.
+	for _, other in kits do
+		if other == kit then
+			publish(kit, note)
+		elseif placed and other.taunt == "SelfDestruct" then
+			publish(other)
+		end
+	end
+	if placed then
+		-- The Mini Beast must not learn of it before the Beast does.
+		local list = {}
+		for _, player in allies() do
+			local other = kits[ActorService.ofPlayer(player).key]
+			if not other or round.participant(other.actor).role ~= "Mini" then
+				table.insert(list, player)
+			end
+		end
+		cue(list, { kind = "Plant", key = key })
+	end
+end
+
+local function flash(kit: Kit)
+	if kit.flashSpent or MovementService.isFrozen(kit.actor.key) then
+		return
+	end
+	local placed, note = FieldService.place(kit.actor, "Flash", function()
+		kit.flashSpent = true
+		return true
+	end)
+	publish(kit, note)
+	if placed then
+		cue(allies(), { kind = "Flash", key = kit.actor.key })
+	end
+end
+
 -- ---------------------------------------------------------------- requests
 
 local ROLE_OF: { [string]: string } = {
@@ -505,6 +562,8 @@ local ROLE_OF: { [string]: string } = {
 	Cancel = "Hider",
 	Launch = "Hider",
 	Arm = "Hider",
+	Plant = "Hider",
+	Flash = "Hider",
 	Alert = "Mini",
 	Protect = "Angel",
 }
@@ -515,6 +574,8 @@ local TAUNT_OF: { [string]: string } = {
 	Cancel = "Extractor",
 	Launch = "Extractor",
 	Arm = "Angel",
+	Plant = "SelfDestruct",
+	Flash = "Flashbang",
 }
 
 -- The one way in, for the remote and for tests.
@@ -558,6 +619,10 @@ function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: a
 		end
 	elseif action == "Arm" then
 		arm(kit, context)
+	elseif action == "Plant" then
+		plant(kit, context)
+	elseif action == "Flash" then
+		flash(kit)
 	elseif action == "Alert" then
 		alert(kit, context)
 	elseif action == "Protect" then
@@ -643,6 +708,7 @@ function TauntService.begin(hiders: { Actor }, taunts: { [string]: string }, wid
 			protectReadyAt = 0,
 			alertUntil = 0,
 			alertReadyAt = 0,
+			flashSpent = false,
 			safe = nil,
 			safeAt = 0,
 		}
@@ -682,6 +748,7 @@ local function guard(kit: Kit, now: number)
 		return
 	end
 	if kit.shieldUntil and now >= kit.shieldUntil then
+		FieldService.step() -- a blast due while it still held must find it holding
 		endShield(kit)
 		publish(kit)
 	end

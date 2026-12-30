@@ -112,6 +112,20 @@ return {
 	ProtectSeconds = 5,
 	ProtectCooldownSeconds = 35,
 
+	-- Self-Destruct: one for the whole team each round.
+	BombFuseSeconds = 5,
+	BombWarnSeconds = 3, -- the last of the fuse, when the Beast's side can see it
+	BombRadius = 18,
+	BombSlow = 0.8, -- of whatever the Beast could otherwise walk at, while inside
+	BombDamageShare = 0.5, -- of the Beast's full health
+	-- Flashbang: one for each Hider who brings it.
+	FlashFuseSeconds = 2,
+	FlashRadius = 26,
+	FlashBlackSeconds = 3.5, -- the Beast
+	FlashWhiteSeconds = 3, -- everyone else, the thrower included
+
+	HoldFireSeconds = 0.14, -- touch: a shorter touch on the right half only looks around
+
 	-- The two challenges.
 	SkullWidth = 1.1,
 	DuelSeconds = 180,

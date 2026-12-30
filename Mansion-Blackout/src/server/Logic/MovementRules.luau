@@ -1,9 +1,10 @@
 --!strict
--- One effective speed. The strongest state wins; nothing multiplies anything else.
+-- One effective speed. The strongest state wins; nothing multiplies anything else, except that a
+-- Self-Destruct field takes its share off whatever that comes to, once.
 
 local MovementRules = {}
 
-export type Config = { CircleSpeed: number, WallbreakerSpeed: number, ScreamSpeed: number }
+export type Config = { CircleSpeed: number, WallbreakerSpeed: number, ScreamSpeed: number, BombSlow: number }
 
 function MovementRules.speed(
 	config: Config,
@@ -11,18 +12,21 @@ function MovementRules.speed(
 	frozen: boolean,
 	wallbreaker: boolean,
 	boosted: boolean,
-	screaming: boolean?
+	screaming: boolean?,
+	slowed: boolean?
 ): number
 	if frozen then
 		return 0
-	elseif wallbreaker then
-		return base * config.WallbreakerSpeed
-	elseif screaming then
-		return base * config.ScreamSpeed
-	elseif boosted then
-		return base * config.CircleSpeed
 	end
-	return base
+	local speed = base
+	if wallbreaker then
+		speed *= config.WallbreakerSpeed
+	elseif screaming then
+		speed *= config.ScreamSpeed
+	elseif boosted then
+		speed *= config.CircleSpeed
+	end
+	return if slowed then speed * config.BombSlow else speed
 end
 
 return MovementRules

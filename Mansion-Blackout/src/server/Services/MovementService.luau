@@ -18,6 +18,8 @@ type State = {
 	arrivingUntil: number, -- held until their device has the house
 	breakingUntil: number,
 	screamUntil: number,
+	planted: boolean, -- rooted by their own Self-Destruct, for as long as it is armed
+	slowed: boolean, -- the Beast, inside that field
 	follows: string?, -- the Mini Beast: always a little faster than the Beast really is
 	held: BasePart?,
 	push: { Instance }?, -- a dash in progress
@@ -39,7 +41,7 @@ local function release(key: string, state: State)
 end
 
 -- What the Mini measures itself against: the Beast's walk, with its circle or Wallbreaker, but never its
--- freezes, dashes or the wait for the house.
+-- freezes, dashes, the wait for the house or the drag of a Self-Destruct field.
 local function baseOf(state: State, now: number): number
 	local leader = state.follows and states[state.follows]
 	if not leader then
@@ -57,7 +59,7 @@ local function apply(key: string, state: State)
 		return
 	end
 	local now = workspace:GetServerTimeNow()
-	local frozen = now < state.frozenUntil or now < state.arrivingUntil
+	local frozen = state.planted or now < state.frozenUntil or now < state.arrivingUntil
 	if frozen and state.held ~= root then
 		-- Held on the server, so a modified client cannot walk out of it. The camera stays free.
 		release(key, state)
@@ -73,7 +75,8 @@ local function apply(key: string, state: State)
 		frozen,
 		now < state.breakingUntil,
 		state.boosted,
-		now < state.screamUntil
+		now < state.screamUntil,
+		state.slowed
 	)
 	if math.abs(humanoid.WalkSpeed - speed) > 0.001 then
 		humanoid.WalkSpeed = speed
@@ -99,6 +102,8 @@ function MovementService.begin(key: string, base: number, wait: boolean?)
 			+ (if wait ~= false and ActorRules.isHuman(key) then config.MapWaitSeconds else 0),
 		breakingUntil = 0,
 		screamUntil = 0,
+		planted = false,
+		slowed = false,
 	}
 	apply(key, states[key])
 end
@@ -150,6 +155,28 @@ function MovementService.freeze(key: string, untilTime: number)
 		state.frozenUntil = untilTime
 		apply(key, state)
 	end
+end
+
+function MovementService.plant(key: string, on: boolean)
+	local state = states[key]
+	if state and state.planted ~= on then
+		state.planted = on
+		apply(key, state)
+	end
+end
+
+function MovementService.slow(key: string, on: boolean)
+	local state = states[key]
+	if state and state.slowed ~= on then
+		state.slowed = on
+		apply(key, state)
+	end
+end
+
+-- What a push such as the dash is scaled by: walk speed has no part in it, but the field does.
+function MovementService.drag(key: string): number
+	local state = states[key]
+	return if state and state.slowed then config.BombSlow else 1
 end
 
 function MovementService.isFrozen(key: string): boolean
@@ -222,7 +249,7 @@ function MovementService.stop(key: string)
 	if state then
 		state.frozenUntil, state.arrivingUntil, state.breakingUntil, state.screamUntil = 0, 0, 0, 0
 		state.follows = nil
-		state.boosted = false
+		state.boosted, state.planted, state.slowed = false, false, false
 		endDash(state)
 		release(key, state)
 		apply(key, state)

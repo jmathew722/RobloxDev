@@ -10,7 +10,9 @@
 --   "Mini"  - the first to land three syringes joins the Beast. Only one per round, ever.
 --   "Angel" - tagged while armed. Still on the Hiders' side, but no longer a living Hider.
 export type Role = "Seeker" | "Hider" | "Mini" | "Angel"
-export type Cause = "Tag" | "Conversion" | "Forfeit"
+-- "SelfSacrifice" is the planter of a Self-Destruct, "BlastCollateral" a Hider caught in it. Neither is a
+-- Beast's tag, but both are fair losses.
+export type Cause = "Tag" | "Conversion" | "SelfSacrifice" | "BlastCollateral" | "Forfeit"
 -- What someone had earned before the round locked. Nothing gained later counts for this round.
 export type Perks = { king: boolean?, skull: boolean?, wild: number? }
 
@@ -50,9 +52,10 @@ export type Rules = {
 export type Hooks = {
 	prepare: () -> boolean, -- lock loadout, build the map, place players; false aborts the round
 	huntStarted: () -> boolean, -- release the Hunter; false aborts the round
-	participantOut: (id: string, status: string) -> (),
+	participantOut: (id: string, status: string, cause: string) -> (),
 	roleChanged: ((id: string, role: string) -> ())?, -- to Mini or Angel
 	quit: ((roundId: string, id: string, attempt: number) -> ())?, -- walked out of Call of the Wild
+	due: (() -> ())?, -- sets off every fuse whose time has come; asked before anything else is judged
 	roundEnded: () -> (),
 	award: (roundId: string, awards: { Award }, completedAt: number) -> (),
 	cleanup: () -> (),
@@ -93,6 +96,9 @@ function RoundMachine.new(deps: Deps)
 		huntStartedAt = 0,
 		beastHealth = deps.config.BeastHealth :: number,
 		miniClaimedBy = nil :: string?, -- stays set even if they leave: the seat is used up
+		bombSpent = false, -- one Self-Destruct for the whole team; never given back
+		planter = nil :: string?, -- while it is armed
+		knockoutPlanter = nil :: string?, -- whose blast finished the Beast: wins although eliminated
 		summary = nil :: any,
 	}, RoundMachine)
 end
@@ -140,6 +146,14 @@ local function count(self: RoundMachine, cause: Cause): number
 	return total
 end
 
+-- Everyone who stopped being a living Hider by the rules of the game.
+local function removed(self: RoundMachine): number
+	return count(self, "Tag")
+		+ count(self, "Conversion")
+		+ count(self, "SelfSacrifice")
+		+ count(self, "BlastCollateral")
+end
+
 -- Freezes the result and works out who won, once, without yielding.
 local function finish(self: RoundMachine, outcome: string, reason: string, knockout: boolean?)
 	if not RoundMachine.isLive(self) then
@@ -168,7 +182,12 @@ local function finish(self: RoundMachine, outcome: string, reason: string, knock
 		if not participant or participant.left then
 			continue
 		end
-		local why = if participant.status == "Active" then reasons[participant.role] else nil
+		-- The Mini Beast is support: one lost to a blast still shares its Beast's result.
+		local counts = participant.status == "Active" or participant.role == "Mini"
+		local why = if counts then reasons[participant.role] else nil
+		if self.knockoutPlanter == id and outcome == "HidersSurvive" then
+			why = "KnockoutPlanter"
+		end
 		if why then
 			winners[id] = multiplier
 		end
@@ -197,6 +216,9 @@ local function finish(self: RoundMachine, outcome: string, reason: string, knock
 		knockout = knockout == true,
 		tags = count(self, "Tag"),
 		conversions = count(self, "Conversion"),
+		sacrifices = count(self, "SelfSacrifice"),
+		collateral = count(self, "BlastCollateral"),
+		blast = self.knockoutPlanter ~= nil,
 		forfeits = count(self, "Forfeit"),
 		survivors = #survivors,
 		elapsed = if self.huntStartedAt > 0 then math.max(0, now - self.huntStartedAt) else 0,
@@ -222,6 +244,7 @@ local function clearRound(self: RoundMachine)
 	self.huntStartedAt = 0
 	self.beastHealth = self.deps.config.BeastHealth
 	self.miniClaimedBy = nil
+	self.bombSpent, self.planter, self.knockoutPlanter = false, nil, nil
 	self.summary = nil
 end
 
@@ -264,14 +287,16 @@ end
 local function resolve(self: RoundMachine)
 	local outcome = self.deps.rules.outcome(
 		#RoundMachine.activeHiders(self),
-		count(self, "Tag") + count(self, "Conversion"),
+		removed(self),
 		RoundMachine.hiderTotal(self),
 		self.deps.now(),
 		self.deadline
 	)
 	if outcome then
 		local reasons = {
-			SeekerWins = "Every Hider was found.",
+			SeekerWins = if count(self, "SelfSacrifice") > 0
+				then "No Hider is left alive."
+				else "Every Hider was found.",
 			HidersSurvive = "Time ran out.",
 			NoContest = "No Hiders were left.",
 		}
@@ -304,7 +329,12 @@ function RoundMachine.step(self: RoundMachine)
 			end
 		end
 	elseif self.phase == "HuntPhase" then
-		resolve(self)
+		if deps.hooks.due then
+			deps.hooks.due()
+		end
+		if self.phase == "HuntPhase" then
+			resolve(self)
+		end
 	elseif self.phase == "RoundEnd" then
 		if rules.isExpired(now, self.deadline) then
 			setPhase(self, "Cleanup", now)
@@ -315,18 +345,35 @@ function RoundMachine.step(self: RoundMachine)
 	end
 end
 
-local function takeOut(self: RoundMachine, id: string, status: "Eliminated" | "Forfeited"): boolean
+-- Writes down that a living Hider is out. Nobody is told yet.
+local function strike(
+	self: RoundMachine,
+	id: string,
+	status: "Eliminated" | "Forfeited",
+	cause: Cause
+): boolean
 	local participant = self.participants[id]
 	if not participant or participant.role ~= "Hider" or participant.status ~= "Active" then
 		return false
 	end
 	participant.status = status
-	participant.cause = if status == "Eliminated" then "Tag" else "Forfeit"
+	participant.cause = cause
 	participant.left = status == "Forfeited"
 	participant.eliminationTime = self.deps.now()
 	self.revision += 1
-	self.deps.hooks.participantOut(id, status)
+	if self.planter == id then
+		self.planter = nil -- whatever took them also stops the blast
+	end
 	return true
+end
+
+local function takeOut(self: RoundMachine, id: string, status: "Eliminated" | "Forfeited"): boolean
+	local cause: Cause = if status == "Eliminated" then "Tag" else "Forfeit"
+	if strike(self, id, status, cause) then
+		self.deps.hooks.participantOut(id, status, cause)
+		return true
+	end
+	return false
 end
 
 -- A living Hider becomes something else and stays in the round.
@@ -334,6 +381,9 @@ local function transform(self: RoundMachine, id: string, role: Role, cause: Caus
 	local participant = self.participants[id]
 	if not participant or participant.role ~= "Hider" or participant.status ~= "Active" then
 		return false
+	end
+	if self.planter == id then
+		self.planter = nil
 	end
 	participant.role = role
 	participant.cause = cause
@@ -354,8 +404,12 @@ local function afterRemoval(self: RoundMachine)
 	end
 end
 
--- May a Hider's action still change this round?
+-- May an action still change this round? A fuse that ran out before now goes off first, so the order things
+-- are judged in is the order they happened in.
 local function open(self: RoundMachine, roundId: string): boolean
+	if self.phase == "HuntPhase" and self.deps.hooks.due then
+		self.deps.hooks.due()
+	end
 	return self.phase == "HuntPhase"
 		and roundId == self.roundId
 		and not self.deps.rules.isExpired(self.deps.now(), self.deadline)
@@ -428,6 +482,67 @@ function RoundMachine.convert(self: RoundMachine, roundId: string, id: string): 
 	return true
 end
 
+-- Takes the team's one Self-Destruct. Two in the same step: the first gets it.
+function RoundMachine.plant(self: RoundMachine, roundId: string, id: string): boolean
+	if not open(self, roundId) or self.bombSpent or not RoundMachine.isActive(self, id, "Hider") then
+		return false
+	end
+	self.bombSpent, self.planter = true, id
+	self.revision += 1
+	return true
+end
+
+-- The planted fuse ran out at `dueAt`. `caught` are the others inside who had no protection, and `beast` says
+-- whether the Beast was, all as they stood just before. Everything is written down first and the result is
+-- worked out once, so the Beast's last health and the last Hider can go together: that is a win for the Hiders.
+function RoundMachine.blast(
+	self: RoundMachine,
+	roundId: string,
+	id: string,
+	caught: { string },
+	beast: boolean,
+	dueAt: number
+): boolean
+	if
+		self.phase ~= "HuntPhase"
+		or roundId ~= self.roundId
+		or self.planter ~= id
+		or dueAt >= self.deadline
+		or not strike(self, id, "Eliminated", "SelfSacrifice")
+	then
+		return false
+	end
+	local hooks, struck = self.deps.hooks, {}
+	for _, other in caught do
+		local participant = self.participants[other]
+		if participant and participant.role == "Mini" and participant.status == "Active" then
+			participant.status = "Eliminated" -- the cause stays "Conversion", and the seat stays used
+			participant.revision += 1
+			self.revision += 1
+			table.insert(struck, other)
+		elseif strike(self, other, "Eliminated", "BlastCollateral") then
+			table.insert(struck, other)
+		end
+	end
+	if beast then
+		local config = self.deps.config
+		self.beastHealth = math.max(0, self.beastHealth - config.BeastHealth * config.BombDamageShare)
+		if self.beastHealth == 0 then
+			self.knockoutPlanter = id
+		end
+	end
+	hooks.participantOut(id, "Eliminated", "SelfSacrifice")
+	for _, other in struck do
+		hooks.participantOut(other, "Eliminated", "BlastCollateral")
+	end
+	if self.knockoutPlanter then
+		finish(self, "HidersSurvive", "The blast knocked the Beast out.", true)
+	else
+		afterRemoval(self)
+	end
+	return true
+end
+
 -- Someone walked out of a round they were committed to.
 local function walkedOut(self: RoundMachine, participant: Participant)
 	participant.left = true
@@ -447,6 +562,12 @@ local function lost(self: RoundMachine, id: string, verb: string, gone: boolean)
 	if not RoundMachine.isLive(self) or not participant or participant.left then
 		return
 	end
+	if self.phase == "HuntPhase" and self.deps.hooks.due then
+		self.deps.hooks.due()
+		if not RoundMachine.isLive(self) then
+			return
+		end
+	end
 	-- Time is judged first: whoever leaves at or after the deadline has already played it out.
 	if self.phase == "HuntPhase" and self.deps.rules.isExpired(self.deps.now(), self.deadline) then
 		resolve(self)
@@ -457,11 +578,11 @@ local function lost(self: RoundMachine, id: string, verb: string, gone: boolean)
 		return
 	end
 	walkedOut(self, participant)
-	if participant.role == "Mini" or participant.role == "Angel" then
+	if participant.status == "Active" and (participant.role == "Mini" or participant.role == "Angel") then
 		participant.status = "Forfeited" -- the cause stays: they were tagged or converted, fairly
 		participant.revision += 1
 		self.revision += 1
-		self.deps.hooks.participantOut(id, "Forfeited")
+		self.deps.hooks.participantOut(id, "Forfeited", "Forfeit")
 		self.deps.hooks.changed()
 	elseif id == self.seekerId then
 		finish(self, "Aborted", `The Beast {verb}.`)

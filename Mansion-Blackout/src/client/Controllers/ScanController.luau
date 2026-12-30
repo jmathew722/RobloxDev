@@ -195,6 +195,13 @@ function ScanController.init()
 		end
 	end)
 	remote(NetNames.ScanRemove).OnClientEvent:Connect(function(data)
+		if data.source then
+			local reveal = grants[data.source]
+			if reveal and reveal.roundId == data.roundId then
+				grants[data.source] = nil
+			end
+			return
+		end
 		for _, reveal in grants do
 			for index, target in reveal.targets do
 				if data.roundId == reveal.roundId and target.key == data.key then

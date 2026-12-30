@@ -311,8 +311,9 @@ local function dash(actor: Actor, root: BasePart, roundId: string, context: any,
 	local direction = flat.Unit
 	ready.Dash = context.now + config.DashCooldownSeconds
 	recoveryUntil = context.now + config.DashSeconds + config.DashRecoverySeconds
-	local reach = dashRoom(root, direction, ActorService.worldParams())
-	local speed = config.DashDistance / config.DashSeconds
+	local drag = MovementService.drag(actor.key)
+	local reach = math.min(dashRoom(root, direction, ActorService.worldParams()), config.DashDistance * drag)
+	local speed = config.DashDistance / config.DashSeconds * drag
 	local from = root.Position
 	local pushed = reach - config.DashSlide
 	if pushed > 0.25 then

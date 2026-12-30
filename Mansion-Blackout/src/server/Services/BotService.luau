@@ -8,6 +8,7 @@ local ActorRules = require(ReplicatedStorage.Shared.ActorRules)
 local BotRules = require(script.Parent.Parent.Logic.BotRules)
 local ActorService = require(script.Parent.ActorService)
 local DetectionService = require(script.Parent.DetectionService)
+local FieldService = require(script.Parent.FieldService)
 local MapService = require(script.Parent.MapService)
 local MovementService = require(script.Parent.MovementService)
 local ProximityService = require(script.Parent.ProximityService)
@@ -210,8 +211,47 @@ local function exitsFrom(at: Vector3, params: RaycastParams): number
 	return count
 end
 
+local MARGIN = 3 -- how far outside a ring a bot wants to be
+
+-- The ring this place lies in, of those the bot may see now. Dazzled bots see none.
+local function fieldAt(at: Vector3, threats: { FieldService.Threat }, margin: number): FieldService.Threat?
+	local floor = MapService.floorAt(at)
+	for _, threat in threats do
+		local offset = at - threat.at
+		if floor == threat.floor and BotRules.unsafe(offset.X, offset.Z, threat.radius, margin) then
+			return threat
+		end
+	end
+	return nil
+end
+
+-- The nearest hiding place outside every ring, going away from the middle of this one if it can.
+local function wayOut(root: BasePart, threats: { FieldService.Threat }, field: FieldService.Threat): Vector3?
+	local best: Vector3?, bestScore = nil, math.huge
+	local out = (root.Position - field.at) * Vector3.new(1, 0, 1)
+	for _, cover in MapService.layout.cover do
+		local at = spotAt(cover)
+		if not fieldAt(at, threats, MARGIN) then
+			local toward = at - root.Position
+			local flat = toward * Vector3.new(1, 0, 1)
+			local along = if out.Magnitude > 0.1 and flat.Magnitude > 0.1 then out.Unit:Dot(flat.Unit) else 0
+			local score = flat.Magnitude + math.abs(toward.Y) * 3 - along * 10
+			if score < bestScore then
+				best, bestScore = at, score
+			end
+		end
+	end
+	return best
+end
+
 -- A free hiding place, the best of a handful of random ones (see BotRules.cover).
-local function pickCover(actor: Actor, root: BasePart, danger: Vector3?, recent: { any }): any
+local function pickCover(
+	actor: Actor,
+	root: BasePart,
+	danger: Vector3?,
+	recent: { any },
+	threats: { FieldService.Threat }
+): any
 	local list = MapService.layout.cover
 	local params = ActorService.worldParams()
 	local best, bestScore = nil, -math.huge
@@ -224,7 +264,7 @@ local function pickCover(actor: Actor, root: BasePart, danger: Vector3?, recent:
 		end
 		local at = spotAt(cover)
 		local toward = (at - root.Position) * Vector3.new(1, 0, 1)
-		if taken or toward.Magnitude < 6 then
+		if taken or toward.Magnitude < 6 or fieldAt(at, threats, MARGIN) then
 			continue
 		end
 		local away = 0
@@ -274,9 +314,11 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 	local roll, lastTier = random:NextNumber(), 0
 	local recent: { any } = {}
 	local failures = 0
+	local threats: { FieldService.Threat } = {}
+	local clearingUntil = 0
 	local function leave(from: Vector3?)
 		local root = ActorService.root(actor)
-		local cover = root and pickCover(actor, root, from, recent)
+		local cover = root and pickCover(actor, root, from, recent, threats)
 		if root and cover then
 			go(walk, root, spotAt(cover))
 			patience = BotRules.patience(random:NextNumber())
@@ -291,7 +333,11 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 		local hunting = round.context().phase == "HuntPhase"
 		local beast: Actor? = if hunting then round.hunter() else nil
 		local beastRoot = beast and ActorService.root(beast)
-		local sees = beastRoot ~= nil and canSee(root, beastRoot)
+		local clock = round.context().now
+		local dazzled = FieldService.isMasked(actor.key, clock)
+		threats = if hunting and not dazzled then FieldService.threats("Hider", clock) else {}
+		local field = fieldAt(root.Position, threats, 0)
+		local sees = beastRoot ~= nil and not dazzled and canSee(root, beastRoot)
 		local now = os.clock()
 		if sees and beastRoot then
 			danger, dangerUntil = beastRoot.Position, now + 4
@@ -314,12 +360,27 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 			waited = now - since,
 			patience = patience,
 			roll = roll,
+			field = field ~= nil,
 		})
 		if settled then
 			failures = 0
 		end
 		DIARY[actor.key] = action
-		if action == "Flee" then
+		if action == "Clear" and field then
+			-- One way out and then on along it, so it never dithers at the edge.
+			if now >= clearingUntil or walk.failed then
+				clearingUntil = now + 2
+				local at = wayOut(root, threats, field)
+				if at then
+					claimed[actor.key] = nil
+					go(walk, root, at)
+				elseif not walk.goal then
+					leave(danger)
+				end
+			end
+		elseif now < clearingUntil and walk.goal and not settled and not walk.failed then
+			continue
+		elseif action == "Flee" then
 			-- Commit to a way out for a moment, but choose again at once if it is blocked.
 			if now >= committedUntil or settled or walk.failed then
 				committedUntil = now + 2.5
@@ -382,6 +443,7 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 	end
 	local memory: { at: Vector3, untilTime: number }? = nil
 	local reactAt, wasRevealed = 0, false
+	local clearingUntil = 0
 	local nextShot, nextScan = 0, os.clock() + random:NextNumber(1, 4)
 	while alive() do
 		task.wait(THINK)
@@ -396,7 +458,11 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 		end
 		-- Positions come only from a live scan, exactly while a person would see the outlines.
 		local target: BasePart? = nil
-		for _, key in DetectionService.revealed(context.now) do
+		-- Under a blackout there are no outlines to see, only where they last were.
+		local dazzled = FieldService.isMasked(actor.key, context.now)
+		local threats = if dazzled then {} else FieldService.threats("Seeker", context.now)
+		local field = fieldAt(root.Position, threats, 0)
+		for _, key in if dazzled then {} else DetectionService.revealed(context.now) do
 			local hider = ActorService.get(key)
 			local other = hider and ActorService.root(hider)
 			if
@@ -423,15 +489,36 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 			revealed = target ~= nil,
 			memory = memory ~= nil,
 			near = ProximityService.someoneNear(),
+			field = field ~= nil,
 		})
-		if (action == "Chase" or action == "Recall") and memory then
-			go(walk, root, memory.at)
-			if now >= reactAt and now >= nextShot and openLine(root, memory.at) then
+		if action == "Clear" and field then
+			if now >= clearingUntil or walk.failed then
+				clearingUntil = now + 2
+				local at = wayOut(root, threats, field)
+				if at then
+					go(walk, root, at)
+				end
+			end
+		end
+		if (action == "Chase" or action == "Recall" or action == "Clear") and memory then
+			-- It does not walk back into a ring it can see; it waits outside and shoots.
+			if action ~= "Clear" and not fieldAt(memory.at, threats, MARGIN) then
+				go(walk, root, memory.at)
+			elseif action ~= "Clear" and now >= clearingUntil then
+				stand(walk, actor)
+			end
+			-- On its way out it may still shoot whoever it can see: that stops a bomb.
+			if
+				(action ~= "Clear" or target)
+				and now >= reactAt
+				and now >= nextShot
+				and openLine(root, memory.at)
+			then
 				face(root, memory.at)
 				shoot(round, actor, memory.at, 1.6)
 				nextShot = now + random:NextNumber(0.35, 0.7)
 			end
-		elseif not walk.goal or walk.failed or arrived(walk, root) then
+		elseif action ~= "Clear" and (not walk.goal or walk.failed or arrived(walk, root)) then
 			-- Look around the nearest furniture when someone is near, otherwise wander the house.
 			local list = MapService.layout.cover
 			local best: Vector3? = nil

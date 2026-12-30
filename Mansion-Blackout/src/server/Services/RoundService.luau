@@ -22,6 +22,7 @@ local ActorService = require(script.Parent.ActorService)
 local BotService = require(script.Parent.BotService)
 local ContactService = require(script.Parent.ContactService)
 local DevService = require(script.Parent.DevService)
+local FieldService = require(script.Parent.FieldService)
 local FlameService = require(script.Parent.FlameService)
 local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
@@ -176,6 +177,7 @@ local function sendSnapshot(player: Player, ready: { string })
 		hidersTotal = machine:hiderTotal(),
 		role = if participant then participant.role else "None",
 		status = if participant then participant.status else "Lobby",
+		cause = if participant then participant.cause else nil,
 		loadout = if participant
 				and participant.role == "Seeker"
 				and machine:isLive()
@@ -261,6 +263,7 @@ end
 
 local function standDown()
 	BotService.stop()
+	FieldService.clear()
 	WeaponService.clear()
 	FlameService.clear()
 	AbilityService.clear()
@@ -328,7 +331,9 @@ function RoundService.init()
 				AbilityService.equip(beast, locked.ability, machine.roundId, now())
 				return true
 			end,
-			participantOut = function(key, status)
+			due = FieldService.step,
+			participantOut = function(key, status, cause)
+				FieldService.out(key)
 				DetectionService.remove(key)
 				MovementService.stop(key)
 				TauntService.out(key)
@@ -337,7 +342,7 @@ function RoundService.init()
 					NetworkService.send(
 						NetNames.EliminationNotice,
 						actor.player,
-						{ roundId = machine.roundId, status = status }
+						{ roundId = machine.roundId, status = status, cause = cause }
 					)
 					if status == "Eliminated" then
 						task.spawn(SpawnService.toLobby, actor)
@@ -426,6 +431,7 @@ function RoundService.start()
 		sendSnapshot(player, readyIds())
 		ProfileService.send(player)
 		TauntService.resend(player)
+		FieldService.resend(player)
 	end)
 	NetworkService.on(NetNames.RequestMapReady, function(player: Player, roundId: any)
 		if roundId == machine.roundId then
@@ -487,6 +493,7 @@ function RoundService.start()
 		DetectionService.join(player, now())
 	end)
 	TauntService.start(RoundService, SpectatorService.all, SpectatorService.hunterWatchers)
+	FieldService.start(RoundService, SpectatorService.all, SpectatorService.hunterWatchers)
 	DuelService.start(isFree)
 	SpawnService.start(function(actor)
 		machine:playerDied(actor.key)
@@ -585,8 +592,26 @@ function RoundService.mayAct(actor: Actor, roundId: any, revision: any, role: st
 		and not RoundRules.isExpired(now(), machine.deadline)
 end
 
-function RoundService.isShielded(actor: Actor): boolean
-	return TauntService.isShielded(actor.key, now())
+function RoundService.isShielded(actor: Actor, at: number?): boolean
+	return TauntService.isShielded(actor.key, at or now())
+end
+
+function RoundService.bombSpent(): boolean
+	return machine.bombSpent
+end
+
+function RoundService.plant(roundId: string, actor: Actor): boolean
+	return machine:plant(roundId, actor.key)
+end
+
+function RoundService.blast(
+	roundId: string,
+	planter: Actor,
+	caught: { string },
+	beast: boolean,
+	dueAt: number
+): boolean
+	return machine:blast(roundId, planter.key, caught, beast, dueAt)
 end
 
 function RoundService.miniClaimed(): boolean
