@@ -8,7 +8,7 @@
 
 | | V6 | V7 | V8 |
 |---|---|---|---|
-| Branch, commit | `V6`, `f5032f7` | `V7`, `038ea30` | `V8`, `@@` or later |
+| Branch, commit | `V6`, `f5032f7` | `V7`, `038ea30` | `V8`, `c33c07c` |
 | Stages | all | 14 of 14 | 16 of 16 built; 6 wait for eyes, a phone or publishing |
 | Checks | 116 | 156 | 203 |
 | Passed in Studio | 47 | 53 | 97 |
