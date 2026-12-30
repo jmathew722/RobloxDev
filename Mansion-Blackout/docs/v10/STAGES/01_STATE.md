@@ -1,0 +1,9 @@
+# 01 — Shared config, round-scoped abilities and authoritative state
+
+- Extend existing config/registries instead of duplicate combat controllers. Separate Seeker Fist weapon state from Hider Punch ability state (distinct IDs, animations, roles, counters). Never grant one merely because the other is equipped.
+- Set Scream boost duration to 4.0 seconds in authoritative timer source. Retain multiplier, reveal/cooldown semantics, other speeds and effects. Use source-specific effect tokens or existing modifier stack; when boost expires do not accidentally remove another buff or restore obsolete movement.
+- Maintain server-owned Punch remaining uses, initialized to 5 when granted for current round. Consume atomically once per accepted activation under existing miss-consumption convention or proposed default. Prevent duplicate event races, negative values, re-equipping/refill abuse and client-supplied counters. Reset round-scoped grant on proper round lifecycle, not arbitrary HUD creation or character respawn.
+- Keep one attack intent pathway for humans and eligible bots. Validate role, living state, current round, equipped/granted ability, cooldown, request generation and rate. Server derives targets, damage and timestamps; do not accept client-selected damage or hit confirmation.
+- Angel movement-mode state belongs to current Angel session; use explicit NORMAL/SLOW enum or equivalent. Reject invalid changes after role transition. Existing trusted flight controller reads effective mode; camera/UI reflect it without writing arbitrary speed.
+- Protect all delayed callbacks with round/session/activation tokens. Correctly cancel tasks, listeners, modifiers and UI on death, role switch, disconnect, round end and map reset. Keep persistence schema unchanged.
+- Add unit tests for counter boundaries/duplicate requests, timed effect overlap, role transition, 4s timing, five-use initialization/reset, toggle state and cleanup.

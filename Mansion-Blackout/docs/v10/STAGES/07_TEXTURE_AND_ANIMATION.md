@@ -1,0 +1,19 @@
+# 07 — Mansion-wide materials, lighting-neutral polish and animation
+
+## Visual direction
+Keep the Mansion Blackout mansion style recognizable; improve tactile detail and authored consistency, not a full redesign. Use richer dark wood, patterned flooring, stone/plaster, book spines, metal hardware, layered vegetation and tasteful trim while preserving gameplay readability and existing brightness. Preserve original silhouettes, architecture, routes and map counts.
+
+## Material pass
+- Inventory surfaces in each generated map/template and group by semantic material: walls, floor, ceiling, stairs, wood furniture, shelves/books, doors, metals, fabric, plants and other existing decor. Make a material mapping table (current → intended, scale, roughness, color variation, asset source, quality tier).
+- Apply consistent native Roblox materials/MaterialVariants or original/authorized textures and SurfaceAppearance on compatible mesh assets. Respect proper texture scale/tiling, orientation, consistent texel density and seams. Prefer reusable material variants and low instance count over thousands of decals.
+- Add restrained accents and details where geometry supports them: wood grain/panel seams, stone surface relief, baseboards/trim, book spine variety, plant leaf shapes and metallic edge accents. Avoid tiny noisy geometry, overly glossy walls, repetitive stretching, excessive decals or clutter that blocks players.
+- Keep texture colors and contrast legible under existing lighting. Do not globally change brightness, exposure, ambient, fog or Seeker outline style. If a local material appears brighter, correct the material, not global lighting. For each player role verify current intended visibility and hidden actors remain protected.
+- Maintain collision, interaction tags, hitboxes, navmesh and prop grouping. V9 burns must still visibly char/remove the complete approved decorated prop, including new textures/trim. New details on walls/floors/ceilings never become burnable. Preserve map reset template fidelity.
+- Use original or authorized assets/built-in materials. No external copyrighted asset references, fake texture IDs, or downloading unrelated packs. Do not create placeholder assets that show missing textures at runtime.
+
+## Animation pass
+- Reuse/extend animations for equipped weapons and abilities; retain the approved fists animation (stage 02), Angel wings (stage 04), V9 flame stream/burn, other existing animations.
+- Add subtle ambient motion only to suitable existing props (e.g. gentle foliage movement, existing curtain sway if present), controlled by distance and quality. Keep movement cosmetic, not changing collision/cover or hinting at hidden Hiders. Avoid randomly moving structural doors, automatic damage traps, loud ambience changes or flashing lights without request.
+- Polish transitions: equip/unequip, idle movement, ability activation, permitted door/prop interactions, and wing glide/turn. Prefer existing animation tracks, tweens, reusable controllers and consistent motion timing. No gameplay timing modifications due solely to visual animation. Avoid animation overdraw and duplicate listeners.
+- Respect mobile budget: share materials, pool emitters, cap ambient animated objects, use LOD or quality switches, avoid per-frame remote traffic and avoid shadows/point lights on every prop. Measure representative map instance/texture counts, frame time/memory where tooling permits. Compare baseline and post-change (rather than inventing FPS).
+- Validate all layout variants visually in Studio with Hider, Seeker, Angel and spectator. Check textures don't pop, stretch, flicker/z-fight, obscure clues or change visibility. Capture representative before/after screenshots if actually available. Preserve current layout and do not replace the mansion.

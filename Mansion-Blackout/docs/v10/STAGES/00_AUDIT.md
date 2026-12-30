@@ -1,0 +1,9 @@
+# 00 — Locate actual project systems and capture baseline
+
+- Inspect git status, root instructions, project mapping (Rojo if used), runtime and tooling. Preserve in-progress changes and prior V9 work.
+- Find equipped Seeker fists, the old two-arm animation implementation (git history/assets/current disabled paths), weapon registry and attack cooldown. Identify the V9 change that replaced or resized it; restore actual prior animation where possible instead of inventing replacement blindly.
+- Separately find Hider Punch and Scream/Shout in ability registry, grant/usage counters, round reset, cooldown, damage, UI and bot use. Record actual boost duration, multiplier, reveal window, Punch damage, range, cadence and usage consumption.
+- Find Angel role/state, death/spectator path, flight controller, camera, Slow UI button, speed sources, wing model/attachments, permissions and lifecycle. Capture both speed values and brightness/lighting settings. Identify whether Angel movement uses physics, CFrame, custom camera or remote control.
+- Inventory all existing mansion layouts (small/medium/large/procedural variants), doors, windows, stairs, floors, roofs, holes, exterior geometry and legal indoor routes. Identify map-volume metadata or generate it from existing layout. Examine burnables and whether their removal can incorrectly open exterior routes.
+- Survey texture/material assignments, existing original/authorized assets, animations, lighting, map instance count, mobile performance, blackout outline system and visible weapon exemptions.
+- Record source references and baseline measurements. Run available lint/typecheck/build/tests first. Record preexisting failures separately. Produce compact audit matrix: subsystem → existing identifiers → planned change → validation. Continue immediately; no audit-only deliverable.

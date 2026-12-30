@@ -40,6 +40,7 @@ local DuelRules = require("../src/server/Logic/DuelRules")
 local FieldRules = require("../src/shared/FieldRules")
 local HoldRules = require("../src/shared/HoldRules")
 local Gait = require("../src/shared/Gait")
+local FlightRules = require("../src/shared/FlightRules")
 
 local passed, failed = 0, 0
 local function test(name, body)
@@ -1258,9 +1259,9 @@ test("V5 numbers match the specification", function()
 	for key, value in
 		{
 			BeastHealth = 10,
-			PunchesEach = 3,
+			PunchesEach = 5,
 			ScreamSpeed = 2,
-			ScreamSeconds = 5,
+			ScreamSeconds = 4,
 			ScreamRevealSeconds = 3,
 			ScreamCooldownSeconds = 20,
 			InjectorHits = 3,
@@ -1278,16 +1279,17 @@ test("V5 numbers match the specification", function()
 	end
 	eq(Config.AngelSpeed * Config.HiderWalkSpeed, 368)
 end)
-test("knockout: 3+3+3+1 wins at once, and nobody lands a fourth", function()
+test("knockout: 5+4+1 wins at once, and nobody lands a sixth", function()
 	local w = world()
 	w.toHunt(5)
 	local id = w.machine.roundId
-	for hider = 2, 4 do
-		for _ = 1, 3 do
+	for hider, lands in { [2] = 5, [3] = 4 } do
+		for _ = 1, lands do
 			eq(w.machine:punch(id, hider), true)
 		end
-		eq(w.machine:punch(id, hider), false, "a fourth")
 	end
+	eq(w.machine:punch(id, 2), false, "a sixth")
+	eq(w.machine.participants[2].punches, 5, "and it is not counted")
 	eq(w.machine.beastHealth, 1)
 	eq(w.machine.phase, "HuntPhase")
 	eq(w.machine:punch(id, 5), true)
@@ -1299,20 +1301,16 @@ test("knockout: 3+3+3+1 wins at once, and nobody lands a fourth", function()
 	eq(w.count("ended"), 1)
 	eq(#w.awards, 1)
 end)
-test("knockout: two and three punchers stop at 6 and 9, and the clock decides", function()
-	for users = 2, 3 do
-		local w = world()
-		w.toHunt(5)
-		for hider = 2, users + 1 do
-			for _ = 1, 5 do
-				w.machine:punch(w.machine.roundId, hider)
-			end
-		end
-		eq(10 - w.machine.beastHealth, users * 3)
-		w.advance(180)
-		eq(w.machine.summary.outcome, "HidersSurvive")
-		eq(w.machine.summary.knockout, false)
+test("knockout: one puncher stops at 5, and the clock decides", function()
+	local w = world()
+	w.toHunt(5)
+	for _ = 1, 9 do
+		w.machine:punch(w.machine.roundId, 2)
 	end
+	eq(w.machine.beastHealth, 5)
+	w.advance(180)
+	eq(w.machine.summary.outcome, "HidersSurvive")
+	eq(w.machine.summary.knockout, false)
 end)
 test("punch: late, stale, tagged or wrong role does nothing; a new round starts at full health", function()
 	local w = world()
@@ -1747,6 +1745,128 @@ test("punch: reach, arc, height and Skull", function()
 	eq(hits(3.4, -3, 0, 1.1), false, "not that far")
 	eq(hits(0, -5.01, 0, 1.1), false, "Skull adds no reach")
 	eq(hits(0, -2, 8), false, "another floor")
+end)
+test("V10 punch: finds the Beast by itself, close by and on this floor only", function()
+	for degrees = 0, 345, 15 do
+		local x, z = math.sin(math.rad(degrees)), math.cos(math.rad(degrees))
+		eq(TauntRules.punchTouches(Config, x * 4.99, 0, z * 4.99), true, `{degrees}`)
+		eq(TauntRules.punchTouches(Config, x * 5.01, 0, z * 5.01), false, `{degrees}, too far`)
+	end
+	eq(TauntRules.punchTouches(Config, 0, 4.5, 1), true)
+	eq(TauntRules.punchTouches(Config, 0, 4.6, 1), false, "above")
+	eq(TauntRules.punchTouches(Config, 0, -16, 0), false, "the floor below")
+end)
+test("V10 angel: one tap one change, and the two speeds are what they were", function()
+	eq(FlightRules.toggle("NORMAL"), "SLOW")
+	eq(FlightRules.toggle("SLOW"), "NORMAL")
+	eq(FlightRules.speed(Config, 1e9, true, false, 0.1), 368)
+	eq(math.abs(FlightRules.speed(Config, 1e9, true, true, 0.1) - 29.44) < 1e-9, true)
+	eq(FlightRules.speed(Config, 300, false, true, 0.1), 0)
+end)
+local HOUSES = { "Compact", "Medium", "LargerMedium" }
+test("V10 angel: no way out of any house, at any speed, in any direction", function()
+	local body, camera = FlightRules.BODY, FlightRules.CAMERA
+	local seed = 7
+	local function random()
+		seed = (seed * 16807) % 2147483647
+		return seed / 2147483647
+	end
+	for _, id in HOUSES do
+		local layout = MapLayout.build(id)
+		for _, room in layout.rooms do
+			if room.sealed then
+				eq(FlightRules.inside(layout, 0, 5, 144, camera), false, "the sealed room")
+				continue
+			end
+			local x, y, z = (room.x0 + room.x1) / 2, room.y + 6, (room.z0 + room.z1) / 2
+			eq(FlightRules.inside(layout, x, y, z, body), true, `{id} {room.id}`)
+			for step = 1, 60 do
+				-- Up to a third of a second at full speed in one go: forty studs a frame at three frames a second.
+				local dx, dy, dz = random() * 240 - 120, random() * 240 - 120, random() * 240 - 120
+				if step % 3 == 0 then
+					dy = 0
+				end
+				x, y, z = FlightRules.travel(layout, x, y, z, dx, dy, dz, body)
+				eq(FlightRules.inside(layout, x, y, z, body), true, `{id} {room.id} after {step}`)
+				-- And the camera behind it, at any zoom.
+				local cx, cy, cz = (random() - 0.5) * 24, (random() - 0.5) * 24, (random() - 0.5) * 24
+				local share = FlightRules.view(layout, x, y, z, cx, cy, cz, camera)
+				eq(
+					FlightRules.inside(layout, x + cx * share, y + cy * share, z + cz * share, camera),
+					true,
+					`{id} camera`
+				)
+			end
+		end
+	end
+end)
+test("V10 angel: every room can be reached from every other, stairs or not", function()
+	for _, id in HOUSES do
+		local layout = MapLayout.build(id)
+		for _, from in layout.rooms do
+			for _, to in layout.rooms do
+				if not from.sealed and not to.sealed then
+					local x, y, z = (from.x0 + from.x1) / 2, from.y + 6, (from.z0 + from.z1) / 2
+					local tx, ty, tz = (to.x0 + to.x1) / 2, to.y + 6, (to.z0 + to.z1) / 2
+					-- By way of the cross hall in the middle, which every wing touches.
+					x, y, z = FlightRules.travel(layout, x, y, z, 0, 0, -z, FlightRules.BODY)
+					x, y, z = FlightRules.travel(layout, x, y, z, 0, ty - y, 0, FlightRules.BODY)
+					x, y, z = FlightRules.travel(layout, x, y, z, tx - x, 0, 0, FlightRules.BODY)
+					x, y, z = FlightRules.travel(layout, x, y, z, 0, ty - y, tz - z, FlightRules.BODY)
+					local reached = math.abs(x - tx) + math.abs(y - ty) + math.abs(z - tz) < 0.1
+					eq(reached, true, `{id}: {from.id} to {to.id}, {x} {y} {z}`)
+				end
+			end
+		end
+	end
+end)
+test("V10 angel: slides along a wall, and is put back from anywhere", function()
+	local layout = MapLayout.build("Compact")
+	local body = FlightRules.BODY
+	local x, _, z = FlightRules.travel(layout, 0, 6, 0, 500, 0, 3, body)
+	eq(math.abs(x - 39.5) < 0.1 and math.abs(z - 3) < 0.1, true, `{x} {z}`)
+	for _, at in { { 0, 400, 0 }, { 0, -90, 0 }, { 900, 5, 900 }, { 0, 5, 144 }, { 41.9, 5, 31.9 } } do
+		local bx, by, bz = FlightRules.nearest(layout, at[1], at[2], at[3], body)
+		eq(bx ~= nil and FlightRules.inside(layout, bx, by :: any, bz :: any, body), true)
+	end
+	-- A place already allowed is left exactly alone: no shaking against a wall.
+	local ax, ay, az = FlightRules.nearest(layout, x, 6, z, body)
+	eq(ax == x and ay == 6 and az == z, true)
+end)
+test("V10 house: the shell is whole, and nothing in it can be broken or burnt", function()
+	for _, id in HOUSES do
+		local layout = MapLayout.build(id)
+		local shells = 0
+		for _, box in layout.boxes do
+			if box.shell then
+				shells += 1
+				eq(box.group, nil, "breakable")
+				eq(BurnRules.allowed(box.prefab, box.group), false)
+			elseif box.kind == "wall" and not box.group then
+				-- Anything else that cannot be broken stands inside.
+				eq(MapLayout.roomAt(layout, box.x, box.y - box.sy / 2 + 1, box.z) ~= nil, true, id)
+			end
+		end
+		eq(shells > 10, true, `{id} {shells}`)
+		-- Straight out from every room: a shell wall within the house's own edge, both ways and at head height.
+		for _, room in layout.rooms do
+			if not room.sealed then
+				local cx, cz = (room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2
+				for _, way in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+					local met = false
+					for _, box in layout.boxes do
+						if box.shell and box.kind == "wall" and math.abs(box.y - room.y - 7.5) < 8 then
+							local along = (box.x - cx) * way[1] + (box.z - cz) * way[2]
+							local across = if way[1] ~= 0 then math.abs(box.z - cz) else math.abs(box.x - cx)
+							local half = if way[1] ~= 0 then box.sz / 2 else box.sx / 2
+							met = met or along > 0 and across <= half
+						end
+					end
+					eq(met, true, `{id} {room.id} {way[1]} {way[2]}`)
+				end
+			end
+		end
+	end
 end)
 test("syringe: aim, one launch per aim, recovery, and never out of throws", function()
 	local g = TauntRules.injector()

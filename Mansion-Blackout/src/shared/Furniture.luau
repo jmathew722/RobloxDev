@@ -15,7 +15,7 @@ export type Piece = {
 	color: string,
 	material: string,
 	mode: string,
-	shape: string?, -- nil = block, cylinder (upright), rollx, rollz, ball
+	shape: string?, -- nil = block, cylinder (upright), rollx, rollz, ball, leaf:<yaw>:<tilt>
 }
 export type Prefab = { w: number, d: number, wall: boolean, parts: { Piece } }
 
@@ -151,6 +151,9 @@ local function books(
 		if step % 9 ~= 0 then -- the odd gap
 			local height = room * (0.68 + (step % 4) * 0.08)
 			detail(x + width / 2, y, z, width - 0.06, height, depth, "book", "Leather")
+			if step % 4 == 1 then -- a gilt band across the spine
+				detail(x + width / 2, y + height * 0.72, z, width - 0.1, 0.1, depth + 0.03, "brass", "Metal")
+			end
 		end
 		x += width
 	end
@@ -539,29 +542,47 @@ end)
 define("plant", 2.8, 2.8, false, function()
 	outlined(0, 0, 0, 2.1, 1.7, 2.1, "clay", "Sandstone", "cylinder")
 	post(0, 1.7, 0, 2.4, 0.3, "clay", "Sandstone")
-	outlined(0, 2, 0, 2.2, 4.8, 2.2, "leaf", "Grass", "cylinder")
+	outlined(0, 2, 0, 2.2, 4.8, 2.2, "leaf", "LeafyGrass", "cylinder")
 	for index, y in { 2, 3.2, 4.4 } do
 		local color = if index % 2 == 0 then "leaf2" else "leaf"
-		detail(0, y, 0, 2.75, 2.75, 2.75, color, "Grass", "ball")
+		detail(0, y, 0, 2.75, 2.75, 2.75, color, "LeafyGrass", "ball")
 	end
 	for index = 0, 5 do
 		local angle = index * 2.4
 		local x, z = math.cos(angle) * 0.85, math.sin(angle) * 0.85
-		detail(x, 2.3 + index * 0.72, z, 1.3, 1.3, 1.3, "leaf2", "Grass", "ball")
+		detail(x, 2.3 + index * 0.72, z, 1.3, 1.3, 1.3, "leaf2", "LeafyGrass", "ball")
+	end
+	-- Long leaves, hanging outwards all the way round.
+	for index = 0, 8 do
+		local yaw = index * 40
+		local out = 0.62 + (index % 3) * 0.06
+		local x, z = math.sin(math.rad(yaw)) * out, math.cos(math.rad(yaw)) * out
+		local color = if index % 2 == 0 then "leaf" else "leaf2"
+		detail(
+			x,
+			2.7 + (index % 3) * 1.5,
+			z,
+			0.5,
+			0.1,
+			1.5,
+			color,
+			"Fabric",
+			`leaf:{yaw}:{24 + (index % 3) * 8}`
+		)
 	end
 end)
 
 define("hedge", 9, 2.4, false, function()
 	outlined(0, 0, 0, 9, 1.2, 2.4, "clay", "Brick")
-	outlined(0, 1.2, 0, 8.7, 6.3, 2, "leaf", "Grass")
+	outlined(0, 1.2, 0, 8.7, 6.3, 2, "leaf", "LeafyGrass")
 	detail(0, 0.95, 0, 9.2, 0.3, 2.6, "stone", "Limestone")
 	for index = 0, 7 do
 		local x = -3.8 + index * 1.08
 		local color = if index % 2 == 0 then "leaf2" else "leaf"
-		detail(x, 6.7, 0, 1.6, 1.6, 1.6, color, "Grass", "ball")
+		detail(x, 6.7, 0, 1.6, 1.6, 1.6, color, "LeafyGrass", "ball")
 		for _, side in { -1, 1 } do
 			local y = 1.6 + ((index * 5 + side + 1) % 7) * 0.65
-			detail(x, y, side * 0.5, 1.5, 1.5, 1.5, "leaf2", "Grass", "ball")
+			detail(x, y, side * 0.5, 1.5, 1.5, 1.5, "leaf2", "LeafyGrass", "ball")
 		end
 	end
 end)

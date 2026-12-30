@@ -69,6 +69,11 @@ function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { B
 			part.Transparency = 0.25
 		end
 		part.Reflectance = SHEEN[box.color] or 0
+		if box.shape and string.sub(box.shape, 1, 4) == "leaf" then
+			CollectionService:AddTag(part, "Foliage") -- AmbientController lets these drift
+		elseif box.prefab == "nook" and box.kind == "trim" and box.material == "Fabric" then
+			CollectionService:AddTag(part, "Drape")
+		end
 		if box.kind == "trim" then
 			-- Decoration: never blocks movement or shots, and never appears to the Seeker.
 			part.CanCollide = false
@@ -80,6 +85,9 @@ function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { B
 			part:SetAttribute("ProxyKind", box.kind)
 			CollectionService:AddTag(part, "VisionGeometry")
 			CollectionService:AddTag(part, "VisionOccluder")
+		end
+		if box.shell then
+			CollectionService:AddTag(part, "Shell") -- an Angel's camera never sees through these
 		end
 		if box.group then
 			part:SetAttribute("BreakableGroupId", box.group)

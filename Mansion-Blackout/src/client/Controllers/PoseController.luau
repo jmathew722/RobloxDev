@@ -8,12 +8,12 @@ local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
 local LocomotionController = require(script.Parent.LocomotionController)
+local PunchMotion = require(script.Parent.Parent.PunchMotion)
 local Rig = require(script.Parent.Parent.Rig)
 local EffectsController = require(script.Parent.EffectsController)
 
 local PoseController = {}
 
-local PUNCH_LOOP = 0.7 -- seconds for a left and a right
 local DASH_POSE = 0.5
 local BLEND = 12 -- how quickly a pose fades in and out
 
@@ -51,13 +51,6 @@ local function take(character: Model)
 	end
 end
 
--- 0 pulled back, 1 fully thrown. `phase` runs from 0 to 1 once per loop.
-local function thrust(phase: number): number
-	local p = phase % 1
-	return if p < 0.22 then math.sin(p / 0.22 * math.pi / 2) else math.max(0, 1 - (p - 0.22) / 0.34)
-end
-PoseController.thrust = thrust
-
 local function lift(side: number, angle: number, reach: number): CFrame
 	return CFrame.Angles(0, 0, side * angle) * CFrame.new(0, -reach, 0)
 end
@@ -66,8 +59,7 @@ local function wanted(character: Model, clock: number): (string, { [string]: CFr
 	local weapon, action = character:GetAttribute("BeastWeapon"), character:GetAttribute("BeastAction")
 	local sinceDash = clock - dashAt
 	if weapon == "Fist" then
-		local phase = clock / PUNCH_LOOP
-		local right, left = thrust(phase), thrust(phase + 0.5)
+		local right, left = PunchMotion.reach(clock, 1), PunchMotion.reach(clock, -1)
 		return "Punch",
 			{
 				right = lift(1, 1.15 + right * 0.45, right * 0.75 - 0.3),

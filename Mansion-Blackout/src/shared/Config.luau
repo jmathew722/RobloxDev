@@ -90,14 +90,14 @@ return {
 
 	-- Taunt Roles (Hiders).
 	BeastHealth = 10, -- punches the whole team needs to knock the Beast out
-	PunchesEach = 3, -- that can land, per Hider, per round
+	PunchesEach = 5, -- that can land, per Hider, per round; a miss costs nothing
 	PunchRecoverySeconds = 0.65, -- from the start of one punch to the start of the next
 	PunchContactSeconds = 0.12,
-	PunchReach = 5,
-	PunchHalfAngle = 45,
+	PunchReach = 5, -- in a round a palm finds the Beast by itself, whichever way the Hider looks
+	PunchHalfAngle = 45, -- in the King's Challenge the aim still counts
 	PunchVertical = 4.5,
 	ScreamSpeed = 2,
-	ScreamSeconds = 5,
+	ScreamSeconds = 4,
 	ScreamRevealSeconds = 3,
 	ScreamCooldownSeconds = 20,
 
@@ -120,7 +120,7 @@ return {
 	ArmSeconds = 15,
 	AngelSpeed = 23, -- times a Hider's walk
 	AngelAcceleration = 460, -- studs per second, per second: a tap is a nudge, a held key is full speed
-	AngelPrecision = 0.08, -- of full speed while the slow key is held
+	AngelPrecision = 0.08, -- of full speed while SLOW is on
 	ProtectRadius = 18,
 	ProtectSeconds = 5,
 	ProtectCooldownSeconds = 35,

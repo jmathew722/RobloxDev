@@ -45,6 +45,7 @@ export type Box = {
 	prefab: string?,
 	shape: string?, -- nil = block; see BoxShape
 	group: string?, -- what the Wallbreaker removes together; nil can never be broken
+	shell: boolean?, -- outer wall, roof or ground: what keeps the inside in
 }
 -- yaw turns an "x" edge around the vertical; only the short segments of round outlines use it.
 -- An edge with a group goes when the group is broken. A jamb is the raw end of a wall beside a hole: it
@@ -570,6 +571,33 @@ function MapLayout.build(variantId: string?): Layout
 		end
 	end
 
+	-- The shell: every wall with nothing behind it, every roof, and the ground.
+	for _, item in boxes do
+		if item.kind == "slab" then
+			item.shell = item.color == "roof" or item.y < 0
+		elseif item.kind == "wall" and not item.group then
+			local along, floor = item.sx > item.sz, if item.y > STORY then "Upper" else "Ground"
+			local dx, dz = if along then 0 else 1.5, if along then 1.5 else 0
+			item.shell = false
+			for _, side in { -1, 1 } do
+				local held = false
+				for _, room in rooms do
+					local x, z = item.x + dx * side, item.z + dz * side
+					if
+						room.floor == floor
+						and x > room.x0
+						and x < room.x1
+						and z > room.z0
+						and z < room.z1
+					then
+						held = true
+					end
+				end
+				item.shell = item.shell or not held
+			end
+		end
+	end
+
 	-- Room outlines (floor line, ceiling line, corners), wainscot and door frames.
 	local INSET = WALL / 2 + 0.04
 	for _, room in rooms do
@@ -651,6 +679,19 @@ function MapLayout.build(variantId: string?): Layout
 			end
 			perPanel(lo, hi, function(from, to)
 				level(top, from, to)
+				if not room.sealed then
+					-- A moulding where the wall meets the ceiling.
+					fix(
+						(from + to) / 2,
+						room.y + CEILING - 0.31,
+						0.15,
+						to - from,
+						0.46,
+						0.3,
+						"darkwood",
+						"Wood"
+					)
+				end
 			end)
 			local openings: { Door } = {}
 			for _, door in doors do
@@ -679,6 +720,21 @@ function MapLayout.build(variantId: string?): Layout
 						for index = 1, fields do
 							local at = from + length * (index - 0.5) / fields
 							fix(at, room.y + 2.15, 0.13, length / fields - 0.9, 2.3, 0.26, "smoke", "Wood")
+						end
+					elseif (room.theme == "wood" or room.theme == "red") and length > 3.4 then
+						local fields = math.max(1, math.floor(length / 6))
+						for index = 1, fields do
+							local at = from + length * (index - 0.5) / fields
+							fix(
+								at,
+								room.y + 2.15,
+								0.125,
+								length / fields - 1.1,
+								2.2,
+								0.25,
+								if room.theme == "wood" then "walnut2" else "panel_red2",
+								"Wood"
+							)
 						end
 					end
 				end
@@ -721,6 +777,9 @@ function MapLayout.build(variantId: string?): Layout
 				for index, edge in { a - 0.35, b + 0.35 } do
 					group = if index == 1 then before else after
 					fix(edge, room.y + door.height / 2, 0.15, 0.7, door.height, 0.3, "darkwood", "Wood")
+					if not room.sealed then
+						fix(edge, room.y + door.height + 0.35, 0.21, 0.86, 0.86, 0.42, "walnut", "Wood")
+					end
 				end
 				group = nil
 				fix(
@@ -835,6 +894,102 @@ function MapLayout.build(variantId: string?): Layout
 		end
 	end
 
+	-- Laid floors, a rug, and beams under the ceiling. All of it is part of the house: flat, never in the
+	-- way, and nothing that can be broken or burnt.
+	for _, room in rooms do
+		if room.corridor or room.sealed then
+			continue
+		end
+		local w, d = room.x1 - room.x0, room.z1 - room.z0
+		local cx, cz = (room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2
+		local function clearOf(x: number, z: number, sx: number, sz: number, above: boolean): boolean
+			for _, stair in STAIRS do
+				local level = if above then stair.y else stair.y + STORY
+				if
+					(level == room.y or stair.y == room.y)
+					and overlaps(
+						{ x0 = x - sx / 2, x1 = x + sx / 2, z0 = z - sz / 2, z1 = z + sz / 2 },
+						stairRect(stair),
+						0.6
+					)
+				then
+					return false
+				end
+			end
+			return true
+		end
+		local function lay(
+			x: number,
+			z: number,
+			sx: number,
+			sz: number,
+			thick: number,
+			color: string,
+			material: string
+		)
+			if clearOf(x, z, sx, sz, false) then
+				box(x, room.y + thick / 2, z, sx, thick, sz, "trim", color, material, room.id)
+			end
+		end
+		local band, bandMaterial = "darkwood", "Wood"
+		if room.theme == "red" then
+			band, bandMaterial = "curtain2", "Fabric"
+		elseif room.theme == "stone" then
+			band, bandMaterial = "slate", "CeramicTiles"
+		end
+		for _, side in { -1, 1 } do
+			lay(cx, cz + side * (d / 2 - 1.7), w - 3, 0.4, 0.03, band, bandMaterial)
+			lay(cx + side * (w / 2 - 1.7), cz, 0.4, d - 3.8, 0.03, band, bandMaterial)
+		end
+		if room.theme == "stone" then
+			-- Every other slab is a darker one.
+			local cell = 5
+			local nx, nz = math.floor((w - 5) / cell), math.floor((d - 5) / cell)
+			for ix = 1, nx do
+				for iz = 1, nz do
+					if (ix + iz) % 2 == 0 then
+						lay(
+							cx + (ix - (nx + 1) / 2) * cell,
+							cz + (iz - (nz + 1) / 2) * cell,
+							cell - 0.08,
+							cell - 0.08,
+							0.024,
+							"tile_dark",
+							"CeramicTiles"
+						)
+					end
+				end
+			end
+		elseif room.theme ~= "red" then
+			-- A woven rug: border, field, and a lighter line between them.
+			local rw, rd = math.min(w * 0.56, 22), math.min(d * 0.56, 22)
+			local field = if room.theme == "blue" then "rug_blue" else "rug_green"
+			lay(cx, cz, rw, rd, 0.04, "rug_edge", "Fabric")
+			lay(cx, cz, rw - 1.2, rd - 1.2, 0.055, "rug_line", "Fabric")
+			lay(cx, cz, rw - 1.6, rd - 1.6, 0.07, field, "Fabric")
+		end
+		if room.theme == "wood" or room.theme == "blue" then
+			local alongX = w >= d
+			local long, wide = math.max(w, d), math.min(w, d)
+			local count = math.floor(long / 9)
+			for index = 1, count do
+				local off = (index - 0.5 - count / 2) * long / count
+				local x, z = if alongX then cx + off else cx, if alongX then cz else cz + off
+				local sx, sz = if alongX then 0.7 else wide - 1, if alongX then wide - 1 else 0.7
+				-- Never through a lamp.
+				local lamps = math.max(1, math.floor(long / 26 + 0.5))
+				for lamp = 1, lamps do
+					if math.abs(off - (long * (lamp - 0.5) / lamps - long / 2)) < 1.4 then
+						sx = 0
+					end
+				end
+				if sx > 0 and clearOf(x, z, sx, sz, true) then
+					box(x, room.y + CEILING - 0.36, z, sx, 0.56, sz, "trim", "darkwood", "Wood", room.id)
+				end
+			end
+		end
+	end
+
 	-- What each wing is known by. Flat against a wall, behind the furniture, and gone with its panel.
 	for _, room in rooms do
 		if room.id == "library" or room.id == "study" then
@@ -923,7 +1078,7 @@ function MapLayout.build(variantId: string?): Layout
 									0.72,
 									tall,
 									0.34,
-									`book{(book + shelf + made) % 5 + 1}`
+									`book{(book * 3 + shelf + made) % 8 + 1}`
 								)
 							end
 						end
@@ -1161,11 +1316,20 @@ function MapLayout.build(variantId: string?): Layout
 					ox, oz = -pz, px
 				end
 				local sx, sz = if quarter then part.sz else part.sx, if quarter then part.sx else part.sz
+				local leaf, tilt = string.match(part.shape or "", "^leaf:(-?%d+):(-?%d+)$")
+				if leaf then -- a leaf turns with the plant, at whatever angle it hangs
+					sx, sz = part.sx, part.sz
+				end
 				local cy = room.y + part.y + part.sy / 2
 				local color = part.color :: string
 				local shape = part.shape
-				if color == "book" or color == "art" then
-					color = `{color}{(index * 7 + props * 3) % 5 + 1}`
+				if leaf then
+					shape = `leaf:{tonumber(leaf) :: number + turn * 90}:{tilt}`
+				end
+				if color == "book" then
+					color = `book{(index * 7 + props * 3) % 8 + 1}`
+				elseif color == "art" then
+					color = `art{(index * 7 + props * 3) % 5 + 1}`
 				elseif cloth and cloth[color] then
 					color = cloth[color]
 				end

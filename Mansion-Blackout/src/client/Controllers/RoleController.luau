@@ -65,6 +65,11 @@ local function send(action: string, payload: any?)
 	end
 end
 
+-- An Angel's NORMAL or SLOW.
+function RoleController.fly(mode: string)
+	send("Fly", { mode = mode })
+end
+
 function RoleController.isAiming(): boolean
 	local state = current()
 	return state ~= nil and state.role == "Hider" and state.injector.state == "Aiming"

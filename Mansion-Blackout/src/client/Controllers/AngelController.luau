@@ -1,6 +1,7 @@
 --!strict
--- Flying as an Angel: hold a direction to speed up, let go to stop dead, hold the slow control to move
--- gently. Walls do not matter; the edge of the mansion does. The server checks the same box.
+-- Flying as an Angel: hold a direction to speed up, let go to stop dead, tap the slow control to glide and
+-- tap it again for full speed. Inner walls do not matter; the outside of the house does. The server checks
+-- the same rooms.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -8,20 +9,41 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local FlightRules = require(ReplicatedStorage.Shared.FlightRules)
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local ClientState = require(script.Parent.Parent.ClientState)
+local RoleController = require(script.Parent.RoleController)
 
 local AngelController = {}
 AngelController.up = false
 AngelController.down = false
-AngelController.slow = false
+AngelController.mode = FlightRules.NORMAL
 AngelController.speed = 0 -- studs per second just asked for; the Studio tests read it
 
 local body: Model? = nil
 local push: LinearVelocity? = nil
 local upright: AlignOrientation? = nil
 local anchor: Attachment? = nil
+local safe: CFrame? = nil -- where this body last was inside the house
+local toldAt = 0
 
 function AngelController.isFlying(): boolean
 	return body ~= nil
+end
+
+function AngelController.isSlow(): boolean
+	return body ~= nil and AngelController.mode == FlightRules.SLOW
+end
+
+local function tell()
+	toldAt = os.clock()
+	RoleController.fly(AngelController.mode)
+end
+
+-- One tap, one change, at once. The server is told what was chosen, not that something changed: a message
+-- that arrives late or never can then not turn it round.
+function AngelController.toggleSlow()
+	if body then
+		AngelController.mode = FlightRules.toggle(AngelController.mode)
+		tell()
+	end
 end
 
 local function land()
@@ -36,9 +58,10 @@ local function land()
 			humanoid.PlatformStand = false
 		end
 	end
-	body, push, upright, anchor = nil, nil, nil, nil
+	body, push, upright, anchor, safe = nil, nil, nil, nil, nil
 	AngelController.speed = 0
-	AngelController.up, AngelController.down, AngelController.slow = false, false, false
+	AngelController.up, AngelController.down = false, false
+	AngelController.mode = FlightRules.NORMAL
 end
 
 local function takeOff(character: Model, root: BasePart, humanoid: Humanoid)
@@ -93,25 +116,34 @@ local function fly(dt: number)
 	local amount = math.min(direction.Magnitude, 1)
 	local pushing = amount > 0.05
 	AngelController.speed =
-		FlightRules.speed(Config, AngelController.speed, pushing, AngelController.slow, dt)
+		FlightRules.speed(Config, AngelController.speed, pushing, AngelController.isSlow(), dt)
 	local v = if pushing then direction.Unit * AngelController.speed * amount else Vector3.zero
-	local box, at = FlightRules.bounds(MapLayout.build(s.mapId)), root.Position
+	local layout, at, margin = MapLayout.build(s.mapId), root.Position, FlightRules.BODY
+	if not FlightRules.inside(layout, at.X, at.Y, at.Z, margin) then
+		-- Caught beside a wall or on the floor, or thrown out by a long frame.
+		local x, y, z = FlightRules.nearest(layout, at.X, at.Y, at.Z, margin)
+		if x and y and z then
+			local back = Vector3.new(x, y, z)
+			if safe and (back - at).Magnitude > 8 then
+				back = safe.Position
+			end
+			root.CFrame = CFrame.new(back) * root.CFrame.Rotation
+			at = back
+		end
+	end
+	safe = CFrame.new(at)
+	-- A little more than this step will take, so that even a late next one still finds it inside.
 	local ahead = math.max(dt * 1.5, 1 / 30)
-	v = Vector3.new(
-		FlightRules.limit(at.X, v.X, box.x0, box.x1, ahead),
-		FlightRules.limit(at.Y, v.Y, box.y0, box.y1, ahead),
-		FlightRules.limit(at.Z, v.Z, box.z0, box.z1, ahead)
-	)
-	velocity.VectorVelocity = v
+	local x, y, z =
+		FlightRules.travel(layout, at.X, at.Y, at.Z, v.X * ahead, v.Y * ahead, v.Z * ahead, margin)
+	velocity.VectorVelocity = (Vector3.new(x, y, z) - at) / ahead
 	if not pushing then
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
-	if not FlightRules.inside(box, at.X, at.Y, at.Z, 0.5) then
-		root.CFrame = CFrame.new(
-			math.clamp(at.X, box.x0, box.x1),
-			math.clamp(at.Y, box.y0, box.y1),
-			math.clamp(at.Z, box.z0, box.z1)
-		) * root.CFrame.Rotation
+	-- Told once and not heard: say it again.
+	local state = RoleController.current()
+	if state and state.flight ~= AngelController.mode and os.clock() - toldAt > 0.6 then
+		tell()
 	end
 	if wish.Magnitude > 0.1 then
 		turn.CFrame = CFrame.lookAt(Vector3.zero, wish)

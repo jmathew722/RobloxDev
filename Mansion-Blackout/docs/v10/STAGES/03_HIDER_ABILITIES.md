@@ -1,0 +1,14 @@
+# 03 — Scream and short-range auto-target Punch
+
+## Scream / Shout
+- Find actual registry ID (could be Scream, Shout, or a Taunt Role). Set only the movement boost duration to exactly 4.0s. Keep existing boost multiplier, Seeker reveal duration, cooldown, charges and unlock rules unchanged. Use authoritative expiry timestamp (not waits that drift).
+- On activation, existing eligibility/cooldown applies. Correctly remove the specific speed boost at expiry while preserving simultaneous legal buffs/debuffs. Synchronize existing HUD timer/effects and bot use. Test t=3.99s active / t=4.0s expired and early interruptions.
+
+## Punch ability (Hider → Beast)
+- Five round-scoped uses, unchanged damage per hit. Show existing HUD remaining-count mechanism; update from server and disable/gray out when at zero. Initialize when the ability is granted; do not make every Hider automatically own it.
+- User manually activates Punch. Server finds the living eligible Beast in current round within short radius, using actual authoritative combat origins, with unobstructed melee contact. Recommended initial radius 4–5 studs; select a genuinely short reach consistent with character scale. Use bounded distance query and deterministic tie-break if multiple valid targets ever exist.
+- Auto-target removes need for precise manual aim at close range. Do not require exact crosshair alignment. A target within radius but outside player's camera heading can be selected if legal; optionally face/animate toward it cosmetically without snapping camera or teleporting. Do not hit through walls, floors, closed doors or protected geometry; use trusted LOS/spatial checks. No long-range tracking or hidden target marker.
+- Resolve one hit maximum per accepted Punch at existing hit frame, using existing damage and target state. Revalidate range/occlusion at hit frame if windup exists. No repeated auto-hit loop, no extra damage, no per-part multiple hits, no target location leakage before activation. Keep existing block/invulnerability rules, if any.
+- Follow existing miss-consumption convention if defined, otherwise consume one use for each valid attempted Punch (miss included); reject invalid actor state/spam/duplicate packets without consuming. Preserve existing cooldown and prevent multiple accepted uses in one activation. Record the final miss rule.
+- Keep Hider Punch UI/animation distinct from Seeker dual-arm fists. ProBot Hider granted Punch uses same range/cooldown/counter and legal target selection as human; no additional charges, no guaranteed hit through cover.
+- Test 5 accepted attempts, sixth blocked, fresh valid round restores 5, no refill by re-equip/respawn, close target auto-hit despite off-center aim, out-of-range and behind-wall misses, unchanged damage, hit once when multi-part, invalid role and duplicate requests.

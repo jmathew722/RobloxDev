@@ -19,6 +19,8 @@ local remote = require(script.Parent.Parent.Net)
 local Rig = require(script.Parent.Parent.Rig)
 local Rings = require(script.Parent.Parent.Rings)
 local Theme = require(script.Parent.Parent.UI.Theme)
+local Quality = require(script.Parent.Parent.Quality)
+local Wings = require(script.Parent.Parent.Wings)
 local BulletController = require(script.Parent.BulletController)
 local FieldController = require(script.Parent.FieldController)
 local HUDController = require(script.Parent.HUDController)
@@ -84,70 +86,11 @@ local function placeRing(ring: Ring, centre: Vector3?, turn: number)
 	Rings.place(ring, centre, turn, folder)
 end
 
--- ---------------------------------------------------------------- wings
-
-local FEATHERS = 8
-type Wings = {
-	model: Model,
-	feathers: { { part: Part, side: number, index: number } },
-	halo: { Part },
-	phase: number,
-}
-
-local function newWings(): Wings
-	local model = Instance.new("Model")
-	model.Name = "Wings"
-	local feathers = {}
-	for _, side in { -1, 1 } do
-		for index = 1, FEATHERS do
-			-- Longest in the middle, so the wing has a shape and not a fan.
-			local length = 1.9 + math.sin(index / FEATHERS * math.pi) * 1.5
-			-- Two dim shades in turn, so the feathers can be told apart while they glow.
-			local shade = if index % 2 == 0 then 0.42 else 0.5
-			local item = part(Vector3.new(0.62, length, 0.07), PEARL:Lerp(Color3.new(), shade), 0.15)
-			item.Parent = model
-			table.insert(feathers, { part = item, side = side, index = index })
-		end
-	end
-	local halo = {}
-	for index = 1, 10 do
-		halo[index] = part(Vector3.new(0.36, 0.07, 0.07), GOLD, 0.1)
-		halo[index].Parent = model
-	end
-	return { model = model, feathers = feathers, halo = halo, phase = 0 }
-end
-
-local function drawWings(wings: Wings, body: Model, root: BasePart, dt: number)
-	local speed = root.AssemblyLinearVelocity.Magnitude
-	-- Quick beats to get going, long slow ones to hang in the air. Never a flicker.
-	wings.phase += dt * (if Theme.reducedFlashes then 2.5 else math.clamp(3 + speed * 0.05, 3, 11))
-	local beat = math.sin(wings.phase)
-	local fold = math.clamp(speed / 250, 0, 0.5)
-	for _, feather in wings.feathers do
-		local spread = 0.55 + (feather.index - 1) * 0.2 + beat * 0.3 * (1 - feather.index * 0.05)
-		feather.part.CFrame = root.CFrame
-			* CFrame.new(feather.side * 0.3, 0.7, 0.62 + feather.index * 0.03) -- each lies behind the last
-			* CFrame.Angles(0, feather.side * (0.35 + fold + beat * 0.25), 0)
-			* CFrame.Angles(0, 0, -feather.side * spread)
-			* CFrame.new(0, feather.part.Size.Y / 2 + 0.2, 0)
-	end
-	local head = body:FindFirstChild("Head")
-	local over = if head and head:IsA("BasePart")
-		then head.Position + Vector3.new(0, 1.15, 0)
-		else root.Position
-	for index, item in wings.halo do
-		local angle = index / #wings.halo * 2 * math.pi
-		local at = over + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 0.62
-		item.CFrame = CFrame.lookAt(at, over)
-	end
-	wings.model.Parent = folder
-end
-
 -- ---------------------------------------------------------------- what each body is wearing
 
 type Dressing = {
 	body: Model,
-	wings: Wings?,
+	wings: Wings.Rig?,
 	ring: Ring?,
 	glow: Highlight?,
 	trails: { Instance },
@@ -201,7 +144,7 @@ end
 local function dress(key: string, body: Model, root: BasePart)
 	local item: Dressing = { body = body, wings = nil, ring = nil, glow = nil, trails = {}, clear = {} }
 	if body:GetAttribute("Angel") then
-		item.wings = newWings()
+		item.wings = Wings.new(Quality.rich())
 		local glow = Instance.new("Highlight")
 		glow.Adornee = body
 		glow.FillColor, glow.OutlineColor = PEARL, GOLD
@@ -257,7 +200,7 @@ local function drawBodies(dt: number)
 		end
 		local item = dressed[key]
 		if item.wings then
-			drawWings(item.wings, body, root, dt)
+			Wings.draw(item.wings, body, root, dt, folder)
 			for _, piece in item.clear do
 				piece.LocalTransparencyModifier = math.max(piece.LocalTransparencyModifier, 0.45)
 			end

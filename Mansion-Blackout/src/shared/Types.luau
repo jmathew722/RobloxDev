@@ -165,6 +165,7 @@ export type RoleState = {
 	bombSpent: boolean, -- by anyone on the team
 	flashSpent: boolean,
 	burstReadyAt: number, -- Dash
+	flight: string, -- an Angel's NORMAL or SLOW
 	note: string?,
 }
 

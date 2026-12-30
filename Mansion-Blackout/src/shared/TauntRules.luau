@@ -29,6 +29,11 @@ function TauntRules.punchReaches(
 	return along >= math.cos(math.rad(TauntRules.widen(config.PunchHalfAngle, width))) - 1e-9
 end
 
+-- Is a body at (dx, dy, dz) within arm's reach, whichever way the arm's owner looks?
+function TauntRules.punchTouches(config: any, dx: number, dy: number, dz: number): boolean
+	return math.abs(dy) <= config.PunchVertical and dx * dx + dz * dz <= config.PunchReach * config.PunchReach
+end
+
 -- A half angle whose cone is `width` times as wide at every distance.
 function TauntRules.widen(halfAngle: number, width: number): number
 	return math.deg(math.atan(width * math.tan(math.rad(halfAngle))))

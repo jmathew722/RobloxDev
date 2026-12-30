@@ -143,7 +143,7 @@ Catalog.items = {
 		{
 			id = "ShoutSlap",
 			name = "Shout & Slap",
-			blurb = "2x speed for 5s, but the Beast sees you for 3s. Three punches: ten from the team knock it out.",
+			blurb = "2x speed for 4s, but the Beast sees you for 3s. Five punches that aim themselves up close: ten from the team knock it out.",
 			trophies = 5,
 		},
 		{

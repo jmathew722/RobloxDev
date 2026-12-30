@@ -105,7 +105,6 @@ local function roles(buttons: { [string]: GuiButton })
 		{
 			Rise = { "up", { Enum.KeyCode.Space, Enum.KeyCode.ButtonA } },
 			Sink = { "down", { Enum.KeyCode.C, Enum.KeyCode.ButtonB } },
-			Slow = { "slow", { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL2 } },
 		} :: { [string]: { any } }
 	do
 		local held = action(wings, name, spec[2], buttons[name])
@@ -117,9 +116,18 @@ local function roles(buttons: { [string]: GuiButton })
 		end)
 	end
 
+	-- A tap, not a hold: only the press counts, so letting go or keeping a finger on it changes nothing.
+	action(wings, "Slow", { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL2 }, buttons.Slow).Pressed:Connect(
+		function()
+			if not typing() then
+				AngelController.toggleSlow()
+			end
+		end
+	)
+
 	local function drop()
 		RoleController.cancel()
-		AngelController.up, AngelController.down, AngelController.slow = false, false, false
+		AngelController.up, AngelController.down = false, false
 	end
 	UserInputService.WindowFocusReleased:Connect(drop)
 	UserInputService.TextBoxFocused:Connect(drop)

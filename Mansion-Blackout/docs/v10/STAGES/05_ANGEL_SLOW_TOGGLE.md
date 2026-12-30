@@ -1,0 +1,9 @@
+# 05 — Replace hold-to-slow with a tap toggle
+
+- Find existing Slow button and input bindings for touch/mouse/gamepad. Remove hold-to-slow semantics (including button-up resetting speed). Treat each intended activation as one change request: NORMAL → SLOW → NORMAL.
+- Preserve existing regular and slow flight-speed values exactly; user explicitly withdrew the request to lower regular speed. Do not alter brightness, acceleration, vertical speed or movement feel except small transition smoothing if already supported.
+- Use one existing button, not two separate controls. Clearly indicate mode: e.g. existing button “SLOW” with active state and “NORMAL”/“SLOW ON” feedback. Maintain current theme, accessibility label and active-state indicator, safe area placement, UI-hide behavior. Holding the button down must not repeat toggle; release must not reset mode.
+- Use existing input router/ContextAction system where compatible. One gesture, one toggle; debounce duplicate mobile Activated + MouseButton events. Preserve ordinary camera drag and movement while touching HUD.
+- Mode belongs to active Angel session and authoritative state. If client-side camera/movement prediction exists, reconcile with server mode and legal speed. A role-ineligible request cannot change any player's movement. Rapid sequential valid toggles must resolve in intended order; avoid stale network feedback rewinding current mode.
+- Session ends or new Angel assignment resets to existing intended default (normal unless established otherwise), no persistent setting unless already supported. Hide/unbind control outside Angel state; ensure no Hider/Seeker gets flight or speed changes.
+- Test single tap, release, second tap, sustained hold, rapid taps, multi-touch/camera drag, desktop/gamepad parity, HUD hide/show, role changes and respawn. Measure same normal and slow speeds as baseline.

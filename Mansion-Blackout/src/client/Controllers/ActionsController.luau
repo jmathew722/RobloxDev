@@ -141,7 +141,8 @@ local function roleLooks(): { [string]: ActionButton.Look }
 	if AngelController.isFlying() then
 		looks.Rise = plain("UP", AngelController.up)
 		looks.Sink = plain("DOWN", AngelController.down)
-		looks.Slow = plain("SLOW", AngelController.slow)
+		local slow = AngelController.isSlow()
+		looks.Slow = plain(if slow then "SLOW ON" else "SLOW", slow)
 	end
 	return looks
 end

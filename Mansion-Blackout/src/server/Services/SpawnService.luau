@@ -234,7 +234,8 @@ function SpawnService.wear(actor: Actor, scale: number): boolean
 	return true
 end
 
--- An Angel's camera sees through walls instead of lurching at each one, and Shift is its slow key.
+-- An Angel's camera sees through inner walls instead of lurching at each one (CameraController keeps it in
+-- the house), and Shift is its slow key.
 local function wingedCamera(player: Player?, on: boolean)
 	if player then
 		player.DevCameraOcclusionMode = if on

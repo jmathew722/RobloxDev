@@ -375,9 +375,6 @@ function EffectsController.init()
 	worldRing = buildRing("HunterCircle", Color3.fromRGB(150, 70, 190), 0.3)
 	viewRing = buildRing("HunterCircle", Color3.new(1, 1, 1), 0.14)
 	buildFlame()
-	ViewmodelController.near = function(): boolean
-		return tier > 0
-	end
 
 	remote(NetNames.CombatCue).OnClientEvent:Connect(function(data)
 		if data.roundId ~= ClientState.snapshot.roundId then

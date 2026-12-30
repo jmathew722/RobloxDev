@@ -188,7 +188,7 @@ end
 
 local TAUNT_HELP: { [string]: string } = {
 	Dash = `DASH bursts you forward through one inner wall or piece of furniture, never through two. It takes {Config.BurstCooldownSeconds} seconds to come back and protects you from nothing.`,
-	ShoutSlap = "SCREAM doubles your speed for 5 seconds, but the Beast sees you for 3. Land up to 3 punches: ten from the team knock the Beast out.",
+	ShoutSlap = "SCREAM doubles your speed for 4 seconds, but the Beast sees you for 3. Get close and PUNCH: no aiming, up to 5 hits. Ten from the team knock the Beast out.",
 	Angel = "Get near the Beast and press ARM. If it tags you within 15 seconds, you come back as a flying protector.",
 	SelfDestruct = `BLAST roots you for {Config.BombFuseSeconds} seconds, then explodes: you die, a Beast in the ring loses half its full health, and teammates in it die too. It slows the Beast, who sees you for the last {Config.BombWarnSeconds} seconds; a tag stops it. One use for the whole team.`,
 	Flashbang = `FLASH leaves a device that goes off in {Config.FlashFuseSeconds} seconds. In the double ring, the Beast sees black for {Config.FlashBlackSeconds} seconds and everyone else, you too, sees white for {Config.FlashWhiteSeconds}. One each per round.`,
@@ -197,7 +197,7 @@ local TAUNT_HELP: { [string]: string } = {
 
 local SHELF: { [string]: string } = {
 	Shop = "Beast skins: looks only, no advantage. Each brings its own gemstone, once.\nA rare drop you already own pays trophies instead.",
-	["Taunt Roles"] = "For when you hide. Bought once, yours for good. One per round.\nPunches: the team needs ten, so four Hiders with Shout & Slap.",
+	["Taunt Roles"] = "For when you hide. Bought once, yours for good. One per round.\nPunches: the team needs ten, and each Hider with Shout & Slap has five.",
 }
 
 local PREVIEW = "MAX PREVIEW ACTIVE • ALL ITEMS • STATS 5/5 • PRACTICE / no saved rewards"
@@ -625,7 +625,7 @@ local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 		elseif new.role == "Angel" then
 			showCard(
 				"YOU ARE AN ANGEL",
-				"Fly through walls to your friends and press PROTECT. Let go to stop; hold SLOW to steer gently.",
+				"Fly through walls to your friends and press PROTECT. Let go to stop; tap SLOW to glide, tap again for full speed.",
 				5
 			)
 		end

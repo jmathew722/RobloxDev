@@ -1,17 +1,22 @@
 --!strict
 -- The only code that moves the camera: first person for the Hunter, capped third person for everyone
--- else, and the spectator views. Also blocks menu resets mid-round.
+-- else, the spectator views, and an Angel's camera kept inside the house. Also blocks menu resets mid-round.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
+local FlightRules = require(ReplicatedStorage.Shared.FlightRules)
+local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 
 local CameraController = {}
 
 local FOLLOW = "Mansion_HunterFollow"
+local INDOORS = "Mansion_AngelIndoors"
+local EASE = 9 -- how quickly the camera moves back out once there is room again
 local following = false
 local watched = false
 
@@ -78,8 +83,50 @@ local function spectate()
 	end
 end
 
+-- Whoever is on this screen, are they an Angel in a round?
+local function seesAngel(): boolean
+	local s, state = ClientState.snapshot, ClientState.spectating
+	if s.phase ~= "HuntPhase" then
+		return false
+	end
+	local body = if state then Actors.character(state.targetKey) else Players.LocalPlayer.Character
+	return body ~= nil and body:GetAttribute("Angel") == true
+end
+
+-- An Angel flies through inner walls, so nothing solid stops its camera. This does: straight in towards the
+-- Angel until all of the camera's surroundings are inside the house, after Roblox has placed it and before
+-- anything is drawn. In at once, out gently, and the direction of view is never touched.
+local out = math.huge
+local function keepIndoors(dt: number)
+	local camera = workspace.CurrentCamera
+	if not camera or not seesAngel() then
+		out = math.huge
+		return
+	end
+	local layout, margin = MapLayout.build(ClientState.snapshot.mapId), FlightRules.CAMERA
+	local focus = camera.Focus.Position
+	local fx, fy, fz = FlightRules.nearest(layout, focus.X, focus.Y, focus.Z, margin)
+	if not fx or not fy or not fz then
+		return
+	end
+	local from = Vector3.new(fx, fy, fz)
+	local offset = camera.CFrame.Position - focus
+	local length = offset.Magnitude
+	local room = length * FlightRules.view(layout, fx, fy, fz, offset.X, offset.Y, offset.Z, margin)
+	out = math.min(room, if out == math.huge then room else out + (length - out) * (1 - math.exp(-dt * EASE)))
+	local at = if length > 0.01 then from + offset / length * math.max(out, 0) else from
+	camera.CFrame = CFrame.new(at) * camera.CFrame.Rotation
+	-- Roblox fades what stands between a camera and its subject. Never the outside of the house.
+	for _, piece in CollectionService:GetTagged("Shell") do
+		if piece:IsA("BasePart") and piece.LocalTransparencyModifier > 0 then
+			piece.LocalTransparencyModifier = 0
+		end
+	end
+end
+
 function CameraController.init()
 	local player = Players.LocalPlayer
+	RunService:BindToRenderStep(INDOORS, Enum.RenderPriority.Camera.Value + 1, keepIndoors)
 	local resetAllowed = true
 	ClientState.onChange(function()
 		local seeker = ClientState.isSeeker()

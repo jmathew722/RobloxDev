@@ -45,6 +45,7 @@ type Kit = {
 	alertReadyAt: number,
 	flashSpent: boolean,
 	burstReadyAt: number, -- Dash
+	flight: string, -- an Angel's NORMAL or SLOW
 	safe: CFrame?, -- the last good place, for a protected fall or an Angel out of bounds
 	safeAt: number,
 }
@@ -99,6 +100,7 @@ local function publish(kit: Kit, note: string?)
 		bombSpent = round.bombSpent(),
 		flashSpent = kit.flashSpent,
 		burstReadyAt = kit.burstReadyAt,
+		flight = kit.flight,
 		note = note,
 	})
 end
@@ -164,14 +166,18 @@ local function scream(kit: Kit, context: any)
 	toBeast(data) -- it is a scream: the Beast hears it, and sees them anyway
 end
 
--- Would a palm thrown now reach this body, with nothing solid in between? Shared with the duel.
-function TauntService.palm(from: Actor, to: Actor, width: number): boolean
+-- Would a palm thrown now reach this body, with nothing solid in between? In a round it finds the Beast by
+-- itself; with a `width` it has to be aimed, as in the duel.
+function TauntService.palm(from: Actor, to: Actor, width: number?): boolean
 	local mine, theirs = ActorService.root(from), ActorService.root(to)
 	if not mine or not theirs then
 		return false
 	end
 	local offset, look = theirs.Position - mine.Position, mine.CFrame.LookVector
-	if not TauntRules.punchReaches(config, offset.X, offset.Y, offset.Z, look.X, look.Z, width) then
+	local near = if width
+		then TauntRules.punchReaches(config, offset.X, offset.Y, offset.Z, look.X, look.Z, width)
+		else TauntRules.punchTouches(config, offset.X, offset.Y, offset.Z)
+	if not near then
 		return false
 	end
 	local params = ActorService.worldParams()
@@ -207,7 +213,7 @@ local function punch(kit: Kit, context: any)
 			or not round.mayAct(kit.actor, roundId, revision, "Hider")
 			or ActorService.character(kit.actor) ~= body
 			or MovementService.isFrozen(kit.actor.key)
-			or not TauntService.palm(kit.actor, beast, kit.width)
+			or not TauntService.palm(kit.actor, beast)
 		then
 			return
 		end
@@ -457,6 +463,19 @@ local function protect(kit: Kit, context: any, payload: any)
 	cue(allies(), { kind = "Shield", key = key, by = kit.actor.key, untilTime = target.shieldUntil })
 end
 
+-- Slow or normal. The Angel's own computer flies it; this is the answer everybody else goes by.
+local function fly(kit: Kit, payload: any)
+	local mode = if type(payload) == "table" then payload.mode else nil
+	if mode == FlightRules.NORMAL or mode == FlightRules.SLOW then
+		kit.flight = mode
+		local body = ActorService.character(kit.actor)
+		if body then
+			body:SetAttribute("Gliding", if mode == FlightRules.SLOW then true else nil)
+		end
+	end
+	publish(kit)
+end
+
 -- ---------------------------------------------------------------- Self-Destruct and Flashbang
 
 local function plant(kit: Kit, context: any)
@@ -536,6 +555,7 @@ local ROLE_OF: { [string]: string } = {
 	Burst = "Hider",
 	Alert = "Mini",
 	Protect = "Angel",
+	Fly = "Angel",
 }
 local TAUNT_OF: { [string]: string } = {
 	Scream = "ShoutSlap",
@@ -600,6 +620,8 @@ function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: a
 		alert(kit, context)
 	elseif action == "Protect" then
 		protect(kit, context, payload)
+	elseif action == "Fly" then
+		fly(kit, payload)
 	end
 end
 
@@ -677,6 +699,7 @@ function TauntService.become(key: string, role: string, beast: Actor?, dress: (M
 		toBeast({ kind = "MiniJoined" })
 		cue(allies(), { kind = "MiniBorn", key = key })
 	else
+		kit.flight = FlightRules.NORMAL
 		MovementService.stop(key)
 		SpawnService.makeAngel(kit.actor)
 		cue(allies(), { kind = "AngelBorn", key = key })
@@ -706,6 +729,7 @@ function TauntService.begin(hiders: { Actor }, taunts: { [string]: string }, wid
 			alertReadyAt = 0,
 			flashSpent = false,
 			burstReadyAt = 0,
+			flight = FlightRules.NORMAL,
 			safe = nil,
 			safeAt = 0,
 		}
@@ -720,6 +744,7 @@ function TauntService.clear()
 		local body = ActorService.character(kit.actor)
 		if body then
 			body:SetAttribute("Angel", nil)
+			body:SetAttribute("Gliding", nil)
 		end
 	end
 	kits, flights = {}, {}
@@ -733,15 +758,16 @@ local function guard(kit: Kit, now: number)
 	local participant = round.participant(kit.actor)
 	local at = root.Position
 	if participant.role == "Angel" then
-		local box = FlightRules.bounds(MapService.layout)
-		-- The client stops itself at the edge; this is for one that does not.
-		if not FlightRules.inside(box, at.X, at.Y, at.Z, 6) then
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.CFrame = kit.safe
-				or CFrame.new((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, (box.z0 + box.z1) / 2)
+		-- The client stops itself at the walls; this is for one that does not. A place the house does not
+		-- know, or no house at all, puts it back where it last was, or where the Beast came in.
+		local layout = MapService.layout
+		if FlightRules.inside(layout, at.X, at.Y, at.Z, FlightRules.LATE) then
+			kit.safe = root.CFrame
 			return
 		end
-		kit.safe = root.CFrame
+		local spot = layout.seekerSpawn
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = kit.safe or CFrame.new(spot.x, spot.y + 5, spot.z)
 		return
 	end
 	if kit.shieldUntil and now >= kit.shieldUntil then

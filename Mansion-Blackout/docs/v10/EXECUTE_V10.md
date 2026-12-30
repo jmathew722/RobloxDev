@@ -1,0 +1,13 @@
+# Master execution prompt — Mansion Blackout V10
+
+Implement the complete V10 update in my existing Mansion Blackout Roblox game repository. Locate the BlackoutV10 folder I supplied (or equivalent path). First read CLAUDE.md, START_HERE.md, RULES.md, STATUS.md, ACCEPTANCE.md and every STAGES file 00–09. Also read existing repository instructions. If I only provide BlackoutV10_AllPrompts.md, treat its embedded FILE sections as the identical full specification.
+
+Execute all stages sequentially, fully and independently. Do not stop at an audit, plan, mock, or partial implementation. Find the real V9 code and assets, preserve all existing versions' functionality and user changes except where explicitly modified, and use the actual game architecture.
+
+Restore the earlier two-arm Seeker Fist weapon animation, make both arms smaller and continuously alternate punches during an active attack without changing damage or cadence. Separately set Hider Scream/Shout boost duration to 4 seconds, preserve other settings, and implement five uses of short-range auto-target Hider Punch with unchanged per-hit damage and no through-wall hits. Upgrade Angel wing visuals/animations, preserve normal speed and brightness, replace hold-to-Slow with a tap toggle, and ensure Angel plus camera remain inside each mansion layout with no exterior/void view. Improve textures, materials, appropriate animations and polish throughout the existing maps while retaining their gameplay identity and V9 blackout/weapon/prop/AI behavior.
+
+Use server-authoritative combat, shared human/bot ability rules, round-scoped state, validated input, safe map-aware bounds, and efficient client visuals. Use only existing/authorized/original/built-in assets. Do not change unrelated balance or persistence.
+
+Work efficiently: use targeted searches, avoid redundant code reads and large repeated outputs, reuse existing modules, and keep a concise V10_STATUS.md tracker with each stage's changes and evidence. Run relevant tests after each stage; fix introduced defects before continuing. Finish with the full regression suite, actual Studio multiplayer/visual checks if accessible, per-ID acceptance results, and final diff review. If Studio is unavailable, complete all possible code and tests, clearly mark unperformed checks, and provide reproducible manual steps. Do not claim tests were performed when they weren't. Do not push, publish, commit or perform destructive git actions unless authorized.
+
+Begin immediately. Continue until every implementable requirement in the complete V10 package is implemented, verified and documented.
