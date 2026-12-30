@@ -3,27 +3,33 @@
 local ActionButton = require(script.Parent.ActionButton)
 local AdminDialog = require(script.Parent.AdminDialog)
 local Challenges = require(script.Parent.Challenges)
+local EyeButton = require(script.Parent.EyeButton)
 local Gauge = require(script.Parent.Gauge)
 local Stats = require(script.Parent.Stats)
 local Store = require(script.Parent.Store)
+local TestsPanel = require(script.Parent.TestsPanel)
 local Theme = require(script.Parent.Theme)
+local TradePanel = require(script.Parent.TradePanel)
 local Wheel = require(script.Parent.Wheel)
 
 local HUD = {}
 
-HUD.BarSize = Vector2.new(720, 44)
-HUD.StatusHeight = 26
+HUD.BarHeight = 44
+HUD.StatusSize = Vector2.new(620, 26)
 HUD.StoreSize = Vector2.new(600, 276) -- the largest thing that drops down
--- The lobby's menus and how wide each one's button is.
+-- The lobby's menus, how wide each one's button is, and how wide on a small screen, where it goes without its
+-- arrow. "Tests" is there for the game's developers only.
 HUD.Menus = {
-	{ "Loadout", 90 },
-	{ "Shop", 72 },
-	{ "Taunt Roles", 114 },
-	{ "Challenges", 110 },
-	{ "Stats", 72 },
-	{ "Bots", 76 },
-	{ "Spectate", 96 },
-	{ "Options", 90 },
+	{ "Loadout", 90, 74 },
+	{ "Shop", 72, 54 },
+	{ "Trade", 88, 74 },
+	{ "Taunt Roles", 114, 90 },
+	{ "Challenges", 110, 86 },
+	{ "Stats", 72, 52 },
+	{ "Bots", 76, 60 },
+	{ "Spectate", 96, 74 },
+	{ "Options", 90, 68 },
+	{ "Tests", 76, 54 },
 } :: { { any } }
 -- Every button a round can put on screen. HUDController decides which, InputController what they do.
 HUD.Actions = { "Fire", "Sweep", "Scan", "Ability", "RoleA", "RoleB", "Rise", "Sink", "Slow" }
@@ -152,27 +158,50 @@ function HUD.build(playerGui: Instance)
 		Name = "MenuBar",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 4),
-		Size = UDim2.fromOffset(HUD.BarSize.X, HUD.BarSize.Y),
+		Size = UDim2.fromOffset(100, HUD.BarHeight),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}) :: Frame
 	local menuButtons: { [string]: TextButton } = {}
-	local across = 0
 	for _, spec in HUD.Menus do
 		menuButtons[spec[1]] = Theme.button(bar, spec[1], {
 			Name = spec[1],
-			Position = UDim2.fromOffset(across, 0),
 			Size = UDim2.fromOffset(spec[2] - 3, 44),
 			TextSize = 13,
 			Font = Enum.Font.GothamBold,
 		})
-		across += spec[2]
 	end
+	-- Lines the menus up and returns how wide the row came out.
+	local function layBar(small: boolean): number
+		local across = 0
+		for _, spec in HUD.Menus do
+			local button = menuButtons[spec[1]]
+			if button.Visible then
+				local width = if small then spec[3] else spec[2]
+				button.Position = UDim2.fromOffset(across, 0)
+				button.Size = UDim2.fromOffset(width - 3, 44)
+				across += width
+			end
+		end
+		bar.Size = UDim2.fromOffset(across - 3, HUD.BarHeight)
+		return across - 3
+	end
+	menuButtons.Tests.Visible = false
+	-- The same menu for a developer who is in a round or watching one, where there is no row.
+	local testsButton = Theme.button(gui, "Tests", {
+		Name = "TestsButton",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -6, 0, 52),
+		Size = UDim2.fromOffset(64, 44),
+		TextSize = 13,
+		BackgroundTransparency = 0.35,
+		Visible = false,
+	})
 	-- One line of status, out of the way while a menu is open.
 	local status = Theme.label(gui, "", 14, {
 		Name = "Status",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Size = UDim2.fromOffset(HUD.BarSize.X - 4, HUD.StatusHeight),
+		Size = UDim2.fromOffset(HUD.StatusSize.X, HUD.StatusSize.Y),
 		BackgroundColor3 = Theme.ink,
 		BackgroundTransparency = 0.35,
 		TextColor3 = Theme.brass,
@@ -349,6 +378,9 @@ function HUD.build(playerGui: Instance)
 
 	local store = Store.build(gui, HUD.StoreSize)
 	local challenges = Challenges.build(gui)
+	local trade = TradePanel.build(gui)
+	local tests = TestsPanel(gui)
+	local eye = EyeButton(playerGui)
 	local wheel = Wheel.build(gui)
 	local stats = Stats.build(gui)
 	local admin = AdminDialog(gui, 32)
@@ -367,6 +399,10 @@ function HUD.build(playerGui: Instance)
 			duel,
 			duelLeave,
 			challenges.panel,
+			trade.panel,
+			trade.invite,
+			tests.panel,
+			testsButton,
 			store.panel,
 			stats.panel,
 			admin.panel,
@@ -399,11 +435,18 @@ function HUD.build(playerGui: Instance)
 		duelLeave = duelLeave,
 		bar = bar,
 		menuButtons = menuButtons,
+		layBar = layBar,
+		testsButton = testsButton,
+		trade = trade,
+		tests = tests,
+		eye = eye,
 		-- Loadout, Shop and Taunt Roles share the store panel, which shows a different shelf for each.
 		menus = {
 			Loadout = store.panel,
 			Shop = store.panel,
 			["Taunt Roles"] = store.panel,
+			Trade = trade.panel,
+			Tests = tests.panel,
 			Challenges = challenges.panel,
 			Stats = stats.panel,
 			Bots = bots,

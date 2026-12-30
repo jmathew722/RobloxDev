@@ -45,6 +45,9 @@ ClientState.profile = {
 	owned = { wins = 0, items = {}, preview = false },
 	loadout = table.clone(Catalog.default),
 	challenges = ChallengeRules.fresh(),
+	copies = {},
+	grants = {},
+	tradePending = false,
 	saving = false,
 	passes = {},
 } :: Types.Profile

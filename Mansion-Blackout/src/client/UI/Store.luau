@@ -24,15 +24,15 @@ function Store.build(gui: Instance, size: Vector2)
 	for index, slot: string in Catalog.beastSlots do
 		tabs[slot] = Theme.button(panel, (Catalog.titles :: { [string]: string })[slot], {
 			Name = `Tab_{slot}`,
-			Position = UDim2.fromOffset(8 + (index - 1) * 98, 5),
-			Size = UDim2.fromOffset(94, 44),
-			TextSize = 14,
+			Position = UDim2.fromOffset(8 + (index - 1) * 92, 5),
+			Size = UDim2.fromOffset(88, 44),
+			TextSize = 13,
 		})
 	end
-	local money = Theme.label(panel, "", 12, {
+	local money = Theme.label(panel, "", 11, {
 		Name = "Money",
-		Position = UDim2.fromOffset(402, 5),
-		Size = UDim2.fromOffset(186, 44),
+		Position = UDim2.fromOffset(470, 5),
+		Size = UDim2.fromOffset(122, 44),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = Theme.brass,
 	})
@@ -40,7 +40,7 @@ function Store.build(gui: Instance, size: Vector2)
 	local heading = Theme.label(panel, "", 13, {
 		Name = "Heading",
 		Position = UDim2.fromOffset(12, 5),
-		Size = UDim2.fromOffset(384, 46),
+		Size = UDim2.fromOffset(450, 46),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = Enum.Font.GothamBold,
 	})
@@ -87,7 +87,7 @@ function Store.build(gui: Instance, size: Vector2)
 				BackgroundColor3 = Theme.ink,
 				Visible = false,
 			})
-			task.spawn(Preview, frame, slot, item.id)
+			task.spawn(Preview, frame, slot, item.id, false)
 			Theme.label(frame, item.name, 15, {
 				Position = UDim2.fromOffset(4, if taunt then 57 else 80),
 				Size = UDim2.new(1, -8, 0, 18),

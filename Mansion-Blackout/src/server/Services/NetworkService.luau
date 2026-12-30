@@ -26,6 +26,8 @@ local INCOMING = {
 	[NetNames.RequestRoleAction] = { rate = 8, burst = 12, args = 5 },
 	[NetNames.RequestChallenge] = { rate = 1, burst = 3, args = 1 },
 	[NetNames.RequestDuel] = { rate = 6, burst = 8, args = 3 },
+	[NetNames.RequestTrade] = { rate = 5, burst = 10, args = 4 },
+	[NetNames.RequestAdminRun] = { rate = 3, burst = 6, args = 3 },
 }
 
 function NetworkService.init()

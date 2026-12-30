@@ -3710,6 +3710,7 @@ local function zones()
 			circle = "DeadZone",
 			ability = "None",
 			skin = "Default",
+			gem = "NoGem",
 			taunt = "NoTaunt",
 		}
 	end
@@ -4468,6 +4469,469 @@ local function v8()
 	clean()
 end
 
+-- One person: the collection, gemstones, movement, the eye and the developers' test runs.
+local function keep()
+	local Trade = require(Services.TradeService)
+	local Runs = require(Services.AdminRunService)
+	local Dev = require(Services.DevService)
+	local Duel = require(Services.DuelService)
+	settings.HuntSeconds = 120
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(3)
+	local me = Players:GetPlayers()[1]
+	local id = me.UserId
+
+	-- Movement, on the lobby floor
+	for _, spec in
+		{
+			{ "forwards", Vector3.new(0, 0, -1) },
+			{ "sideways", Vector3.new(1, 0, 0) },
+			{ "on the diagonal", Vector3.new(1, 0, 1).Unit },
+			{ "half a stick", Vector3.new(0.5, 0, 0) },
+		}
+	do
+		local feel = tell(me, "feel", spec[2])
+		local name = spec[1]
+		check(`{name}: 90% within 0.12 s`, feel.up <= 0.125, string.format("%.3f", feel.up))
+		check(`{name}: the other way within 0.2 s`, feel.back <= 0.2, string.format("%.3f", feel.back))
+		check(`{name}: stands within 0.16 s`, feel.down <= 0.165, string.format("%.3f", feel.down))
+		check(
+			`{name}: the right speed`,
+			math.abs(feel.top - feel.speed * spec[2].Magnitude) < 0.6,
+			string.format("%.2f of %.2f", feel.top, feel.speed * spec[2].Magnitude)
+		)
+	end
+	local still = tell(me, "joints", { false, 0.6 })
+	check("standing: hardly anything moves", (still.most.RightHip or still.most["Right Hip"] or 9) < 0.15)
+	check("no animation of Roblox's own runs", still.tracks == 0, still.tracks)
+	-- What comes with a skin
+	Profiles.testSetWins(me, 45, 45)
+	task.wait(0.4)
+	tell(me, "buy", "Fire")
+	task.wait(2.5)
+	tell(me, "buy", "DarkLord")
+	task.wait(2.5)
+	local s = state(me)
+	check("Fire brings its gem, both with an identity", s.copies[`{id}:Fire`] and s.copies[`{id}:GemFire`])
+	check(
+		"Dark Lord costs 30 and brings the Red Crystal",
+		s.trophies == 5 and s.copies[`{id}:DarkLord`] and s.copies[`{id}:GemRed`],
+		s.trophies
+	)
+	tell(me, "buy", "DarkLord")
+	task.wait(1.5)
+	check("never twice", state(me).trophies == 5)
+	for _, choice in { { "skin", "DarkLord" }, { "gem", "GemFire" }, { "gem", "GemPlasma" } } do
+		tell(me, "loadout", choice)
+		task.wait(0.5)
+	end
+	s = state(me)
+	check(
+		"any gem with any skin, and only what is owned",
+		s.loadout.skin == "DarkLord" and s.loadout.gem == "GemFire",
+		`{s.loadout.skin} {s.loadout.gem}`
+	)
+	task.wait(3)
+	Profiles.testReload(me)
+	task.wait(1.5)
+	s = state(me)
+	check(
+		"the same after coming back",
+		s.loadout.skin == "DarkLord" and s.loadout.gem == "GemFire" and s.copies[`{id}:GemRed`] ~= nil
+	)
+
+	-- The eye
+	check("the eye is there in the lobby", s.eye and s.eyeName == "Hide interface" and s.bar)
+	for index = 1, 10 do
+		tell(me, "eye")
+		local hidden = state(me)
+		tell(me, "eye")
+		local back = state(me)
+		if hidden.menus or not hidden.eye or not back.bar then
+			check(`hide and show {index}`, false)
+		end
+	end
+	tell(me, "menu", "Shop")
+	tell(me, "eye")
+	s = state(me)
+	check("hiding closes what was open", not s.menus and s.eye and s.eyeName == "Show interface")
+	check("nothing opens while it is hidden", tell(me, "menu", "Shop") == "" and not state(me).menus)
+
+	-- Developers' runs
+	local real = Dev.isAuthorized
+	Dev.isAuthorized = function()
+		return false
+	end
+	tell(me, "run", { "Start", "King", "Practice" })
+	task.wait(0.6)
+	check("nobody else can start one", Runs.testRun(me) == nil and not Duel.isDueling(me))
+	check("or even see the panel", state(me).run == nil or state(me).run.admin == false)
+	Dev.isAuthorized = function()
+		return true
+	end
+	local before = Profiles.testStored(me)
+	for _, mode in { "Qualifying", "Practice" } do
+		tell(me, "run", { "Start", "Wild", mode })
+		task.wait(0.5)
+		for _ = 1, 3 do
+			tell(me, "run", { "Round", "Win" })
+			task.wait(0.4)
+		end
+		local run = Runs.testRun(me)
+		check(
+			`Call of the Wild as {mode}`,
+			if mode == "Qualifying"
+				then run.state == "Won" and run.wild.challenges.wild.state == "Complete"
+				else run.state == "Running" and run.wild.challenges.wild.streak == 0,
+			run.state
+		)
+	end
+	tell(me, "run", { "Start", "Wild", "Qualifying" })
+	task.wait(0.4)
+	tell(me, "run", { "Round", "Win" })
+	task.wait(0.4)
+	tell(me, "run", { "Round", "Loss" })
+	task.wait(0.4)
+	check("a loss fails it", Runs.testRun(me).state == "Lost")
+	tell(me, "run", { "Restart" })
+	task.wait(0.4)
+	check("restarted from nothing", Runs.testRun(me).wild.challenges.wild.streak == 0)
+	tell(me, "run", { "Start", "King", "Qualifying" })
+	check(
+		"the King's hall opens",
+		waitFor(4, function()
+			return Duel.session(me) ~= nil and Runs.testRun(me).state == "Running"
+		end)
+	)
+	task.wait(3.5)
+	local session = Duel.session(me)
+	waitFor(5, function()
+		return session.duel.state == "Fight"
+	end)
+	session.duel.health = 1
+	root(me).Anchored = false
+	local turn = 0
+	waitFor(12, function()
+		if session.duel.state == "Fight" and session.robot.model then
+			turn += math.pi / 2
+			local at = session.robot.model.HumanoidRootPart.Position
+			me.Character:PivotTo(CFrame.lookAt(at + Vector3.new(math.cos(turn), 0, math.sin(turn)) * 3.4, at))
+			task.wait(0.15)
+			tell(me, "duel", "Punch")
+			task.wait(0.3)
+		end
+		return Runs.testRun(me).state ~= "Running"
+	end)
+	task.wait(0.4)
+	local title = state(me).duelTitle
+	check("it can be won", Runs.testRun(me).state == "Won", Runs.testRun(me).state)
+	local stored = Profiles.testStored(me)
+	check(
+		"and nothing was saved",
+		not stored.challenges.king
+			and stored.trophies == before.trophies
+			and stored.lifetimeWins == before.lifetimeWins
+			and stored.challenges.wild.state == "Idle"
+	)
+	check("the screen says so", string.find(title, "TEST RUN") ~= nil, title)
+	tell(me, "run", { "Restart" })
+	check(
+		"again",
+		waitFor(6, function()
+			local now = Duel.session(me)
+			return now ~= nil and now ~= session
+		end)
+	)
+	tell(me, "run", { "End" })
+	check(
+		"ended: back in the lobby",
+		waitFor(8, function()
+			return not Duel.isDueling(me) and root(me) ~= nil and Runs.testRun(me) == nil
+		end)
+	)
+	check("each step is in the log", #Runs.log >= 10, #Runs.log)
+
+	-- Queued during a round, and the gemstone
+	tell(me, "role", "Beast")
+	tell(me, "bots", 1)
+	task.wait(0.3)
+	tell(me, "bots", 1)
+	check(
+		"a round starts",
+		waitFor(60, function()
+			return phase() == "HidePhase"
+		end)
+	)
+	task.wait(1)
+	local walker = Round.activeHiders()[1]
+	local walk = tell(me, "joints", { walker.key, 1.5 })
+	check(
+		"a bot that walks swings its legs",
+		walk.most["Right Hip"] > 0.4,
+		`{walk.most["Right Hip"]}, {walker.model.HumanoidRootPart.AssemblyLinearVelocity.Magnitude} studs/s`
+	)
+	check("and its arms", walk.most["Right Shoulder"] > 0.2, walk.most["Right Shoulder"])
+	check("one walker for each body", walk.walkers == 3, walk.walkers)
+	s = state(me)
+	check("no eye in a round", not s.eye and not s.bar)
+	check("the Beast wears the Dark Lord", me.Character.Outfit:GetAttribute("Skin") == "DarkLord")
+	tell(me, "run", { "Start", "King", "Practice" })
+	task.wait(1.2)
+	check(
+		"asked for in a round: it waits, and the round goes on",
+		Runs.testRun(me).state == "Queued" and phase() ~= "WaitingForPlayers"
+	)
+	tell(me, "run", { "End" })
+	waitFor(20, function()
+		return phase() == "HuntPhase"
+	end)
+	require(Services.BotService).stop()
+	task.wait(0.5)
+	local list = Round.activeHiders()
+	Round.tagMany(Round.hunter(), { list[1] })
+	task.wait(0.3)
+	s = state(me)
+	check(
+		"one catch, one flash at the Beast's edge and nothing in the world",
+		s.gems[1] == 0 and s.gems[2] == 1,
+		`{s.gems[1]} {s.gems[2]}`
+	)
+	Round.tagMany(Round.hunter(), { list[1] })
+	task.wait(0.2)
+	check("the same one again: nothing", state(me).gems[2] == 1)
+	Round.tagMany(Round.hunter(), { list[2] })
+	waitFor(20, function()
+		return phase() == "WaitingForPlayers" or phase() == "Intermission"
+	end)
+	task.wait(2)
+	s = state(me)
+	check("back in the lobby it is still hidden", s.eye and s.eyeName == "Show interface" and not s.bar)
+	tell(me, "eye")
+	check("and comes back", state(me).bar)
+	check("in their own body", ownAvatar(me.Character))
+	Dev.isAuthorized = real
+	check("trading alone: nobody to trade with", not Trade.isTrading(me))
+	local errors = state(me).errors
+	check("client log is clean", #errors == 0, table.concat(errors, " | "))
+end
+
+-- Two people: the table, every refusal, a trade that loses its connection and one that does not.
+local function trade()
+	local Trade = require(Services.TradeService)
+	check(
+		"two load",
+		waitFor(60, function()
+			local list = Players:GetPlayers()
+			return #list == 2
+				and root(list[1])
+				and root(list[2])
+				and Profiles.isReady(list[1])
+				and Profiles.isReady(list[2])
+		end)
+	)
+	task.wait(3)
+	local list = Players:GetPlayers()
+	table.sort(list, function(x, y)
+		return x.UserId < y.UserId
+	end)
+	local a, b = list[1], list[2]
+	Trade.testPolicy = { [a.Name] = true, [b.Name] = false }
+	Profiles.testGrant(a, { Fire = "Earned", Ice = "Paid" })
+	Profiles.testGrant(b, { DarkLord = "Earned", Fire = "Earned" })
+	task.wait(0.5)
+	tell(a, "loadout", { "skin", "Fire" })
+	tell(a, "loadout", { "gem", "GemFire" })
+	task.wait(0.5)
+
+	tell(a, "trade", { "Invite", a.UserId })
+	task.wait(0.3)
+	check("nobody trades with themselves", state(a).invite == nil)
+	tell(b, "eye")
+	tell(a, "trade", { "Invite", b.UserId })
+	task.wait(0.6)
+	local s = state(b)
+	check("asked by name", s.invite and s.invite.userId == a.UserId and s.invite.name == a.Name)
+	check("with the lobby hidden: only a dot", s.eyeDot and not s.menus)
+	tell(b, "eye")
+	tell(b, "trade", { "Answer", s.invite.id, false })
+	task.wait(0.4)
+	check("no is no", not Trade.isTrading(a) and state(b).invite == nil)
+	task.wait(3)
+	tell(a, "trade", { "Invite", b.UserId })
+	task.wait(0.4)
+	check("and not asked again at once", state(b).invite == nil)
+	tell(b, "trade", { "Invite", a.UserId })
+	task.wait(0.4)
+	s = state(a)
+	tell(a, "trade", { "Answer", s.invite and s.invite.id or "", true })
+	task.wait(1)
+	local sa, sb = state(a).trade, state(b).trade
+	check("both at one table", sa and sb and sa.id == sb.id and sa.revision == sb.revision)
+	check(
+		"the eye does not hide it",
+		(function()
+			tell(a, "eye")
+			return state(a).bar and tell(a, "menu", "Shop") == "Trade"
+		end)()
+	)
+	local A, B = `{a.UserId}:`, `{b.UserId}:`
+	local function offer(player, id, on)
+		local now = state(player).trade
+		tell(player, "trade", { "Offer", now.id, now.revision, { id = id, on = on } })
+		task.wait(0.35)
+	end
+	local function act(player, action, revision)
+		local now = state(player).trade
+		tell(player, "trade", { action, now.id, revision or now.revision })
+		task.wait(0.35)
+	end
+	offer(a, `{A}Ice`, true)
+	check("something paid for stays when one may not trade it", #state(a).trade.give == 0)
+	offer(a, `{B}DarkLord`, true)
+	check("nobody offers what is not theirs", #state(a).trade.give == 0)
+	offer(a, "Default", true)
+	offer(a, "NoGem", true)
+	check("the plain ones cannot be offered", #state(a).trade.give == 0)
+	act(a, "Lock")
+	check("an empty table cannot be locked", not state(a).trade.locked)
+	offer(a, `{A}Fire`, true)
+	offer(b, `{B}DarkLord`, true)
+	offer(b, `{B}GemRed`, true)
+	sa, sb = state(a).trade, state(b).trade
+	check("a gives one, gets two", #sa.give == 1 and #sa.get == 2 and #sb.get == 1 and #sb.give == 2)
+	local old = sa.revision
+	act(a, "Lock")
+	act(b, "Lock")
+	sa = state(a).trade
+	check("both locked: a look before a yes", sa.state == "Review")
+	act(a, "Confirm")
+	check("a yes in the first three seconds is none", not state(a).trade.confirmed)
+	act(b, "Unlock")
+	sa = state(a).trade
+	check("unlocking opens both", sa.state == "Editing" and not sa.locked and sa.revision > old)
+	act(a, "Lock")
+	act(b, "Lock")
+	task.wait(3.1)
+	act(a, "Confirm", old)
+	check("a yes to an older table is none", not state(a).trade.confirmed)
+	act(a, "Confirm")
+	check("one yes changes nothing", state(a).trade.confirmed and state(a).copies[`{A}Fire`] ~= nil)
+	act(b, "Confirm")
+	check(
+		"both: settled",
+		waitFor(8, function()
+			return not Trade.isTrading(a) and not Trade.isTrading(b)
+		end)
+	)
+	task.wait(0.6)
+	sa, sb = state(a), state(b)
+	check(
+		"each thing changed hands, with its identity",
+		sa.copies[`{B}DarkLord`]
+			and sa.copies[`{B}GemRed`]
+			and not sa.copies[`{A}Fire`]
+			and sb.copies[`{A}Fire`]
+			and sb.copies[`{B}Fire`]
+			and not sb.copies[`{B}DarkLord`]
+	)
+	check("nothing is on hold", not sa.copies[`{A}Ice`].hold and not Profiles.isTradePending(a))
+	check(
+		"the last one comes off, the gem stays on",
+		sa.loadout.skin == "Default" and sa.loadout.gem == "GemFire"
+	)
+	check("a receipt", string.find(sa.receipt, "TRADE COMPLETE") ~= nil, sa.receipt)
+	Profiles.testReload(a)
+	Profiles.testReload(b)
+	task.wait(1.5)
+	check(
+		"the same after coming back",
+		state(a).copies[`{B}DarkLord`] ~= nil and state(b).copies[`{A}Fire`] ~= nil
+	)
+	tell(a, "buy", "Fire")
+	task.wait(1.5)
+	check("what was traded away is not sold again", state(a).copies[`{A}Fire`] == nil)
+
+	-- The store goes away right after the decision.
+	tell(b, "trade", { "Invite", a.UserId })
+	task.wait(3.2)
+	tell(b, "trade", { "Invite", a.UserId })
+	task.wait(0.4)
+	s = state(a)
+	tell(a, "trade", { "Answer", s.invite and s.invite.id or "", true })
+	task.wait(0.8)
+	offer(a, `{B}DarkLord`, true)
+	offer(b, `{A}Fire`, true)
+	act(a, "Lock")
+	act(b, "Lock")
+	task.wait(3.1)
+	local id = state(a).trade.id
+	local writes = 0
+	Trade.testCut = function(kind)
+		writes += 1
+		local deal = Trade.testJournal(id)
+		return kind == "profile" and deal ~= nil and deal.state == "COMMITTED"
+	end
+	act(a, "Confirm")
+	act(b, "Confirm")
+	task.wait(1.5)
+	sa = state(a)
+	check("said to be still settling", string.find(sa.receipt, "SETTLING") ~= nil, sa.receipt)
+	check("nobody can use or trade them meanwhile", Profiles.isTradePending(a))
+	Trade.testCut = nil
+	check(
+		"finished by itself later",
+		waitFor(20, function()
+			return not Profiles.isTradePending(a) and not Profiles.isTradePending(b)
+		end)
+	)
+	task.wait(0.5)
+	sa, sb = state(a), state(b)
+	local function count(copies, other)
+		local number = 0
+		for _, copies_ in { copies, other } do
+			for _ in copies_ do
+				number += 1
+			end
+		end
+		return number
+	end
+	check(
+		"both halves, once",
+		sa.copies[`{A}Fire`]
+			and sb.copies[`{B}DarkLord`]
+			and not sa.copies[`{B}DarkLord`]
+			and count(sa.copies, sb.copies) == 8,
+		count(sa.copies, sb.copies)
+	)
+
+	-- Off means off, and a cancel gives nothing away.
+	tell(b, "trade", { "Invite", a.UserId })
+	task.wait(0.4)
+	s = state(a)
+	tell(a, "trade", { "Answer", s.invite and s.invite.id or "", true })
+	task.wait(0.6)
+	check("a third table", Trade.isTrading(a))
+	settings.TradingEnabled = false
+	task.wait(0.8)
+	check("switched off: it closes", not Trade.isTrading(a) and not Trade.isTrading(b))
+	settings.TradingEnabled = true
+	tell(a, "trade", { "Open", false })
+	task.wait(3)
+	tell(b, "trade", { "Invite", a.UserId })
+	task.wait(0.4)
+	check("not asked when invites are off", state(a).invite == nil)
+	for _, player in { a, b } do
+		local errors = state(player).errors
+		check(`{player.Name}: client log is clean`, #errors == 0, table.concat(errors, " | "))
+	end
+end
+
 task.spawn(function()
 	-- This script can run before the game's own server script has started the round machine.
 	while not pcall(Round.context) do
@@ -4485,6 +4949,8 @@ task.spawn(function()
 			elseif args.mode == "fields" then fields
 			elseif args.mode == "zones" then zones
 			elseif args.mode == "v8" then v8
+			elseif args.mode == "keep" then keep
+			elseif args.mode == "trade" then trade
 			elseif args.mode == "crew" then crew
 			elseif args.mode == "beside" then beside
 			elseif args.mode == "wishes" then wishes

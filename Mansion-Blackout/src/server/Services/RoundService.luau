@@ -18,6 +18,7 @@ local RoundMachine = require(script.Parent.Parent.Logic.RoundMachine)
 local SeatRules = require(script.Parent.Parent.Logic.SeatRules)
 local AbilityService = require(script.Parent.AbilityService)
 local AdminRoomService = require(script.Parent.AdminRoomService)
+local AdminRunService = require(script.Parent.AdminRunService)
 local ActorService = require(script.Parent.ActorService)
 local BotService = require(script.Parent.BotService)
 local BulletService = require(script.Parent.BulletService)
@@ -29,6 +30,7 @@ local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
 local ProfileService = require(script.Parent.ProfileService)
 local SpawnService = require(script.Parent.SpawnService)
+local TradeService = require(script.Parent.TradeService)
 local MapService = require(script.Parent.MapService)
 local WeaponService = require(script.Parent.WeaponService)
 local DetectionService = require(script.Parent.DetectionService)
@@ -50,6 +52,7 @@ local lockedStats: StatsRules.Stats = StatsRules.fresh()
 local rolePreference: { [Player]: string } = {} -- "Auto", "Beast" or "Hider", for the next round with bots
 local seat: Player? = nil -- who has reserved the Beast's place in it
 local lockedTaunts: { [string]: string } = {}
+local gemCount = 0
 local closing = false
 local judging = false
 local machine: RoundMachine.RoundMachine
@@ -69,7 +72,7 @@ local function readyIds(): { string }
 	local ids = {}
 	for _, player in Players:GetPlayers() do
 		local actor = ActorService.ofPlayer(player)
-		if SpawnService.isReady(actor) and mayPlay(player) then
+		if SpawnService.isReady(actor) and mayPlay(player) and not TradeService.isTrading(player) then
 			table.insert(ids, actor.key)
 		end
 	end
@@ -270,6 +273,41 @@ local function prepare(): boolean
 	return true
 end
 
+-- The Beast took somebody out. Everybody who can see the place sees its gemstone; the Beast and the Mini
+-- are only told that it happened, so that nothing in the dark gives anybody away.
+local function showGem(key: string, at: Vector3?)
+	if locked.gem == "NoGem" then
+		return
+	end
+	gemCount += 1
+	local function data(place: Vector3?): any
+		return { roundId = machine.roundId, serial = gemCount, gem = locked.gem, at = place }
+	end
+	local told: { [Player]: boolean } = {}
+	for _, actor in RoundService.playing() do
+		if actor.player then
+			local participant = machine.participants[actor.key]
+			local dark = participant.role == "Seeker" or participant.role == "Mini"
+			told[actor.player] = true
+			NetworkService.send(NetNames.GemCue, actor.player, data(if dark then nil else at))
+		end
+	end
+	local blind: { [Player]: boolean } = {}
+	for _, player in SpectatorService.hunterWatchers() do
+		blind[player] = true
+	end
+	for _, player in SpectatorService.all() do
+		if not told[player] then
+			told[player] = true
+			NetworkService.send(NetNames.GemCue, player, data(if blind[player] then nil else at))
+		end
+	end
+	local victim = ActorService.get(key)
+	if victim and victim.player and not told[victim.player] then
+		NetworkService.send(NetNames.GemCue, victim.player, data(at))
+	end
+end
+
 local function standDown()
 	BotService.stop()
 	ZoneService.clear()
@@ -360,6 +398,11 @@ function RoundService.init()
 				MovementService.stop(key)
 				TauntService.out(key)
 				local actor = ActorService.get(key)
+				-- The machine calls this once for each person it really took out, whatever the weapon was.
+				if actor and status == "Eliminated" and cause == "Tag" then
+					local root = ActorService.root(actor)
+					showGem(key, if root then root.Position else nil)
+				end
 				if actor then
 					NetworkService.send(
 						NetNames.EliminationNotice,
@@ -523,6 +566,8 @@ function RoundService.start()
 	ZoneService.start(RoundService)
 	FlashStepService.start()
 	DuelService.start(isFree)
+	TradeService.start(isFree)
+	AdminRunService.start(isFree)
 	SpawnService.start(function(actor)
 		machine:playerDied(actor.key)
 		DuelService.died(actor)

@@ -1,5 +1,6 @@
 --!strict
 -- Turns snapshots into words. Countdowns come from server deadlines, never from a local counter.
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -10,6 +11,7 @@ local Shared = ReplicatedStorage.Shared
 local ActorRules = require(Shared.ActorRules)
 local Catalog = require(Shared.Catalog)
 local ChallengeRules = require(Shared.ChallengeRules)
+local Collection = require(Shared.Collection)
 local Config = require(Shared.Config)
 local NetNames = require(Shared.NetNames)
 local RewardRules = require(Shared.RewardRules)
@@ -45,6 +47,10 @@ local feedbackUntil = 0
 local uiScale = 1
 local menu: string? = nil -- the one open drop-down
 local storeTab = "weapon"
+local held: string? = nil -- a menu that cannot be left before something in it is finished
+local compact = false -- the row of menus without its arrows
+local isAdmin = false
+local onMenu: { (string?) -> () } = {}
 local knownWins: number? = nil -- lifetime wins last seen, to announce new unlocks once
 local buying = false
 local wanted = "" -- the item the open question is about
@@ -54,6 +60,7 @@ local adminToken: string? = nil
 local alertUntil, alertTier = 0, 0
 
 HUDController.ui = nil :: any
+HUDController.hidden = false -- the lobby's interface, put away with the eye; for this visit only
 
 local function showCard(title: string, body: string, seconds: number)
 	local ui = HUDController.ui
@@ -189,29 +196,42 @@ local TAUNT_HELP: { [string]: string } = {
 }
 
 local SHELF: { [string]: string } = {
-	Shop = "Beast skins: looks only, no advantage.\nA rare drop you already own pays trophies instead.",
+	Shop = "Beast skins: looks only, no advantage. Each brings its own gemstone, once.\nA rare drop you already own pays trophies instead.",
 	["Taunt Roles"] = "For when you hide. Bought once, yours for good. One per round.\nPunches: the team needs ten, so four Hiders with Shout & Slap.",
 }
 
 local PREVIEW = "MAX PREVIEW ACTIVE • ALL ITEMS • STATS 5/5 • PRACTICE / no saved rewards"
 
+-- Neither in a round, nor watching one, nor in a duel.
+function HUDController.inLobby(): boolean
+	return not ClientState.isPlaying()
+		and ClientState.spectating == nil
+		and ClientState.snapshot.phase ~= "RoundEnd"
+		and ClientState.duel == nil
+end
+
 -- Shows and hides whole panels. Everything that decides this lives here. During a round nothing of the
 -- game's own stays up but the action buttons.
 local function layout()
 	local ui, s = HUDController.ui, ClientState.snapshot
-	local inRound = ClientState.isPlaying() or ClientState.spectating ~= nil
 	local duel = ClientState.duel
-	local lobby = not inRound and s.phase ~= "RoundEnd" and not duel
-	if not lobby then
-		menu = nil
+	local lobby = HUDController.inLobby()
+	if not lobby or HUDController.hidden then
+		-- A developer may look at a test run from anywhere.
+		if menu ~= "Tests" or lobby or not isAdmin then
+			menu = nil
+		end
 	end
+	ui.eye.gui.Enabled = lobby
+	ui.eye.show(HUDController.hidden)
+	ui.testsButton.Visible = isAdmin and not lobby
 	ui.watch.Visible = ClientState.spectating ~= nil
-	ui.bar.Visible = lobby
+	ui.bar.Visible = lobby and not HUDController.hidden
 	ui.status.Size = UDim2.fromOffset(
-		HUD.BarSize.X - 4,
-		HUD.StatusHeight + (if ClientState.profile.owned.preview then 18 else 0)
+		HUD.StatusSize.X,
+		HUD.StatusSize.Y + (if ClientState.profile.owned.preview then 18 else 0)
 	)
-	ui.status.Visible = lobby and menu == nil and adminToken == nil
+	ui.status.Visible = lobby and menu == nil and adminToken == nil and not HUDController.hidden
 	local open = if menu then ui.menus[menu] else nil
 	for _, panel in ui.menus do
 		panel.Visible = panel == open
@@ -222,7 +242,9 @@ local function layout()
 	-- An arrow on every menu says it opens; the open one is lit and its arrow turns over.
 	for name, button in ui.menuButtons do
 		local text = if name == "Bots" and s.bots > 0 then `Bots: {s.bots}` else name
-		button.Text = `{text} {if menu == name then "▲" else "▼"}`
+		button.Text = (if name == "Trade" then "⇄ " else "")
+			.. text
+			.. (if compact then "" elseif menu == name then " ▲" else " ▼")
 		button.BackgroundColor3 = if menu == name then Theme.blue:Lerp(Theme.ink, 0.45) else Theme.panel
 	end
 
@@ -235,11 +257,21 @@ local function layout()
 			then "Ten punches, on your own. King's Foot is yours: +1 trophy for every finished round you start as a Hider."
 			else `{duel.reason}\nYou took {Config.BeastHealth - duel.health} of its {Config.BeastHealth} health.`
 		ui.duelRetry.Text = if duel.state == "Won" then "Play again" else "Retry"
+		if duel.unranked then
+			ui.duelTitle.Text = if duel.state == "Won" then "TEST RUN: WON" else "TEST RUN: LOST"
+			ui.duelBody.Text ..= "\nThis was a test. Nothing was saved."
+		end
 	end
 end
 
 -- Opens one drop-down (closing any other); the same name again, or nil, closes it.
 function HUDController.openMenu(name: string?)
+	if held and name ~= held then
+		showNotice("Finish the trade or cancel it first.", 3)
+		return
+	elseif held and menu == held then
+		return
+	end
 	menu = if name == menu then nil else name
 	HUDController.ui.store.confirm.Visible = false
 	if menu == "Shop" then
@@ -251,6 +283,60 @@ function HUDController.openMenu(name: string?)
 	end
 	layout()
 	HUDController.refreshStore()
+	for _, listener in onMenu do
+		listener(menu)
+	end
+end
+
+function HUDController.onMenu(listener: (string?) -> ())
+	table.insert(onMenu, listener)
+end
+
+function HUDController.menu(): string?
+	return menu
+end
+
+-- Opens a menu and keeps it open until release().
+function HUDController.hold(name: string)
+	if held ~= name then
+		held = name
+		HUDController.hidden = false
+		if menu ~= name then
+			menu = name
+			layout()
+		end
+	end
+end
+
+function HUDController.release()
+	held = nil
+end
+
+-- Puts everything the lobby shows away, or brings it back. Kept until this player leaves the game.
+function HUDController.toggleHidden()
+	if held then
+		showNotice("Finish the trade or cancel it first.", 3)
+		return
+	end
+	HUDController.hidden = not HUDController.hidden
+	if HUDController.hidden then
+		HUDController.openMenu(nil)
+		-- Whatever a controller had picked is gone with the rest.
+		local selected = GuiService.SelectedObject
+		if selected and selected:IsDescendantOf(HUDController.ui.gui) then
+			GuiService.SelectedObject = nil
+		end
+	end
+	layout()
+end
+
+function HUDController.setAdmin(on: boolean)
+	if isAdmin ~= on then
+		isAdmin = on
+		HUDController.ui.menuButtons.Tests.Visible = on
+		HUDController.rescale()
+		layout()
+	end
 end
 
 -- What each item card says, from the server's view of what is owned and equipped.
@@ -282,11 +368,19 @@ function HUDController.refreshStore()
 		local owned = Catalog.isOwned(card.slot, item.id, profile.owned)
 		local equipped = (profile.loadout :: any)[card.slot] == item.id
 		local state, action, enabled = "", "", true
+		-- Given once to every account: whoever traded it away gets another by trade only.
+		local traded = Collection.PAIRS[item.id] ~= nil and profile.grants[item.id] ~= nil and not owned
 		if equipped then
 			state, action, enabled = "", "EQUIPPED", card.slot == "taunt" and item.id ~= "NoTaunt"
 			action = if enabled then "Unequip" else action
 		elseif owned then
-			state, action = if item.wins or item.trophies or item.pass then "Unlocked" else "Free", "Equip"
+			state, action =
+				if item.wins or item.trophies or item.pass or item.with then "Unlocked" else "Free", "Equip"
+		elseif traded then
+			state, action, enabled = "You traded it away. Trade to get one back.", "Traded away", false
+		elseif item.with then
+			state = `Comes with the {(Catalog.find("skin", item.with) :: Catalog.Item).name}, or by trade`
+			action, enabled = "Not owned", false
 		elseif item.wins then
 			state = `Free at {item.wins} lifetime wins`
 			action, enabled = `Locked: {math.min(profile.lifetimeWins, item.wins)}/{item.wins}`, false
@@ -321,6 +415,17 @@ function HUDController.refreshStore()
 			and profile.loadout.taunt ~= "NoTaunt"
 		then
 			state = "Replaces your current role."
+		end
+		if Collection.kindOf(item.id) then
+			local all, free = 0, Collection.count(profile.copies, item.id)
+			for _, copy in profile.copies do
+				all += if copy.item == item.id then 1 else 0
+			end
+			if all > 0 then
+				state = `You have {all}{if all > free then `, {all - free} on hold for a trade` else ""}`
+			end
+		elseif card.slot == "skin" or card.slot == "gem" then
+			state = "Everybody's, for good"
 		end
 		card.state.Text = state
 		card.button.Text = action
@@ -609,7 +714,8 @@ local function render()
 
 	-- Panels hang under the row that opened them; messages sit under whatever is open.
 	local scale = ui.scales[1].Scale
-	local below = 8 + HUD.BarSize.Y * scale
+	local below = 8
+		+ (if ui.bar.Visible then HUD.BarHeight * scale elseif ui.testsButton.Visible then 92 * scale else 0)
 	ui.status.Position = UDim2.new(0.5, 0, 0, below)
 	for _, panel in ui.menus do
 		panel.Position = UDim2.new(0.5, 0, 0, below)
@@ -684,6 +790,9 @@ local function render()
 	if clock >= feedbackUntil then
 		ui.feedback.Text = ""
 	end
+	if HUDController.hidden and HUDController.inLobby() then
+		ui.notice.Visible, ui.alert.Text = false, ""
+	end
 	-- Under a Flashbang nothing is left but the buttons: words could point at someone.
 	if MaskController.isOn() then
 		ui.notice.Visible, ui.card.Visible, ui.alert.Text = false, false, ""
@@ -692,6 +801,7 @@ end
 
 -- Sized from the space the HUD really has (below the top bar, inside the notches), so phones stay
 -- readable and tappable and nothing runs off the bottom.
+local EYE_ROOM = 58
 local function rescale()
 	local ui = HUDController.ui
 	local size = ui.gui.AbsoluteSize
@@ -702,13 +812,20 @@ local function rescale()
 	local scale = math.min(
 		fit * uiScale,
 		(size.X - 12) / HUD.StoreSize.X,
-		size.X / (HUD.BarSize.X + 12),
-		(size.Y - 14) / (HUD.BarSize.Y + HUD.StoreSize.Y)
+		(size.Y - 14) / (HUD.BarHeight + HUD.StoreSize.Y)
 	)
+	-- The row keeps clear of the eye in the corner. Where it would come out small it drops its arrows.
+	local room = size.X - EYE_ROOM
+	compact = ui.layBar(false) * scale > room
+	local width = ui.layBar(compact)
+	scale = math.min(scale, room / width)
 	for _, item in ui.scales do
 		item.Scale = scale
 	end
+	ui.bar.Position = UDim2.fromOffset(math.min(size.X, 2 * room - width * scale) / 2, 4)
 end
+
+HUDController.rescale = rescale
 
 local function connectOptions()
 	local ui = HUDController.ui
@@ -801,6 +918,10 @@ function HUDController.init()
 			HUDController.openMenu(name)
 		end)
 	end
+	ui.testsButton.Activated:Connect(function()
+		HUDController.openMenu("Tests")
+	end)
+	ui.eye.button.Activated:Connect(HUDController.toggleHidden)
 	ui.addBot.Activated:Connect(function()
 		local s = ClientState.snapshot
 		if s.phase ~= "WaitingForPlayers" and s.phase ~= "Intermission" then
@@ -851,6 +972,10 @@ function HUDController.init()
 		end
 	end
 	ui.duelRetry.Activated:Connect(function()
+		if ClientState.duel and ClientState.duel.unranked then
+			remote(NetNames.RequestAdminRun):FireServer("Restart", false, false)
+			return
+		end
 		duelSays("Retry")
 	end)
 	ui.duelReturn.Activated:Connect(function()

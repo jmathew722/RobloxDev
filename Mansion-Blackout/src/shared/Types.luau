@@ -1,6 +1,7 @@
 --!strict
 local Catalog = require(script.Parent.Catalog)
 local ChallengeRules = require(script.Parent.ChallengeRules)
+local Collection = require(script.Parent.Collection)
 local StatsRules = require(script.Parent.StatsRules)
 
 export type Phase =
@@ -77,6 +78,9 @@ export type Profile = {
 	owned: Catalog.Owned,
 	loadout: Catalog.Loadout,
 	challenges: ChallengeRules.Challenges,
+	copies: Collection.Copies,
+	grants: Collection.Grants,
+	tradePending: boolean, -- a trade is still being settled: its items rest
 	saving: boolean,
 	passes: { [string]: { status: "Unavailable" | "Unknown" | "NotOwned" | "Owned", price: number? } },
 }
@@ -195,6 +199,7 @@ export type DuelState = {
 	punchReadyAt: number,
 	reason: string,
 	robotKey: string,
+	unranked: boolean?, -- a developer trying it out
 }
 
 return nil

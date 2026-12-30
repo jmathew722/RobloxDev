@@ -34,6 +34,7 @@ type Session = {
 	duel: DuelRules.Duel,
 	mood: string, -- what the robot is doing, for tests and the pose
 	leaving: boolean,
+	unranked: boolean, -- a developer trying it out: nothing is ever saved
 	nextShotAt: number, -- its gun obeys the same second as every other
 }
 
@@ -42,6 +43,9 @@ local config = Settings.values
 local sessions: { [Player]: Session } = {}
 local starting: { [Player]: boolean } = {}
 local random = Random.new()
+
+-- Told how a run that does not count came out.
+DuelService.onUnranked = function(_player: Player, _state: string, _reason: string) end
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -66,6 +70,7 @@ local function publish(session: Session)
 		punchReadyAt = duel.punchReadyAt,
 		reason = duel.reason,
 		robotKey = session.robot.key,
+		unranked = session.unranked,
 	})
 end
 
@@ -93,7 +98,9 @@ end
 
 local function conclude(session: Session)
 	local duel = session.duel
-	if duel.state == "Won" then
+	if session.unranked then
+		DuelService.onUnranked(session.player, duel.state, duel.reason)
+	elseif duel.state == "Won" then
 		ProfileService.beatKing(session.player.UserId) -- safe to repeat: it is one flag
 	end
 	MovementService.setBase(session.robot.key, 0)
@@ -266,14 +273,18 @@ local function freeSlot(): number
 	end
 end
 
-function DuelService.begin(player: Player, isFree: (Player) -> boolean)
+-- True once the hall is open.
+function DuelService.begin(player: Player, isFree: (Player) -> boolean, unranked: boolean?): boolean
 	local actor = ActorService.ofPlayer(player)
-	local function refuse(text: string)
-		NetworkService.send(NetNames.Notice, player, { text = text })
+	local function refuse(text: string): boolean
+		if not unranked then -- that one simply waits and tries again
+			NetworkService.send(NetNames.Notice, player, { text = text })
+		end
+		return false
 	end
 	if DuelService.isDueling(player) then
-		return
-	elseif DevService.isPreviewing(player) then
+		return false
+	elseif DevService.isPreviewing(player) and not unranked then
 		return refuse("Turn off the developer preview first.")
 	elseif not ProfileService.isReady(player) then
 		return refuse("Your save is still loading. Try again in a moment.")
@@ -310,6 +321,7 @@ function DuelService.begin(player: Player, isFree: (Player) -> boolean)
 			mood = "Patrol",
 			leaving = false,
 			nextShotAt = 0,
+			unranked = unranked == true,
 		}
 		sessions[player] = session
 		MovementService.begin(actor.key, config.HiderWalkSpeed, false)
@@ -329,7 +341,18 @@ function DuelService.begin(player: Player, isFree: (Player) -> boolean)
 		end
 		SpawnService.setDueling(player, false)
 		SpawnService.toLobby(actor)
-		refuse("The hall could not be opened. Try again.")
+		return refuse("The hall could not be opened. Try again.")
+	end
+	return true
+end
+
+-- Ends whatever duel this player is in and brings them home.
+function DuelService.close(player: Player)
+	local session = sessions[player]
+	if session then
+		session.leaving = true
+		DuelRules.cancel(session.duel, "Ended.")
+		close(session)
 	end
 end
 
@@ -378,7 +401,8 @@ function DuelService.start(isFree: (Player) -> boolean)
 				session.leaving = true
 				DuelRules.cancel(session.duel, "You left the hall.")
 				close(session)
-				if action == "Retry" then
+				-- A run that does not count is started again where it was started, not from here.
+				if action == "Retry" and not session.unranked then
 					DuelService.begin(player, isFree)
 				end
 			end

@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
 local ChallengeRules = require(ReplicatedStorage.Shared.ChallengeRules)
+local Collection = require(ReplicatedStorage.Shared.Collection)
 local ProfileRules = require(ReplicatedStorage.Shared.ProfileRules)
 local StatsRules = require(ReplicatedStorage.Shared.StatsRules)
 local DevService = require(script.Parent.DevService)
@@ -113,11 +114,35 @@ local function send(player: Player)
 		owned = ProfileService.owned(player),
 		loadout = ProfileService.loadout(player),
 		challenges = if profile then profile.challenges else ChallengeRules.fresh(),
+		copies = if profile then profile.copies else {},
+		grants = if profile then profile.grants else {},
+		tradePending = profile ~= nil and profile.trade ~= nil,
 		saving = (pending[player.UserId] or 0) > 0,
 		passes = PassService.status(player),
 	})
 end
 ProfileService.send = send
+
+-- The skin and gemstone that come with a game pass Roblox has just confirmed, once for this account.
+local licensing: { [Player]: boolean } = {}
+local function giveLicensed(player: Player)
+	local profile = profiles[player]
+	local passes = PassService.owned(player)
+	if not profile or licensing[player] or not ProfileRules.licence(profile, passes) then
+		return
+	end
+	licensing[player] = true
+	ProfileService.insist(
+		player.UserId,
+		function(latest)
+			return ProfileRules.licence(latest, passes)
+		end,
+		"a game pass",
+		function()
+			licensing[player] = nil
+		end
+	)
+end
 
 local function load(player: Player)
 	states[player] = "Loading"
@@ -131,6 +156,11 @@ local function load(player: Player)
 		if profile then
 			profiles[player], states[player] = profile, "Ready"
 			send(player)
+			giveLicensed(player)
+			-- A trade this account was in the middle of is finished before its items can be used.
+			if profile.trade then
+				ProfileService.onTradePending(profile.trade.id)
+			end
 			return
 		end
 		-- A failed or unreadable load is never treated as a new player: that would wipe real wins.
@@ -224,7 +254,12 @@ function ProfileService.award(userId: number, award: ProfileRules.Award)
 end
 
 -- Keeps trying until it lands: the change is safe to repeat.
-local function insist(userId: number, change: (ProfileRules.Profile) -> ProfileRules.Profile?, what: string)
+local function insist(
+	userId: number,
+	change: (ProfileRules.Profile) -> ProfileRules.Profile?,
+	what: string,
+	done: (() -> ())?
+)
 	queue(userId, function()
 		local started, delay = os.clock(), 1
 		while true do
@@ -235,6 +270,9 @@ local function insist(userId: number, change: (ProfileRules.Profile) -> ProfileR
 			if ok then
 				if saved then
 					reconcile(userId, saved)
+				end
+				if done then
+					(done :: () -> ())()
 				end
 				return
 			elseif os.clock() - started > ProfileRules.RETRY_LIMIT_SECONDS then
@@ -250,6 +288,55 @@ local function insist(userId: number, change: (ProfileRules.Profile) -> ProfileR
 		send(player)
 	end
 end
+
+ProfileService.insist = insist
+
+-- One change to anybody's stored save, here or not, right now. Returns whether the store answered and what is
+-- stored after it. For trades, which bring their own order and their own retries.
+function ProfileService.change(
+	userId: number,
+	change: (ProfileRules.Profile) -> ProfileRules.Profile?
+): (boolean, any)
+	local last: ProfileRules.Profile? = nil
+	pending[userId] = (pending[userId] or 0) + 1
+	local ok, problem = write(userId, function(old)
+		local profile = ProfileRules.read(old, userId)
+		last = profile
+		if not profile then
+			return nil
+		end
+		local changed = change(profile)
+		last = changed or profile
+		return changed
+	end)
+	pending[userId] -= 1
+	if not ok then
+		warn(`[Profile] a trade could not be written for {userId}: {problem}`)
+		return false, nil
+	end
+	local player = Players:GetPlayerByUserId(userId)
+	if last and player and profiles[player] then
+		reconcile(userId, last)
+		if not last.trade then
+			-- What went away is taken off, also when it was put on a moment ago.
+			profiles[player] = ProfileRules.tidy(profiles[player])
+		end
+		send(player)
+	end
+	return true, last
+end
+
+function ProfileService.copies(player: Player): { [string]: any }
+	local profile = profiles[player]
+	return if profile then profile.copies else {}
+end
+
+function ProfileService.isTradePending(player: Player): boolean
+	local profile = profiles[player]
+	return profile ~= nil and profile.trade ~= nil
+end
+
+ProfileService.onTradePending = function(_id: string) end
 
 function ProfileService.beatKing(userId: number)
 	insist(userId, ProfileRules.beatKing, "King's Challenge")
@@ -276,6 +363,26 @@ function ProfileService.testSetWins(player: Player, wins: number, trophies: numb
 	memory[player.UserId] = profile
 	profiles[player], states[player] = table.clone(profile), "Ready"
 	send(player)
+end
+
+-- Studio tests only: gives skins (with their gemstones) as if they had been earned, or bought.
+function ProfileService.testGrant(player: Player, skins: { [string]: any })
+	assert(RunService:IsStudio(), "test hook")
+	local profile = table.clone(profiles[player] or ProfileRules.fresh(player.UserId))
+	for skin, origin in skins do
+		profile.copies, profile.grants =
+			Collection.grant(profile.copies, profile.grants, player.UserId, skin, origin)
+	end
+	memory[player.UserId] = profile
+	profiles[player], states[player] = table.clone(profile), "Ready"
+	send(player)
+end
+
+-- Studio tests only: forgets this player as if the server had stopped, and loads them again.
+function ProfileService.testReload(player: Player)
+	assert(RunService:IsStudio(), "test hook")
+	profiles[player] = nil
+	load(player)
 end
 
 -- Studio tests only: what is stored, as a later join would read it.
@@ -410,14 +517,17 @@ function ProfileService.start(canChange: (Player) -> boolean, changed: (Player) 
 				else nil
 		end, "Call of the Wild")
 	end)
-	PassService.start(changed)
+	PassService.start(function(player)
+		giveLicensed(player)
+		changed(player)
+	end)
 	DevService.start(canChange, changed)
 	Players.PlayerAdded:Connect(load)
 	for _, player in Players:GetPlayers() do
 		task.spawn(load, player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
-		profiles[player], states[player], buying[player] = nil, nil, nil
+		profiles[player], states[player], buying[player], licensing[player] = nil, nil, nil, nil
 	end)
 	game:BindToClose(function()
 		local stop = os.clock() + 25

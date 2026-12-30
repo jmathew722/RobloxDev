@@ -184,33 +184,6 @@ local function watchCharacter(actor: Actor, character: Model)
 	end)
 end
 
-local IDLE, WALK = "rbxassetid://180435571", "rbxassetid://180426354" -- Roblox's own classic animations
-
-local function animate(model: Model)
-	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator")
-	animator.Parent = humanoid
-	local function track(id: string): AnimationTrack
-		local animation = Instance.new("Animation")
-		animation.AnimationId = id
-		local loaded = (animator :: Animator):LoadAnimation(animation)
-		loaded.Looped = true
-		return loaded
-	end
-	local idle, walk = track(IDLE), track(WALK)
-	idle:Play()
-	humanoid.Running:Connect(function(speed)
-		if speed > 0.5 then
-			if not walk.IsPlaying then
-				walk:Play()
-			end
-			walk:AdjustSpeed(speed / 14.5)
-		else
-			walk:Stop()
-		end
-	end)
-end
-
 -- A bot's body is thrown away and made again, just as a player's character is.
 local function newBody(actor: Actor)
 	local old = actor.model
@@ -226,8 +199,8 @@ local function newBody(actor: Actor)
 		old:Destroy()
 	end
 	watchCharacter(actor, model)
-	animate(model);
-	(model:FindFirstChild("HumanoidRootPart") :: BasePart):SetNetworkOwner(nil)
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	root:SetNetworkOwner(nil)
 	inLobby[actor.key] = true
 end
 
@@ -248,7 +221,7 @@ function SpawnService.wear(actor: Actor, scale: number): boolean
 	end
 	local at = Vector3.new(root.Position.X, floor + 3 * scale + 0.1, root.Position.Z)
 	model:PivotTo(CFrame.lookAt(at, at + if look.Magnitude > 0.1 then look.Unit else Vector3.zAxis))
-	model:SetAttribute("Costume", true) -- its owner's client animates it: there is no Animate script
+	model:SetAttribute("Costume", true) -- its owner's client points the camera at it
 	local old = player.Character
 	if old then
 		retired[old] = true -- setting Character destroys the old body before the property changes
@@ -304,8 +277,8 @@ function SpawnService.robotBody(actor: Actor, position: Vector3): Model
 	model:PivotTo(CFrame.new(position + Vector3.new(0, 3.2, 0)))
 	model.Parent = botFolder
 	watchCharacter(actor, model)
-	animate(model);
-	(model:FindFirstChild("HumanoidRootPart") :: BasePart):SetNetworkOwner(nil)
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	root:SetNetworkOwner(nil)
 	return model
 end
 

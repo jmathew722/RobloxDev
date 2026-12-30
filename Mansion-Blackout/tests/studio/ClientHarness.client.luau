@@ -99,6 +99,7 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 			circle = "Freeze",
 			ability = "Wallbreaker",
 			skin = "Default",
+			gem = "NoGem",
 			taunt = workspace:GetAttribute("HudTaunt") or "NoTaunt",
 		},
 		seatHolder = "",
@@ -323,7 +324,22 @@ ask.OnClientInvoke = function(command, value)
 			arrows = { require(Controllers.EntryController).shown() },
 			guide = require(Controllers.RoleEffects).guide,
 			bullets = require(Controllers.BulletController).count(),
-			eye = hud.eye and hud.eye.Visible,
+			eye = hud.eye.gui.Enabled,
+			eyeName = hud.eye.button.Name,
+			eyeDot = hud.eye.dot.Visible,
+			bar = hud.bar.Visible,
+			trade = require(Controllers.TradeController).session,
+			invite = require(Controllers.TradeController).invite,
+			receipt = hud.trade.receipt.Visible and `{hud.trade.result.Text}: {hud.trade.lines.Text}` or "",
+			tradeMain = hud.trade.main.Text,
+			run = require(Controllers.AdminRunController).state,
+			copies = profile.copies,
+			grants = profile.grants,
+			gems = {
+				require(Controllers.GemController).shown,
+				require(Controllers.GemController).confirmed,
+				require(Controllers.GemController).count(),
+			},
 			aim = { require(Controllers.RoleController).aim() },
 			wish = snapshot.rolePreference,
 			look = workspace.CurrentCamera.CFrame.LookVector,
@@ -364,6 +380,75 @@ ask.OnClientInvoke = function(command, value)
 			tracks = tracks,
 			heap = collectgarbage("count"),
 		}
+	elseif command == "trade" then
+		remotes.RequestTrade:FireServer(value[1], value[2] or false, value[3] or false, value[4] or false)
+	elseif command == "run" then
+		remotes.RequestAdminRun:FireServer(value[1], value[2] or false, value[3] or false)
+	elseif command == "eye" then
+		require(Controllers.HUDController).toggleHidden()
+	elseif command == "menu" then
+		require(Controllers.HUDController).openMenu(value)
+		return require(Controllers.HUDController).menu() or ""
+	elseif command == "joints" then
+		-- How far each joint of a body has moved from rest, sampled for a while.
+		local model = if value[1] then workspace.Bots:FindFirstChild(value[1]) else player.Character
+		local most, names = {}, 0
+		local stop = os.clock() + value[2]
+		while os.clock() < stop do
+			for _, item in model:GetDescendants() do
+				if item:IsA("Motor6D") or item:IsA("AnimationConstraint") then
+					local _, angle = item.Transform:ToAxisAngle()
+					most[item.Name] = math.max(most[item.Name] or 0, angle)
+				end
+			end
+			task.wait()
+		end
+		for _ in require(Controllers.LocomotionController).walkers do
+			names += 1
+		end
+		local tracks = 0
+		for _, item in model:GetDescendants() do
+			tracks += if item:IsA("Animator") then #item:GetPlayingAnimationTracks() else 0
+		end
+		return { most = most, walkers = names, tracks = tracks }
+	elseif command == "feel" then
+		-- Times from a push of the stick to nine tenths of the speed, and from letting go to standing.
+		local body, humanoid = player.Character.HumanoidRootPart, player.Character.Humanoid
+		local RunService = game:GetService("RunService")
+		local function flat(): number
+			return (body.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+		end
+		local want = value
+		local driver = RunService.PreSimulation:Connect(function()
+			player:Move(want, false)
+		end)
+		local began, up = os.clock(), nil
+		while os.clock() - began < 0.7 do
+			RunService.PostSimulation:Wait()
+			if not up and flat() >= humanoid.WalkSpeed * value.Magnitude * 0.9 then
+				up = os.clock() - began
+			end
+		end
+		local top = flat()
+		want = -value
+		local turned, back = os.clock(), nil
+		while os.clock() - turned < 0.7 do
+			RunService.PostSimulation:Wait()
+			local v = body.AssemblyLinearVelocity
+			if not back and v:Dot(value.Unit) <= -humanoid.WalkSpeed * value.Magnitude * 0.9 then
+				back = os.clock() - turned
+			end
+		end
+		want = Vector3.zero
+		local let, down = os.clock(), nil
+		while os.clock() - let < 0.6 do
+			RunService.PostSimulation:Wait()
+			if not down and flat() < 0.5 then
+				down = os.clock() - let
+			end
+		end
+		driver:Disconnect()
+		return { up = up or 9, back = back or 9, down = down or 9, top = top, speed = humanoid.WalkSpeed }
 	elseif command == "scan" then
 		require(Controllers.ScanController).request()
 	elseif command == "rawScan" then

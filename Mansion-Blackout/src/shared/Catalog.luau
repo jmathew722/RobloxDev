@@ -89,7 +89,11 @@ Catalog.items = {
 		},
 	},
 	skin = {
-		{ id = "Default", name = "Regular Beast", blurb = "Graphite hood and iron horns." },
+		{
+			id = "Default",
+			name = "Regular Beast",
+			blurb = "A graphite hood, a jaw guard and a silver clasp.",
+		},
 		{
 			id = "Fire",
 			name = "Fire Beast",

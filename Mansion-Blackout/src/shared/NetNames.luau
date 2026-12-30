@@ -20,6 +20,8 @@ return {
 	RequestRoleAction = "RequestRoleAction",
 	RequestChallenge = "RequestChallenge",
 	RequestDuel = "RequestDuel",
+	RequestTrade = "RequestTrade",
+	RequestAdminRun = "RequestAdminRun",
 	-- server -> client
 	RoundSnapshot = "RoundSnapshot",
 	ProfileSnapshot = "ProfileSnapshot",
@@ -46,5 +48,8 @@ return {
 	ZoneState = "ZoneState",
 	SenseState = "SenseState",
 	DuelState = "DuelState",
+	TradeState = "TradeState",
+	AdminRunState = "AdminRunState",
+	GemCue = "GemCue",
 	Notice = "Notice",
 }

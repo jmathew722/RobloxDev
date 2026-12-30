@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Outfits = require(ReplicatedStorage.Shared.Outfits)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
+local Gems = require(script.Parent.Gems)
 local Theme = require(script.Parent.Theme)
 
 local function block(parent: Instance, size: Vector3, at: CFrame, color: Color3, material: Enum.Material?)
@@ -148,11 +149,14 @@ local function plain(parent: Instance, id: string)
 	end
 end
 
-return function(parent: GuiObject, slot: string, id: string)
+-- icon: fills its parent and comes closer, for the small tiles of the trade table.
+return function(parent: GuiObject, slot: string, id: string, icon: boolean?)
 	local view = Theme.make("ViewportFrame", {
 		Name = "Preview",
-		Position = UDim2.fromOffset(6, 6),
-		Size = UDim2.new(1, -12, 0, if slot == "taunt" then 50 else 72),
+		Position = if icon then UDim2.new() else UDim2.fromOffset(6, 6),
+		Size = if icon
+			then UDim2.fromScale(1, 1)
+			else UDim2.new(1, -12, 0, if slot == "taunt" then 50 else 72),
 		BackgroundColor3 = Theme.ink,
 		BorderSizePixel = 0,
 		Ambient = Color3.fromRGB(170, 170, 180),
@@ -169,7 +173,14 @@ return function(parent: GuiObject, slot: string, id: string)
 	world.Parent = view
 
 	if slot == "skin" then
+		-- Close enough for the hood and shoulders, which is what tells them apart.
+		camera.CFrame = if icon
+			then CFrame.lookAt(Vector3.new(-2.2, 5.2, 6), Vector3.new(0, 4.5, 0))
+			else CFrame.lookAt(Vector3.new(-3.4, 5, 7.6), Vector3.new(0, 3.3, 0))
 		figure(world, id)
+	elseif slot == "gem" then
+		camera.CFrame = CFrame.lookAt(Vector3.new(-2.4, 1.6, 7.6), Vector3.new(0, 0.05, 0))
+		Gems.icon(world, id)
 	elseif slot == "weapon" then
 		-- From the side the weapon is on, so its length shows.
 		camera.CFrame = CFrame.lookAt(Vector3.new(-9.5, 4.6, 4.5), Vector3.new(0, 2.7, 1.2))

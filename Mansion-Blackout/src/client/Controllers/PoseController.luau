@@ -8,6 +8,7 @@ local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
+local LocomotionController = require(script.Parent.LocomotionController)
 local VisionController = require(script.Parent.VisionController)
 local Rig = require(script.Parent.Parent.Rig)
 local EffectsController = require(script.Parent.EffectsController)
@@ -188,7 +189,7 @@ function PoseController.init()
 		end
 	end)
 	-- After the ordinary animations have posed the joints and before physics uses them.
-	RunService.PreSimulation:Connect(function(dt)
+	LocomotionController.over(function(dt)
 		local s = ClientState.snapshot
 		local character = if s.phase == "HuntPhase" then Actors.character(s.hunterKey) else nil
 		breathe(character, PoseController.playing == "" and weight == 0, os.clock())
