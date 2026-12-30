@@ -42,9 +42,9 @@ Bought once with trophies, one per round. Dash is free.
 
 | Role | Trophies | What it does |
 |---|---|---|
-| Dash | free | 20 studs forward in a blink, through one inner wall or piece of furniture. Every 8 seconds |
-| Shout & Slap | 5 | SCREAM: double speed for 5 seconds, but the Beast sees you for 3. PUNCH: three hits each |
-| Angel | 10 | ARM near the Beast; if it tags you within 15 seconds you return as a flying Angel who can shield a Hider for 5 seconds |
+| Dash | free | 36 studs forward in a blink, through one inner wall or piece of furniture. Every 8 seconds |
+| Shout & Slap | 5 | SCREAM: double speed for 4 seconds, but the Beast sees you for 3. PUNCH: five each a round; within 5 studs they find the Beast by themselves, whichever way you look |
+| Angel | 10 | ARM near the Beast; if it tags you within 15 seconds you return as a flying Angel who can shield a Hider for 5 seconds. It flies through inner walls and furniture but never leaves the mansion |
 | Beast Cell Extractor | 40 | Throw syringes. The first to land three becomes the Mini Beast, changes sides and can point out the nearest Hider |
 | Self-Destruct | 15 | Stand still for 5 seconds, then blow up: half the Beast's health, and everyone unprotected within 18 studs, you too. The Beast is slowed nearby and sees you for the last 3 seconds. One per round for the team |
 | Flashbang | 10 | Goes off after 2 seconds: the Beast within 26 studs sees nothing for 3.5 seconds, everyone else white for 3 |
@@ -68,7 +68,7 @@ Bought once with trophies, one per round. Dash is free.
 | Scream | Q | LB | SCREAM |
 | Punch, throw, arm, protect, alert, plant, flash | E or left click | RB or RT | the lower button |
 | Cancel a throw | X | B | CANCEL |
-| Angel: up, down, slow | Space, C, Shift | A, B, LT | UP, DOWN, SLOW |
+| Angel: up, down, slow (tap on, tap off) | Space, C, Shift | A, B, LT | UP, DOWN, SLOW |
 | Spectate: previous, next, leave | Left, Right, Backspace | D-pad, B | buttons |
 
 The eye in the top right corner hides and shows the lobby interface. The lobby has eight drop-down menus (Loadout, Shop, Taunt Roles, Challenges, Stats, Bots, Spectate, Options); one opens at a time. During a round only your action buttons are on screen.

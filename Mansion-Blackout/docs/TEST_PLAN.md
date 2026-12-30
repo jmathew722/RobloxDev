@@ -30,6 +30,8 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansio
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v8", part = "gun" }))
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "keep" }))
 print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, { name = "mansion", mode = "trade" }))
+-- V10, one part at a time: fists, crew (a ProBot's punches and Scream), house (count = 2 or 4: an Angel at every wall),
+-- look (role = "Beast" or "Hider"; stays up for pictures): mode = "v10"
 -- V9, one part at a time: fire, beast (only = 1, 2 or 3 for one ProBot set, normal = true for ordinary bots, stand = true to stand in the hall), hiders, rounds
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v9", part = "fire" }))
 -- a person as the Beast against 2, 3 or 4 bots; bots fleeing, blocked and frozen; ten rounds without leaks (count = 24 for a surer answer about memory)
@@ -61,6 +63,6 @@ In the client view, switch screens from the command bar with `workspace:SetAttri
 
 Studio sometimes fails to open every test client; close it and run again.
 
-Separate Studio windows can run different parts at the same time. Results are in [V9_TEST_RESULTS.md](V9_TEST_RESULTS.md).
+Separate Studio windows can run different parts at the same time. Results are in [V10_TEST_RESULTS.md](V10_TEST_RESULTS.md).
 
 Keep the screen on and unlocked: Studio draws nothing on a locked Mac, so buttons, arrows and prompts then fail for no fault of the game.

@@ -26,8 +26,8 @@ A Hider who dies or leaves during the hunt is a forfeit, never a tag. A tag at o
 - Sounds are licensed Creator Store audio, not original compositions.
 
 - In a round with bots anyone may ask to be the Beast; the first to ask gets it and the others are told who. Without bots it is always random.
-- A knockout needs four Hiders with Shout & Slap: three punches each, ten to win.
-- An Angel flies at 23 times walking speed, as the brief says, with a slow key for steering.
+- A knockout needs two Hiders with Shout & Slap: five punches each, ten to win. (Up to V9 it took four: three each.)
+- An Angel flies at 23 times walking speed, as the brief says, with a slow key for steering: one tap turns it on, the next turns it off. Body and camera stay inside the rooms of the mansion.
 - A freeze needs a new entry: standing inside after thawing does nothing, and there are 6 seconds of immunity.
 - The Beast is told nothing about who froze or where.
 - With the Boost circle the Beast sees for 3 seconds which way somebody came in. The arrow points at that place, never at the person.

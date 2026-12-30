@@ -35,7 +35,7 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 | `Services/AdminRoomService` | The Admin Room: code question, one-person permit, barrier, buttons |
 | `Services/NetworkService` | Remotes with rate limits |
 
-**Hider speed:** frozen (0) > Scream (32) > base (16). An Angel is moved by its own flight body on its player's device, inside the arena bounds of `FlightRules`.
+**Hider speed:** frozen (0) > Scream (32) > base (16). An Angel is moved by its own flight body on its player's device, inside the rooms of the map: `FlightRules.inside` asks the layout whether all the space round a point lies in open rooms, the client flies and films by it, and the server puts back a body that is outside.
 
 **Roles in a round:** a participant keeps its key and has a role (Seeker, Hider, Mini, Angel), a status and a revision. Every role action names the round, the revision and a rising sequence number; anything stale is dropped. Only Hiders count as living, so an Angel cannot keep a round going. `RoundMachine` alone decides knockout, conversion and the end of the round.
 
@@ -63,7 +63,7 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 
 - `VisionController` draws the Beast's view: black solids and white edges from `MapLayout`, in a ViewportFrame over the screen. It contains no characters. Broken pieces are removed from it by the same group ids the server used.
 - `ScanController` owns a second, see-through ViewportFrame with only the revealed Hiders, so they show through walls and vanish on time.
-- `ActionsController` shows the action buttons, the only thing of the game's own on screen during a round. `RoleController` holds the player's role state, `RoleEffects` draws what everyone sees of it (wings, rings, syringes), `AngelController` flies.
+- `ActionsController` shows the action buttons, the only thing of the game's own on screen during a round. `RoleController` holds the player's role state, `RoleEffects` draws what everyone sees of it (wings, rings, syringes), `AngelController` flies. `Wings` builds and moves the feathers. `PunchMotion` is the rhythm of the two fists, shared by `ViewmodelController` (the Beast's own view) and `PoseController` (everyone else's). `AmbientController` lets nearby leaves and curtains sway, never for the Beast; `Quality` says whether this device gets the extra detail.
 - `FieldController` draws the rings and warnings, `MaskController` the black or white sheet of a Flashbang, under the buttons and over the world.
 - `LocomotionController` walks every body with `shared/Gait`: worked out on each device, looks only.
 - `BulletController`, `EntryController`, `GemController` and `TradeController` draw bullets, entry arrows, catch effects and the trading table. `EyeButton` hides the lobby bar.

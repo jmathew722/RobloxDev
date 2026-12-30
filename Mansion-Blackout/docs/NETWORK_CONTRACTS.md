@@ -17,7 +17,7 @@ All remotes are in `ReplicatedStorage.Remotes`. Names: `src/shared/NetNames.luau
 | RequestPass | "Ice" \| "Electric", "Buy" \| "Refresh" | the pass is set up; opens Roblox's own prompt or checks ownership again |
 | RequestBots | 1 (Bot) \| 2 (ProBot) \| -1 | between rounds, at most 5 in total |
 | RequestRole | "Auto" \| "Beast" \| "Hider" | between rounds, with bots; the first person to ask for the Beast holds the place |
-| RequestRoleAction | roundId, role revision, sequence, "Scream" \| "Punch" \| "Aim" \| "Cancel" \| "Launch" \| "Arm" \| "Alert" \| "Protect" \| "Plant" \| "Flash" \| "Burst", data | active, that role and Taunt Role, hunt running, cooldown over, sequence rising |
+| RequestRoleAction | roundId, role revision, sequence, "Scream" \| "Punch" \| "Aim" \| "Cancel" \| "Launch" \| "Arm" \| "Alert" \| "Protect" \| "Plant" \| "Flash" \| "Burst" \| "Fly", data | active, that role and Taunt Role, hunt running, cooldown over, sequence rising |
 | RequestChallenge | "Wild" | in the lobby, not already running or done |
 | RequestDuel | "Start", "Punch", "Retry" or "Return"; duel id; extra (ignored) | not in a round; one duel at a time |
 | RequestTrade | "Roster" \| "Open" \| "Invite" \| "Answer" \| "Offer" \| "Lock" \| "Unlock" \| "Confirm" \| "Cancel"; person or table id; table revision; change | in the lobby; every action is checked against the server's own table and saves |
@@ -41,7 +41,7 @@ All remotes are in `ReplicatedStorage.Remotes`. Names: `src/shared/NetNames.luau
 | FlameState | Beast | state, its end times and which press it answers |
 | AdminState | the player at the barrier | question id and expiry, or the answer |
 | ShopFeedback, DevStatus | the player | purchase result; `/dev` result |
-| RoleState | owner | role, revision, cooldowns, punches, syringe state, shield and arming end times |
+| RoleState | owner | role, revision, cooldowns, punches used, flight ("NORMAL" or "SLOW", for an Angel; `Fly` sends the one wanted, never a toggle), syringe state, shield and arming end times |
 | RoleCue | people who see the normal world; the Beast only for what it may hear or feel | what to show and play |
 | FieldState | who may know of a device: living Hiders at once; the Beast's side a bomb only for its last 3 s, a Flashbang at once | place, floor, warning and due times, planter of a bomb |
 | ZoneState | the one Hider in the Dead Zone, nobody else | their own strength left, whether they are inside, when the running second began |
