@@ -5,7 +5,7 @@
 | Baseline | V4, commit `32471e3`, live place version 16 |
 | Source of truth | `src/`, built with Rojo |
 | Build | `place/Mansion-Blackout.rbxl`, SHA-256 `99b6ada5cd53f573e24d85790536e62af15ed3c042d5dd7dca201c933820b996` |
-| Repository | branch `V5` of github.com/jmathew722/RobloxDev; not merged into `main` |
+| Repository | `main` of github.com/jmathew722/RobloxDev, merged from branch `V5` |
 | V5 commit | `ffface5dc484294ee234747fdbd0bed662667a0e`, confirmed on the remote |
 | Published to | universe 10796476059, place 99136580835216 |
 | Live version | **18**, published 30 December 2026 03:30 UTC, marked Published in Creator Hub |
