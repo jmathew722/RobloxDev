@@ -1,6 +1,6 @@
 # Mansion Blackout
 
-Roblox hide-and-seek for 3 to 5 players. V5 is in progress on the `V5` branch: start with `FINISH_V5.md` in the repository root. `docs/v5/` is the specification (it builds on `docs/v4/`, `docs/v3/` and `docs/v2/`); `docs/ARCHITECTURE.md` explains the code.
+Roblox hide-and-seek for 3 to 5 players. V6 is on branch `V6`: see `docs/V6_STATUS.md`. `docs/v6/` is the specification (it builds on `docs/v5/` and earlier); `docs/ARCHITECTURE.md` explains the code.
 
 - `src/` is the source of truth. Never edit scripts in Studio; rebuild `place/Mansion-Blackout.rbxl` with Rojo after changes.
 - The server decides everything: roles, tags, cooldowns, wins. Clients send intent only.

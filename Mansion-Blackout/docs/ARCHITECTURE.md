@@ -19,6 +19,7 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 | `Services/DestructionService` | The one way a wall or prop is destroyed, for Wallbreaker and flame alike |
 | `Services/AbilityService` | Wallbreaker: speed, cooldown, what gets hit |
 | `Services/TauntService` | Taunt Roles: scream, punch, syringes, Mini Beast alert, arming, Angel shield |
+| `Services/FieldService` | Self-Destruct and Flashbang: the rings, the slow, who is caught, who is told |
 | `Services/DuelService` | The King's Challenge: one person, one robot, a hall of its own |
 | `Services/DetectionService` | What the Beast may see: the scan, a scream and an alert, each with its own end time |
 | `Services/ProximityService` | The circle, 10 times a second: alert, Boost, Freeze |
@@ -35,7 +36,7 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 
 **Swapped bodies:** when the server changes someone's body on purpose (Beast, Mini), `SpawnService` marks the old one as retired first, so losing it does not count as dying.
 
-**Speed priority:** staging or frozen (0) > Wallbreaker (34) > Boost (21.25) > base (17, Hiders 16). The highest one that applies is the speed. The Speed stat raises the Beast's base by up to 12.5%, and the other two scale with it.
+**Speed priority:** staging or frozen (0) > Wallbreaker (34) > Boost (21.25) > base (17, Hiders 16). The highest one that applies is the speed. The Speed stat raises the Beast's base by up to 12.5%, and the other two scale with it. Inside a bomb ring the Beast then walks at four fifths of that, once.
 
 **Waiting for the house:** a player's own device moves their figure, so it would drop through floors that have not loaded there. `MovementService` holds each player where they start until their device reports the whole house (`MapController`), for 8 seconds at most.
 
@@ -54,8 +55,9 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 - `VisionController` draws the Beast's view: black solids and white edges from `MapLayout`, in a ViewportFrame over the screen. It contains no characters. Broken pieces are removed from it by the same group ids the server used.
 - `ScanController` owns a second, see-through ViewportFrame with only the revealed Hiders, so they show through walls and vanish on time.
 - `ActionsController` shows the action buttons, the only thing of the game's own on screen during a round. `RoleController` holds the player's role state, `RoleEffects` draws what everyone sees of it (wings, rings, syringes), `AngelController` flies.
+- `FieldController` draws the rings and warnings, `MaskController` the black or white sheet of a Flashbang, under the buttons and over the world.
 - `PoseController` poses the Beast's joints on every client (punches, dash, flame) from attributes the server sets on the character. Looks only.
-- `HoldFireController` is the trigger on touch screens: it watches a thumb on the right half of the screen without taking the touch, so the camera and thumbstick keep working.
+- `HoldFireController` is the trigger on touch screens: it watches a thumb on the right half of the screen (`HoldRules`: held 0.14 s, one finger, not on a button) without taking the touch, so the camera and thumbstick keep working.
 - `CameraController` is the only code that moves the camera.
 - `HUDController.layout()` decides which panels show. One `menu` variable means one drop-down open at a time.
 

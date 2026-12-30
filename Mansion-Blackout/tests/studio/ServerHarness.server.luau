@@ -3322,10 +3322,14 @@ local function fields()
 	elseif part == "tag" then
 		roles("SelfDestruct")
 		task.wait(0.4)
-		me.Character.Humanoid.Jump = true
-		task.wait(0.25)
+		local ground, height = root(me).Position.Y, 0
+		tell(me, "jump")
+		waitFor(2, function()
+			height = root(me).Position.Y - ground
+			return height > 3
+		end)
 		act(mine, "Plant")
-		check("not in the air, and nothing is spent", not Round.bombSpent())
+		check("not in the air, and nothing is spent", height > 3 and not Round.bombSpent(), height)
 		task.wait(1)
 		Movement.freeze(mine.key, clock() + 0.5)
 		act(mine, "Plant")
@@ -3666,10 +3670,15 @@ local function fields()
 		put(me, -180, 301, 0, 0, 0)
 		task.wait(1)
 		local shots = state(me).shots
-		tell(me, "hold", 9.95)
+		local held = tell(me, "hold", 9.95)
 		task.wait(0.4)
 		local count = state(me).shots - shots
-		check("ten seconds held is thirty shots", count >= 29 and count <= 30, count)
+		-- The first shot leaves at once, so a hold a hair over ten seconds fairly holds 31.
+		check(
+			"ten seconds held is thirty shots",
+			count >= 29 and count <= math.floor(held * 3) + 1,
+			string.format("%d in %.3f s", count, held)
+		)
 		task.wait(0.5)
 		check("and none after letting go", state(me).shots - shots == count)
 		shots = state(me).shots

@@ -10,7 +10,7 @@
 |---|---|---|
 | Every Hider tagged | Beast wins | Beast |
 | Time runs out with Hiders left | Hiders survive | each surviving Hider, and Angels |
-| Ten punches land on the Beast | Hiders survive, at once | the same |
+| Ten punches land on the Beast, or a Self-Destruct (worth five) finishes it | Hiders survive, at once | the same |
 | The last Hider is tagged or becomes the Mini Beast | Beast wins | Beast and Mini Beast |
 | No Hider left but some died or left | No contest | none |
 | Beast dies or leaves; anyone is lost before the hunt; setup fails | Aborted | none |

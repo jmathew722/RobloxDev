@@ -42,6 +42,8 @@ Bought once with trophies, one per round.
 | Shout & Slap | 5 | SCREAM: double speed for 5 seconds, but the Beast sees you for 3. PUNCH: three hits each |
 | Angel | 10 | ARM near the Beast; if it tags you within 15 seconds you return as a flying Angel who can shield a Hider for 5 seconds |
 | Beast Cell Extractor | 40 | Throw syringes. The first to land three becomes the Mini Beast, changes sides and can point out the nearest Hider |
+| Self-Destruct | 15 | Stand still for 5 seconds, then blow up: half the Beast's health, and everyone unprotected within 18 studs, you too. The Beast is slowed nearby and sees you for the last 3 seconds. One per round for the team |
+| Flashbang | 10 | Goes off after 2 seconds: the Beast within 26 studs sees nothing for 3.5 seconds, everyone else white for 3 |
 
 ### Challenges
 
@@ -54,13 +56,13 @@ Bought once with trophies, one per round.
 
 | Action | Keyboard and mouse | Gamepad | Touch |
 |---|---|---|---|
-| Fire or flame (hold) | Left click | RT | Hold the right side of the screen; drag to aim |
+| Fire or flame (hold) | Left click | RT | Hold the right side of the screen; drag to aim. A short touch only looks |
 | Dash | Left click | RT | DASH |
 | Scan | Q | LB | SCAN |
 | Room sweep (Scythe) | E | RB | SWEEP |
 | Wallbreaker | R | Y | BREAK |
 | Scream | Q | LB | SCREAM |
-| Punch, throw, arm, protect, alert | E or left click | RB or RT | the lower button |
+| Punch, throw, arm, protect, alert, plant, flash | E or left click | RB or RT | the lower button |
 | Cancel a throw | X | B | CANCEL |
 | Angel: up, down, slow | Space, C, Shift | A, B, LT | UP, DOWN, SLOW |
 | Spectate: previous, next, leave | Left, Right, Backspace | D-pad, B | buttons |
@@ -85,6 +87,6 @@ Studio keeps wins in memory, so testing never touches real players' saves.
 
 ## Docs
 
-[status](docs/V5_STATUS.md), [test results](docs/V5_TEST_RESULTS.md), [release report](docs/V5_RELEASE_REPORT.md), [progress log](docs/V5_PROGRESS.md), [test plan](docs/TEST_PLAN.md), [architecture](docs/ARCHITECTURE.md), [design](docs/GAME_DESIGN.md), [maps](docs/MAP_LAYOUT.md), [network](docs/NETWORK_CONTRACTS.md), [V4 to V5 mapping](docs/V5_REPOSITORY_MAPPING.md), [V5 spec](docs/v5/START_HERE.md).
+[status](docs/V6_STATUS.md), [test results](docs/V6_TEST_RESULTS.md), [release report](docs/V6_RELEASE_REPORT.md), [test plan](docs/TEST_PLAN.md), [architecture](docs/ARCHITECTURE.md), [design](docs/GAME_DESIGN.md), [maps](docs/MAP_LAYOUT.md), [network](docs/NETWORK_CONTRACTS.md), [V5 to V6 mapping](docs/V6_MAPPING.md), [V6 spec](docs/v6/START_HERE.md).
 
-Older versions: [V4 status](docs/V4_IMPLEMENTATION_STATUS.md), [V4 results](docs/V4_TEST_RESULTS.md), [V4 release](docs/V4_RELEASE_REPORT.md), [V3 to V4 mapping](docs/V4_REPOSITORY_MAPPING.md), [V4 spec](docs/v4/README.md), [V3 status](docs/V3_IMPLEMENTATION_STATUS.md), [V3 results](docs/V3_TEST_RESULTS.md), [V3 release](docs/V3_RELEASE_REPORT.md), [V2 to V3 mapping](docs/V3_REPOSITORY_MAPPING.md), [V3 spec](docs/v3/README.md), [V2 status](docs/V2_IMPLEMENTATION_STATUS.md), [V2 results](docs/V2_TEST_RESULTS.md), [audio](docs/V2_AUDIO_MANIFEST.md), [V1 to V2 mapping](docs/V2_REPOSITORY_MAPPING.md), [V2 spec](docs/v2/README.md). V1 is kept at the git tag `v1`.
+Older versions: [V5 status](docs/V5_STATUS.md), [V5 results](docs/V5_TEST_RESULTS.md), [V5 release](docs/V5_RELEASE_REPORT.md), [V5 log](docs/V5_PROGRESS.md), [V4 to V5 mapping](docs/V5_REPOSITORY_MAPPING.md), [V5 spec](docs/v5/START_HERE.md), [V4 status](docs/V4_IMPLEMENTATION_STATUS.md), [V4 results](docs/V4_TEST_RESULTS.md), [V4 release](docs/V4_RELEASE_REPORT.md), [V3 to V4 mapping](docs/V4_REPOSITORY_MAPPING.md), [V4 spec](docs/v4/README.md), [V3 status](docs/V3_IMPLEMENTATION_STATUS.md), [V3 results](docs/V3_TEST_RESULTS.md), [V3 release](docs/V3_RELEASE_REPORT.md), [V2 to V3 mapping](docs/V3_REPOSITORY_MAPPING.md), [V3 spec](docs/v3/README.md), [V2 status](docs/V2_IMPLEMENTATION_STATUS.md), [V2 results](docs/V2_TEST_RESULTS.md), [audio](docs/V2_AUDIO_MANIFEST.md), [V1 to V2 mapping](docs/V2_REPOSITORY_MAPPING.md), [V2 spec](docs/v2/README.md). V1 is kept at the git tag `v1`.

@@ -22,11 +22,13 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansio
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v4", part = "shop" }))
 -- V5, one part at a time: shop, shout, extract, late, shield, angel or duel
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "taunts", part = "shop" }))
--- a person as the Beast against 2, 3 or 4 bots; bots fleeing, blocked and frozen; ten rounds without leaks
+-- V6, one part at a time: shop, bomb, tag, reset, shield, last, late (with seconds = 12), flash, brains, beast, gun; touch and show stay up to look at
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "fields", part = "bomb" }))
+-- a person as the Beast against 2, 3 or 4 bots; bots fleeing, blocked and frozen; ten rounds without leaks (count = 24 for a surer answer about memory)
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "bots", count = 4, seconds = 35 }))
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "trouble" }))
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "soak" }))
--- five people; round is knockout, angels or mini. The test adds the last three itself
+-- five people; round is knockout, angels, mini or devices. The test adds the last three itself
 print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, { name = "mansion", mode = "crew", round = "mini" }))
 -- a duel beside a real round (five people), and two people who both want to be the Beast
 print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, { name = "mansion", mode = "beside" }))
@@ -51,4 +53,4 @@ In the client view, switch screens from the command bar with `workspace:SetAttri
 
 Studio sometimes fails to open every test client; close it and run again.
 
-Separate Studio windows can run different parts at the same time. Results are in [V5_TEST_RESULTS.md](V5_TEST_RESULTS.md).
+Separate Studio windows can run different parts at the same time. Results are in [V6_TEST_RESULTS.md](V6_TEST_RESULTS.md).

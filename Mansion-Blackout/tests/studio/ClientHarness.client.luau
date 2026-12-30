@@ -345,9 +345,11 @@ ask.OnClientInvoke = function(command, value)
 	elseif command == "hold" then
 		-- Presses and releases the real attack action.
 		local action = ReplicatedStorage.HunterContext.Attack
+		local began = os.clock()
 		action:Fire(true)
 		task.wait(value)
 		action:Fire(false)
+		return os.clock() - began
 	elseif command == "key" then
 		-- A real press and release of one role control.
 		local spec = if type(value) == "table" then value else { value, 0.05 }
@@ -440,6 +442,8 @@ ask.OnClientInvoke = function(command, value)
 		require(Controllers.AbilityController).request()
 	elseif command == "rawAbility" then
 		remotes.RequestAbility:FireServer(ClientState.snapshot.roundId, value)
+	elseif command == "jump" then
+		player.Character.Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 	elseif command == "walk" then
 		player.Character.Humanoid:MoveTo(value)
 	elseif command == "chat" then
