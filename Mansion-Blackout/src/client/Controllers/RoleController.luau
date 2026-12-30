@@ -109,7 +109,8 @@ function RoleController.aim(): (Vector3?, Vector3?, boolean)
 		reaches = TauntRules.reaches(Config, across, up)
 	end
 	local direction = ahead * math.cos(pitch) + Vector3.new(0, math.sin(pitch), 0)
-	return root.Position, direction.Unit, reaches
+	-- Looking at nothing that near is out of reach too, however far the arc would carry.
+	return root.Position, direction.Unit, reaches and hit ~= nil
 end
 
 -- Changes whenever the set of controls does, so that a held key never carries over. "" for none.

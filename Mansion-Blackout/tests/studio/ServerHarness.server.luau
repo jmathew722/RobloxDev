@@ -841,7 +841,7 @@ local function v4()
 	check(
 		"preview stats are the highest: speed and sight",
 		math.abs(me.Character.Humanoid.WalkSpeed - 19.125) < 0.01 and state(me).range == 90,
-		`{me.Character.Humanoid.WalkSpeed} {state(me).range}`
+		`{me.Character.Humanoid.WalkSpeed} {state(me).range} {root(me).Position} {a.model:GetPivot().Position} {b.model:GetPivot().Position}`
 	)
 	check("the Electric costume", me.Character.Outfit:GetAttribute("Skin") == "Electric")
 
@@ -1708,8 +1708,8 @@ local function taunts()
 	waitFor(12, function()
 		return phase() == "HuntPhase"
 	end)
+	Bots.stop() -- at once, or the Beast bot may catch somebody first
 	task.wait(0.4)
-	Bots.stop()
 	local beast = Round.hunter()
 	local mate
 	for _, actor in Round.activeHiders() do
@@ -3159,8 +3159,8 @@ local function fields()
 			return phase() == "HuntPhase"
 		end)
 	)
+	Bots.stop() -- at once, or the Beast bot may catch somebody first
 	task.wait(0.4)
-	Bots.stop()
 	local beast = Round.hunter()
 	local mates, taunts = {}, {}
 	for _, actor in Round.activeHiders() do
@@ -3398,7 +3398,11 @@ local function fields()
 		angel.model:PivotTo(CFrame.new(2, 4, 2))
 		task.wait(0.2)
 		act(angel, "Protect", { target = mine.key })
-		check("it protects me", Round.isShielded(mine))
+		check(
+			"it protects me",
+			Round.isShielded(mine),
+			`{Round.statusOf(mine)} {Round.participant(mine).cause} {root(me) and root(me).Position} {angel.model:GetPivot().Position}`
+		)
 		local angelReady = clock() + settings.ProtectCooldownSeconds
 		tell(me, "key", "RoleB")
 		task.wait(0.3)
@@ -3559,6 +3563,13 @@ local function fields()
 		task.wait(0.4)
 		act(mine, "Plant")
 		local due = Fields.plantedUntil(mine.key)
+		check(
+			"planted",
+			due ~= nil,
+			`{Round.statusOf(mine)} {Round.participant(mine).cause} {root(me) and root(me).Position} {state(
+				me
+			).feedback}`
+		)
 		Bots.play(Round, { mates[1] }, beast)
 		task.wait(0.6)
 		check(
@@ -3600,6 +3611,21 @@ local function fields()
 		end
 		print("[HARNESS] the Beast's way out", table.concat(steps, " "))
 		check("a Beast bot runs from a flash", distance(beast) > 14, distance(beast))
+		-- Somebody walks into its circle: it needs a moment, as a person would.
+		Bots.stop()
+		task.wait(5)
+		hold(mates[1], 40, 0, -20)
+		hold(beast, 0, 0, -1)
+		task.wait(1)
+		hold(mates[1], 8, 0, -1)
+		local came = clock()
+		Bots.play(Round, { beast }, beast)
+		local Bullets = require(Services.BulletService)
+		waitFor(10, function() -- it may have to walk to where they came in first
+			return Bullets.count() > 0
+		end)
+		local took = clock() - came
+		check("a Beast bot needs a moment before it shoots at whoever comes in", took > 0.3, took)
 		Bots.stop()
 	elseif part == "beast" then
 		roles(nil, "SelfDestruct", "Flashbang")
@@ -4329,7 +4355,6 @@ local function v8()
 				return state(me).scans == 1
 			end)()
 		)
-		local scannedAt = workspace:GetServerTimeNow()
 		put(me, 0, 301, 0, 0, -50) -- facing north
 		tell(me, "look", Vector3.new(0, 0, -1))
 		task.wait(1)
@@ -4374,7 +4399,9 @@ local function v8()
 		end)
 		local lasted = workspace:GetServerTimeNow() - at
 		check("three seconds", lasted > 2.5 and lasted < 3.35, lasted)
-		task.wait(1.2)
+		waitFor(3, function()
+			return state(me).arrows[1] == 0
+		end)
 		check("then none, though both are still inside", state(me).arrows[1] == 0 and state(me).tier == 1)
 		for _ = 1, 6 do
 			walk(a, 0, -20.4, 0, -19.6, 0.2)
@@ -4402,13 +4429,22 @@ local function v8()
 		task.wait(0.2)
 		s = state(me)
 		check("the Beast coming to them counts too", s.arrows[1] == 1, s.arrows[1])
-		-- Scan times
-		task.wait(math.max(0, 9.2 - (workspace:GetServerTimeNow() - scannedAt)))
+		-- Scan times, by the server's own clock
+		local Detection = require(Services.DetectionService)
 		local before = state(me).scans
+		waitFor(11, function()
+			return workspace:GetServerTimeNow() > Detection.nextScanAt() + 0.2
+		end)
+		tell(me, "rawScan")
+		task.wait(0.3)
+		check("a second scan when it is ready", state(me).scans == before + 1, state(me).scans)
+		before += 1
+		local ready = Detection.nextScanAt()
+		task.wait(ready - workspace:GetServerTimeNow() - 0.6)
 		tell(me, "rawScan")
 		task.wait(0.15)
 		check("no second scan before ten seconds", state(me).scans == before, state(me).scans)
-		task.wait(math.max(0, 10.5 - (workspace:GetServerTimeNow() - scannedAt)))
+		task.wait(math.max(0, ready + 0.2 - workspace:GetServerTimeNow()))
 		tell(me, "rawScan")
 		task.wait(0.4)
 		check("a second one after ten", state(me).scans == before + 1, state(me).scans)

@@ -586,6 +586,7 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 		elseif entry and entry.id ~= lastEntry then
 			-- Somebody came into its circle: it sees where, once, for as long as a person's arrow lasts.
 			lastEntry = entry.id
+			reactAt = now + random:NextNumber(0.3, 0.8) -- and needs as long as after a scan
 			memory = { at = entry.at, untilTime = now + entry.untilAt - context.now }
 		elseif
 			memory

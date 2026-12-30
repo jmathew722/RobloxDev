@@ -16,6 +16,7 @@ export type Flight = {
 	life: number,
 	at: Vector3,
 	time: number,
+	thrown: boolean, -- false until the way from the body to the hand has been checked
 }
 export type Contact = { kind: "Beast" | "Wall" | "Range", time: number, position: Vector3, normal: Vector3 }
 
@@ -27,8 +28,9 @@ function Syringe.launch(config: any, root: Vector3, aim: Vector3, width: number)
 		direction = direction,
 		width = width,
 		life = TauntRules.flightTime(config, direction.X, direction.Z),
-		at = root, -- the first step also checks the arm is not through a wall
+		at = root,
 		time = 0,
+		thrown = false,
 	}
 end
 
@@ -43,7 +45,10 @@ function Syringe.advance(
 	target = math.min(target, flight.life)
 	while flight.time < target do
 		local before = flight.time
-		local after = math.min(before + STEP, target)
+		-- First the arm, by itself and in no time: were it part of the first step, where a syringe meets a wall
+		-- right in front of the thrower would depend on how long that step happened to be.
+		local after = if flight.thrown then math.min(before + STEP, target) else before
+		flight.thrown = true
 		local start, aim = flight.origin, flight.direction
 		local x, y, z = TauntRules.flight(config, start.X, start.Y, start.Z, aim.X, aim.Y, aim.Z, after)
 		local from, to = flight.at, Vector3.new(x, y, z)
