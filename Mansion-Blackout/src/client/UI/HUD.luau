@@ -3,6 +3,7 @@
 local ActionButton = require(script.Parent.ActionButton)
 local AdminDialog = require(script.Parent.AdminDialog)
 local Challenges = require(script.Parent.Challenges)
+local Gauge = require(script.Parent.Gauge)
 local Stats = require(script.Parent.Stats)
 local Store = require(script.Parent.Store)
 local Theme = require(script.Parent.Theme)
@@ -91,6 +92,8 @@ function HUD.build(playerGui: Instance)
 		Font = Enum.Font.GothamBold,
 		TextStrokeTransparency = 0.3,
 	})
+
+	local gauge = Gauge.build(gui)
 
 	-- Beast: crosshair and feedback.
 	local crosshair = Theme.make("Frame", {
@@ -372,6 +375,7 @@ function HUD.build(playerGui: Instance)
 	do
 		table.insert(scales, Theme.make("UIScale", { Parent = item }) :: UIScale)
 	end
+	table.insert(scales, Theme.make("UIScale", { Parent = gauge.frame }) :: UIScale)
 	for _, action in actions do
 		table.insert(scales, Theme.make("UIScale", { Parent = action.button }) :: UIScale)
 	end
@@ -381,6 +385,7 @@ function HUD.build(playerGui: Instance)
 		dangerStroke = dangerStroke,
 		notice = notice,
 		alert = alert,
+		gauge = gauge,
 		crosshair = crosshair,
 		feedback = feedback,
 		aimBar = aimBar,

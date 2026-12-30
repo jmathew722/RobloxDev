@@ -94,7 +94,8 @@ end
 
 local function drawRing()
 	local s = ClientState.snapshot
-	local root = if s.phase == "HuntPhase" then Actors.root(s.hunterKey) else nil
+	-- The Dead Zone has a ring of its own.
+	local root = if s.phase == "HuntPhase" and s.zoneStep == 0 then Actors.root(s.hunterKey) else nil
 	local centre: Vector3? = nil
 	if root then
 		centre = root.Position - Vector3.new(0, 2.85, 0)

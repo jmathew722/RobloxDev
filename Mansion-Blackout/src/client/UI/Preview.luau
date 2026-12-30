@@ -74,6 +74,25 @@ local function plain(parent: Instance, id: string)
 				)
 			end
 		end
+	elseif id == "Dash" then
+		-- Coming through a broken line of wall, with streaks behind.
+		for index = -1, 1, 2 do
+			block(
+				parent,
+				Vector3.new(0.5, 6, 2.4),
+				CFrame.new(-1.8, 3, index * 2.6),
+				Color3.fromRGB(150, 135, 115)
+			)
+		end
+		for index = 1, 4 do
+			block(
+				parent,
+				Vector3.new(2.6, 0.1, 0.1),
+				CFrame.new(-2.6, 1 + index, 0.2),
+				Color3.fromRGB(150, 236, 255),
+				neon
+			)
+		end
 	elseif id == "Angel" then
 		for _, side in { -1, 1 } do
 			for index = 1, 5 do
@@ -154,12 +173,27 @@ return function(parent: GuiObject, slot: string, id: string)
 	elseif slot == "weapon" then
 		-- From the side the weapon is on, so its length shows.
 		camera.CFrame = CFrame.lookAt(Vector3.new(-9.5, 4.6, 4.5), Vector3.new(0, 2.7, 1.2))
+		if id == "FlashStep" then
+			-- Two fading steps behind, and the wall it came out of.
+			for index = 1, 3 do
+				block(
+					world,
+					Vector3.new(0.12, 3.6 - index * 0.5, 1),
+					CFrame.new(0.2, 2.6, -1 - index * 1.1),
+					Color3.fromRGB(120, 132, 170):Lerp(Theme.ink, index * 0.22),
+					Enum.Material.Neon
+				)
+			end
+		end
 		figure(world, "Default", id)
 	elseif slot == "taunt" then
 		camera.CFrame = CFrame.lookAt(Vector3.new(-3, 4.2, 9), Vector3.new(0, 2.9, 0))
 		plain(world, id)
 	elseif slot == "circle" then
-		local color = if id == "Freeze" then Theme.ice else Color3.fromRGB(176, 90, 220)
+		local color = if id == "Freeze"
+			then Theme.ice
+			elseif id == "DeadZone" then Color3.fromRGB(190, 50, 66)
+			else Color3.fromRGB(176, 90, 220)
 		camera.CFrame = CFrame.lookAt(Vector3.new(0, 9, 11), Vector3.new(0, 1, 0))
 		for index = 1, 28 do
 			local at = CFrame.Angles(0, index / 28 * 2 * math.pi, 0) * CFrame.new(0, 0.2, -5)

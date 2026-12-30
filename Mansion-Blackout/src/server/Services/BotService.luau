@@ -15,6 +15,7 @@ local ProximityService = require(script.Parent.ProximityService)
 local Settings = require(script.Parent.Settings)
 local SpawnService = require(script.Parent.SpawnService)
 local WeaponService = require(script.Parent.WeaponService)
+local ZoneService = require(script.Parent.ZoneService)
 
 local BotService = {}
 
@@ -428,8 +429,14 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 		local clock = round.context().now
 		local dazzled = FieldService.isMasked(actor.key, clock)
 		threats = if hunting and not dazzled then FieldService.threats("Hider", clock) else {}
-		local field = fieldAt(root.Position, threats, 0)
 		local sees = beastRoot ~= nil and not dazzled and canSee(root, beastRoot)
+		-- The Dead Zone's ring is one more to stay out of, once it is close enough to notice.
+		local zone = if hunting and not dazzled then ZoneService.ring() else nil
+		if zone and (sees or ProximityService.tierOf(actor) > 0) then
+			threats = table.clone(threats)
+			table.insert(threats, zone)
+		end
+		local field = fieldAt(root.Position, threats, 0)
 		local now = os.clock()
 		if sees and beastRoot then
 			danger, dangerUntil = beastRoot.Position, now + 4

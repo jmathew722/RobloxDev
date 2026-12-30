@@ -59,6 +59,8 @@ export type Snapshot = {
 	cause: string?, -- why this player stopped being a living Hider
 	loadout: Catalog.Loadout,
 	visionRange: number, -- how far the Beast's outlines reach this round
+	clearView: boolean, -- a Beast with Flash Step sees the house itself, not only its outlines
+	zoneStep: number, -- what a second in the Dead Zone costs; 0 without one
 	rolePreference: string,
 	seatHolder: string, -- who has asked to be the Beast against the bots, or ""
 	dueling: boolean,
@@ -153,6 +155,7 @@ export type RoleState = {
 	plantedUntil: number, -- standing in their own Self-Destruct
 	bombSpent: boolean, -- by anyone on the team
 	flashSpent: boolean,
+	burstReadyAt: number, -- Dash
 	note: string?,
 }
 
@@ -167,6 +170,14 @@ export type FieldState = {
 	warnAt: number,
 	dueAt: number,
 	planter: string?, -- a bomb's, who cannot move from it
+}
+-- What the Dead Zone has done to this Hider. Nobody else is told.
+export type ZoneState = {
+	roundId: string,
+	left: number, -- steps until they are caught
+	of: number,
+	nextAt: number, -- when the running second is full, or 0
+	safe: boolean, -- standing in the ring, but protected
 }
 -- What a flash did to this player's eyes. An end in the past means nothing.
 export type SenseState = { roundId: string, version: number, color: "Black" | "White", untilAt: number }

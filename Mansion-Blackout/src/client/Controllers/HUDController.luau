@@ -29,6 +29,7 @@ local SpectatorController = require(script.Parent.SpectatorController)
 local SoundController = require(script.Parent.SoundController)
 local VisionController = require(script.Parent.VisionController)
 local WeaponController = require(script.Parent.WeaponController)
+local ZoneController = require(script.Parent.ZoneController)
 
 local HUDController = {}
 
@@ -149,11 +150,14 @@ local function resultText(summary: Types.Summary, role: string, status: string, 
 	)}\n{rewardText(summary, role)}`
 end
 
+local HARMLESS = "This loadout has no damaging attack. Equip Dead Zone or switch weapons."
+
 local WEAPON_HELP: { [string]: string } = {
 	Gun = "Hold to fire your light blaster.",
 	Scythe = "Dash through Hiders with your Scythe, and sweep a whole room with E, RB or SWEEP.",
 	Fist = "Your fists need no button: touch a Hider to tag them.",
 	Flamethrower = "Hold for 3 seconds to light the flame, and keep holding to burn. Then it recharges.",
+	FlashStep = "You are half again as fast, and inner walls do not stop you. It has no attack.",
 }
 
 local TOUCH_HELP: { [string]: string } = {
@@ -166,7 +170,16 @@ local function weaponHelp(weapon: string): string
 	return touch and TOUCH_HELP[weapon] or WEAPON_HELP[weapon]
 end
 
+-- The Beast's own circle, or what goes wrong without it.
+local function zoneHelp(new: Types.Snapshot): string
+	if new.zoneStep > 0 then
+		return ` Your Dead Zone wears down everyone in the ring: {math.ceil(Config.ZoneHealth / new.zoneStep)} seconds each.`
+	end
+	return if Catalog.isHarmless(new.loadout) then ` {HARMLESS}` else ""
+end
+
 local TAUNT_HELP: { [string]: string } = {
+	Dash = `DASH bursts you forward through one inner wall or piece of furniture, never through two. It takes {Config.BurstCooldownSeconds} seconds to come back and protects you from nothing.`,
 	ShoutSlap = "SCREAM doubles your speed for 5 seconds, but the Beast sees you for 3. Land up to 3 punches: ten from the team knock the Beast out.",
 	Angel = "Get near the Beast and press ARM. If it tags you within 15 seconds, you come back as a flying protector.",
 	SelfDestruct = `BLAST roots you for {Config.BombFuseSeconds} seconds, then explodes: you die, a Beast in the ring loses half its full health, and teammates in it die too. It slows the Beast, who sees you for the last {Config.BombWarnSeconds} seconds; a tag stops it. One use for the whole team.`,
@@ -258,7 +271,10 @@ function HUDController.refreshStore()
 	end
 	store.heading.Visible = menu ~= "Loadout"
 	store.heading.Text = SHELF[menu or ""] or ""
-	store.shelf.Visible = storeTab == "taunt"
+	for slot, shelf in store.shelves do
+		shelf.Visible = slot == storeTab
+	end
+	store.warning.Visible = menu == "Loadout" and Catalog.isHarmless(profile.loadout)
 	for _, card in store.cards do
 		card.frame.Visible = card.slot == storeTab
 		local item: Catalog.Item = card.item
@@ -293,6 +309,17 @@ function HUDController.refreshStore()
 			else
 				action, enabled = "Pass unavailable", false
 			end
+		end
+		if owned and item.id == "FlashStep" then
+			state = "Pair with Dead Zone for a four-second takedown."
+		elseif owned and item.id == "DeadZone" and profile.loadout.weapon == "FlashStep" then
+			state = "Flash Step equipped • Four seconds from full health."
+		elseif
+			item.id == "Dash"
+			and profile.loadout.taunt ~= "Dash"
+			and profile.loadout.taunt ~= "NoTaunt"
+		then
+			state = "Replaces your current role."
 		end
 		card.state.Text = state
 		card.button.Text = action
@@ -465,7 +492,7 @@ local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 	if revealed and new.role == "Seeker" then
 		showCard(
 			"YOU ARE THE BEAST",
-			`{practice}Tag all {new.hidersTotal} Hiders. {weaponHelp(new.loadout.weapon)}`,
+			`{practice}Tag all {new.hidersTotal} Hiders. {weaponHelp(new.loadout.weapon)}{zoneHelp(new)}`,
 			6
 		)
 	elseif revealed and new.role == "Hider" then
@@ -637,6 +664,8 @@ local function render()
 	else
 		ui.alert.Text = ""
 	end
+	ui.gauge.show(if MaskController.isOn() then nil else ZoneController.gauge())
+	ui.gauge.frame.Position = UDim2.new(0.5, 0, 0, noticeY + 32 + 30 * scale)
 	local edge = 1
 	if s.role == "Hider" and (tier > 0 or sweeping) then
 		local pulse = if Theme.reducedFlashes then 0 else math.sin(clock * 6) * 0.1

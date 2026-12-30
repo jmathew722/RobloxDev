@@ -35,6 +35,7 @@ export type Profile = {
 	ownedWeapons: { [string]: boolean }, -- bought with trophies
 	ownedEarnedSkins: { [string]: boolean }, -- bought with trophies or won. Never a game pass.
 	ownedTaunts: { [string]: boolean }, -- Hider roles bought with trophies
+	ownedCircles: { [string]: boolean }, -- B Circles bought with trophies
 	challenges: ChallengeRules.Challenges,
 	preferences: Catalog.Loadout,
 	awardReceipts: { [string]: AwardReceipt }, -- by roundId
@@ -59,6 +60,7 @@ function ProfileRules.fresh(): Profile
 		ownedWeapons = {},
 		ownedEarnedSkins = {},
 		ownedTaunts = {},
+		ownedCircles = {},
 		challenges = ChallengeRules.fresh(),
 		preferences = table.clone(Catalog.default),
 		awardReceipts = {},
@@ -136,9 +138,11 @@ function ProfileRules.read(stored: any): Profile?
 	if version == ProfileRules.VERSION then
 		-- Every role is kept, also one this version has never heard of: an older server must not take away
 		-- what a newer one sold.
-		for id, has in if type(stored.ownedTaunts) == "table" then stored.ownedTaunts else {} do
-			if type(id) == "string" and has == true then
-				profile.ownedTaunts[id] = true
+		for _, name in { "ownedTaunts", "ownedCircles", "ownedWeapons" } do
+			for id, has in (if type(stored[name]) == "table" then stored[name] else {}) :: { [any]: any } do
+				if type(id) == "string" and has == true then
+					(profile :: any)[name][id] = true
+				end
 			end
 		end
 		profile.challenges = ChallengeRules.read(stored.challenges)
@@ -186,8 +190,12 @@ function ProfileRules.read(stored: any): Profile?
 				profile.purchaseReceipts[id] = table.clone(receipt)
 				-- Version 5 servers dropped roles they did not know but kept the receipt, so what was paid for
 				-- comes back from there after a rollback.
-				if Catalog.find("taunt", receipt.item) then
-					profile.ownedTaunts[receipt.item] = true
+				for slot, name in
+					{ taunt = "ownedTaunts", circle = "ownedCircles", weapon = "ownedWeapons" } :: { [string]: string }
+				do
+					if Catalog.find(slot, receipt.item) then
+						(profile :: any)[name][receipt.item] = true
+					end
 				end
 			end
 		end
@@ -199,7 +207,9 @@ end
 function ProfileRules.owned(profile: Profile?, passes: { [string]: boolean }, preview: boolean): Catalog.Owned
 	local items = table.clone(passes)
 	if profile then
-		for _, list in { profile.ownedWeapons, profile.ownedEarnedSkins, profile.ownedTaunts } do
+		for _, list in
+			{ profile.ownedWeapons, profile.ownedEarnedSkins, profile.ownedTaunts, profile.ownedCircles }
+		do
 			for id, has in list do
 				items[id] = items[id] or has
 			end
@@ -262,7 +272,12 @@ end
 
 local function shelf(id: any): (string?, number)
 	for slot, key in
-		{ weapon = "ownedWeapons", skin = "ownedEarnedSkins", taunt = "ownedTaunts" } :: { [string]: string }
+		{
+			weapon = "ownedWeapons",
+			circle = "ownedCircles",
+			skin = "ownedEarnedSkins",
+			taunt = "ownedTaunts",
+		} :: { [string]: string }
 	do
 		local item = Catalog.find(slot, id)
 		if item and item.trophies then

@@ -45,31 +45,45 @@ function Store.build(gui: Instance, size: Vector2)
 		Font = Enum.Font.GothamBold,
 	})
 
-	-- The Taunt Roles are more than fit side by side: their shelf slides.
-	local shelf = Theme.make("ScrollingFrame", {
-		Name = "Shelf",
-		Position = UDim2.fromOffset(8, 54),
-		Size = UDim2.new(1, -16, 0, 220),
-		CanvasSize = UDim2.fromOffset(#Catalog.items.taunt * 180 - 4, 0),
-		ScrollingDirection = Enum.ScrollingDirection.X,
-		ScrollBarThickness = 6,
-		ScrollBarImageColor3 = Theme.brass,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Visible = false,
-		Parent = panel,
-	}) :: ScrollingFrame
+	-- Some shelves hold more than fits side by side: those slide.
+	local shelves: { [string]: ScrollingFrame } = {}
+	for _, slot in Catalog.slots do
+		local each = if slot == "taunt" then 180 else 147
+		shelves[slot] = Theme.make("ScrollingFrame", {
+			Name = `Shelf_{slot}`,
+			Position = UDim2.fromOffset(8, 54),
+			Size = UDim2.new(1, -16, 0, 220),
+			CanvasSize = UDim2.fromOffset(#Catalog.items[slot] * each - 4, 0),
+			ScrollingDirection = Enum.ScrollingDirection.X,
+			ScrollBarThickness = if #Catalog.items[slot] * each - 4 > size.X - 16 then 6 else 0,
+			ScrollBarImageColor3 = Theme.brass,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Visible = false,
+			Parent = panel,
+		}) :: ScrollingFrame
+	end
+	local warning =
+		Theme.label(panel, "This loadout has no damaging attack. Equip Dead Zone or switch weapons.", 13, {
+			Name = "Warning",
+			Position = UDim2.new(0, 8, 1, 4),
+			Size = UDim2.new(1, -16, 0, 26),
+			TextColor3 = Color3.fromRGB(255, 190, 90),
+			BackgroundTransparency = 0.15,
+			BackgroundColor3 = Theme.ink,
+			Visible = false,
+		})
 
 	local cards: { Card } = {}
 	for _, slot in Catalog.slots do
 		for index, item in Catalog.items[slot] do
 			local taunt = slot == "taunt"
-			local frame = Theme.frame(if taunt then shelf else panel, {
+			local frame = Theme.frame(shelves[slot], {
 				Name = `Item_{item.id}`,
 				Position = if taunt
 					then UDim2.fromOffset((index - 1) * 180, 0)
-					else UDim2.fromOffset(8 + (index - 1) * 147, 54),
-				Size = if taunt then UDim2.fromOffset(176, 212) else UDim2.fromOffset(143, 216),
+					else UDim2.fromOffset((index - 1) * 147, 0),
+				Size = if taunt then UDim2.fromOffset(176, 212) else UDim2.fromOffset(143, 212),
 				BackgroundColor3 = Theme.ink,
 				Visible = false,
 			})
@@ -134,7 +148,8 @@ function Store.build(gui: Instance, size: Vector2)
 		money = money,
 		heading = heading,
 		cards = cards,
-		shelf = shelf,
+		shelves = shelves,
+		warning = warning,
 		confirm = confirm,
 		question = question,
 		yes = yes,

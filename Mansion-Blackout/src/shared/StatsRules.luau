@@ -53,8 +53,9 @@ function StatsRules.walkSpeed(config: any, stats: Stats): number
 end
 
 -- How far the mansion's outlines reach. Hiders stay hidden at every level.
-function StatsRules.visionRange(config: any, stats: Stats): number
-	return config.VisionDistance + config.VisionPerLevel * level(stats.visibility)
+function StatsRules.visionRange(config: any, stats: Stats, weapon: string?): number
+	local range = config.VisionDistance + config.VisionPerLevel * level(stats.visibility)
+	return if weapon == "FlashStep" then math.max(range, config.FlashStepVision) else range
 end
 
 function StatsRules.gunInflation(config: any, stats: Stats): number

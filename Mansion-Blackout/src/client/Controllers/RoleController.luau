@@ -175,6 +175,8 @@ function RoleController.buttons(): { Button }
 		plant.activeUntil, plant.activeLength = state.plantedUntil, Config.BombFuseSeconds
 		plant.enabled = not state.bombSpent
 		return { plant }
+	elseif state.taunt == "Dash" then
+		return { button("Burst", "DASH", state.burstReadyAt, Config.BurstCooldownSeconds) }
 	elseif state.taunt == "Flashbang" then
 		local flash = button("Flash", if state.flashSpent then "USED" else "FLASH", 0, 1)
 		flash.enabled = not state.flashSpent

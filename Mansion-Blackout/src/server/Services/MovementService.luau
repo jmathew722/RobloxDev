@@ -5,14 +5,25 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local ActorRules = require(ReplicatedStorage.Shared.ActorRules)
+local DashRules = require(ReplicatedStorage.Shared.DashRules)
 local MovementRules = require(script.Parent.Parent.Logic.MovementRules)
 local ActorService = require(script.Parent.ActorService)
 local Settings = require(script.Parent.Settings)
 
 local MovementService = {}
 
+type Glide = {
+	from: CFrame,
+	direction: Vector3,
+	reach: number,
+	crossed: DashRules.Span?,
+	startedAt: number,
+	seconds: number,
+}
 type State = {
 	base: number,
+	flash: boolean, -- Flash Step
+	glide: Glide?, -- a Hider's Dash: the server carries them, so nothing in the way can hold them
 	boosted: boolean,
 	frozenUntil: number,
 	arrivingUntil: number, -- held until their device has the house
@@ -48,7 +59,16 @@ local function baseOf(state: State, now: number): number
 		return state.base
 	end
 	return config.MiniSpeed
-		* MovementRules.speed(config, leader.base, false, now < leader.breakingUntil, leader.boosted)
+		* MovementRules.speed(
+			config,
+			leader.base,
+			false,
+			now < leader.breakingUntil,
+			leader.boosted,
+			false,
+			false,
+			leader.flash
+		)
 end
 
 local function apply(key: string, state: State)
@@ -60,13 +80,14 @@ local function apply(key: string, state: State)
 	end
 	local now = workspace:GetServerTimeNow()
 	local frozen = state.planted or now < state.frozenUntil or now < state.arrivingUntil
-	if frozen and state.held ~= root then
+	local fixed = frozen or state.glide ~= nil
+	if fixed and state.held ~= root then
 		-- Held on the server, so a modified client cannot walk out of it. The camera stays free.
 		release(key, state)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.Anchored = true
 		state.held = root
-	elseif not frozen and state.held then
+	elseif not fixed and state.held then
 		release(key, state)
 	end
 	local speed = MovementRules.speed(
@@ -76,7 +97,8 @@ local function apply(key: string, state: State)
 		now < state.breakingUntil,
 		state.boosted,
 		now < state.screamUntil,
-		state.slowed
+		state.slowed,
+		state.flash
 	)
 	if math.abs(humanoid.WalkSpeed - speed) > 0.001 then
 		humanoid.WalkSpeed = speed
@@ -96,6 +118,8 @@ function MovementService.begin(key: string, base: number, wait: boolean?)
 	MovementService.stop(key)
 	states[key] = {
 		base = base,
+		flash = false,
+		glide = nil,
 		boosted = false,
 		frozenUntil = 0,
 		arrivingUntil = workspace:GetServerTimeNow()
@@ -149,9 +173,68 @@ function MovementService.boost(key: string, on: boolean)
 	end
 end
 
+function MovementService.flashStep(key: string)
+	local state = states[key]
+	if state then
+		state.flash = true
+		apply(key, state)
+	end
+end
+
+-- Moves a carried body on. Cut short, it stands before whatever it was passing through.
+local function carry(key: string, state: State, now: number, cut: boolean?)
+	local glide = state.glide
+	local actor = ActorService.get(key)
+	local root = actor and ActorService.root(actor)
+	if not glide then
+		return
+	elseif not root or root ~= state.held then
+		state.glide = nil
+		return
+	end
+	local share = math.clamp((now - glide.startedAt) / glide.seconds, 0, 1)
+	local at = glide.reach * share
+	if cut then
+		at = DashRules.legal(at, glide.crossed)
+	end
+	root.CFrame = glide.from + glide.direction * at
+	if cut or share >= 1 then
+		state.glide = nil
+	end
+end
+
+function MovementService.glide(
+	key: string,
+	direction: Vector3,
+	reach: number,
+	seconds: number,
+	crossed: DashRules.Span?
+)
+	local state = states[key]
+	local actor = ActorService.get(key)
+	local root = actor and ActorService.root(actor)
+	if state and root then
+		state.glide = {
+			from = root.CFrame,
+			direction = direction,
+			reach = reach,
+			crossed = crossed,
+			startedAt = workspace:GetServerTimeNow(),
+			seconds = seconds,
+		}
+		apply(key, state)
+	end
+end
+
+function MovementService.isGliding(key: string): boolean
+	local state = states[key]
+	return state ~= nil and state.glide ~= nil
+end
+
 function MovementService.freeze(key: string, untilTime: number)
 	local state = states[key]
 	if state then
+		carry(key, state, workspace:GetServerTimeNow(), true)
 		state.frozenUntil = untilTime
 		apply(key, state)
 	end
@@ -247,6 +330,8 @@ end
 function MovementService.stop(key: string)
 	local state = states[key]
 	if state then
+		carry(key, state, workspace:GetServerTimeNow(), true)
+		state.flash = false
 		state.frozenUntil, state.arrivingUntil, state.breakingUntil, state.screamUntil = 0, 0, 0, 0
 		state.follows = nil
 		state.boosted, state.planted, state.slowed = false, false, false
@@ -265,7 +350,9 @@ end
 
 function MovementService.start()
 	RunService.Heartbeat:Connect(function()
+		local now = workspace:GetServerTimeNow()
 		for key, state in states do
+			carry(key, state, now)
 			apply(key, state)
 		end
 	end)

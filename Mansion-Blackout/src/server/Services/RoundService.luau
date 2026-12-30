@@ -31,6 +31,9 @@ local SpawnService = require(script.Parent.SpawnService)
 local MapService = require(script.Parent.MapService)
 local WeaponService = require(script.Parent.WeaponService)
 local DetectionService = require(script.Parent.DetectionService)
+local FlashStepService = require(script.Parent.FlashStepService)
+local ZoneService = require(script.Parent.ZoneService)
+local ZoneRules = require(Shared.ZoneRules)
 local ProximityService = require(script.Parent.ProximityService)
 local SpectatorService = require(script.Parent.SpectatorService)
 local Settings = require(script.Parent.Settings)
@@ -47,6 +50,7 @@ local rolePreference: { [Player]: string } = {} -- "Auto", "Beast" or "Hider", f
 local seat: Player? = nil -- who has reserved the Beast's place in it
 local lockedTaunts: { [string]: string } = {}
 local closing = false
+local judging = false
 local machine: RoundMachine.RoundMachine
 
 local function now(): number
@@ -188,7 +192,9 @@ local function sendSnapshot(player: Player, ready: { string })
 				and participant.role == "Hider"
 				and participant.status == "Active"
 			then config.VisionDistance
-			else StatsRules.visionRange(config, lockedStats),
+			else StatsRules.visionRange(config, lockedStats, locked.weapon),
+		clearView = machine:isLive() and locked.weapon == "FlashStep",
+		zoneStep = if machine:isLive() then ZoneRules.step(config, locked.weapon, locked.circle) else 0,
 		rolePreference = rolePreference[player] or "Auto",
 		seatHolder = if not seat then "" elseif seat.DisplayName ~= "" then seat.DisplayName else seat.Name,
 		dueling = DuelService.isDueling(player),
@@ -230,7 +236,9 @@ local function prepare(): boolean
 		return false
 	end
 	-- The Beast's loadout and upgrades are fixed here for the whole round. Hiders carry nothing.
-	locked = if beast.player then ProfileService.loadout(beast.player) else table.clone(Catalog.default)
+	locked = if beast.player
+		then ProfileService.loadout(beast.player)
+		else table.clone(Settings.forcedLoadout or Catalog.default)
 	lockedStats = if beast.player then ProfileService.stats(beast.player) else StatsRules.fresh()
 	-- Hiders keep the Taunt Role they had chosen when the round locked.
 	lockedTaunts = {}
@@ -263,6 +271,8 @@ end
 
 local function standDown()
 	BotService.stop()
+	ZoneService.clear()
+	FlashStepService.clear()
 	FieldService.clear()
 	WeaponService.clear()
 	FlameService.clear()
@@ -298,8 +308,8 @@ function RoundService.init()
 			local actor = ActorService.get(key)
 			return if actor and actor.player then ProfileService.perks(actor.player) else {}
 		end,
-		verdict = function(key)
-			return TauntService.verdict(key, now())
+		verdict = function(key, at)
+			return TauntService.verdict(key, at or now())
 		end,
 		closing = function()
 			return closing
@@ -327,13 +337,23 @@ function RoundService.init()
 				end
 				WeaponService.equip(beast, locked.weapon, lockedStats, widths[beast.key])
 				FlameService.equip(beast, locked.weapon, lockedStats, machine.roundId, widths[beast.key])
+				if locked.weapon == "FlashStep" then
+					FlashStepService.begin(beast)
+				end
+				ZoneService.begin(
+					RoundService.activeHiders(),
+					ZoneRules.step(config, locked.weapon, locked.circle)
+				)
 				TauntService.begin(RoundService.activeHiders(), lockedTaunts, widths)
 				AbilityService.equip(beast, locked.ability, machine.roundId, now())
 				return true
 			end,
-			due = FieldService.step,
+			due = function()
+				RoundService.due()
+			end,
 			participantOut = function(key, status, cause)
 				FieldService.out(key)
+				ZoneService.forget(key)
 				DetectionService.remove(key)
 				MovementService.stop(key)
 				TauntService.out(key)
@@ -352,6 +372,7 @@ function RoundService.init()
 			roleChanged = function(key, role)
 				DetectionService.remove(key)
 				ProximityService.forget(key)
+				ZoneService.forget(key)
 				TauntService.become(key, role, RoundService.hunter(), function(body)
 					Outfits.beast(body, locked.skin)
 				end)
@@ -432,6 +453,7 @@ function RoundService.start()
 		ProfileService.send(player)
 		TauntService.resend(player)
 		FieldService.resend(player)
+		ZoneService.resend(player)
 	end)
 	NetworkService.on(NetNames.RequestMapReady, function(player: Player, roundId: any)
 		if roundId == machine.roundId then
@@ -494,6 +516,8 @@ function RoundService.start()
 	end)
 	TauntService.start(RoundService, SpectatorService.all, SpectatorService.hunterWatchers)
 	FieldService.start(RoundService, SpectatorService.all, SpectatorService.hunterWatchers)
+	ZoneService.start(RoundService)
+	FlashStepService.start()
 	DuelService.start(isFree)
 	SpawnService.start(function(actor)
 		machine:playerDied(actor.key)
@@ -594,6 +618,31 @@ end
 
 function RoundService.isShielded(actor: Actor, at: number?): boolean
 	return TauntService.isShielded(actor.key, at or now())
+end
+
+-- Everything whose time has come, in the order it fell due: a second in the Dead Zone that filled up before a
+-- device went off counts first, and at the very same moment the device does. Never starts over inside itself.
+function RoundService.due()
+	if judging then
+		return
+	end
+	judging = true
+	local ok, problem = pcall(function()
+		local device = FieldService.nextDue()
+		if device and device <= now() then
+			ZoneService.step(device)
+		end
+		FieldService.step()
+		ZoneService.step()
+	end)
+	judging = false
+	if not ok then
+		warn(`[Round] {problem}`)
+	end
+end
+
+function RoundService.drain(roundId: string, keys: { string }, dueAt: number): { string }
+	return machine:drain(roundId, keys, dueAt)
 end
 
 function RoundService.bombSpent(): boolean

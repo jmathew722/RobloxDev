@@ -45,6 +45,15 @@ return {
 	FreezeSeconds = 2,
 	FreezeImmunitySeconds = 6, -- after thawing; a new freeze also needs a new entry
 
+	-- The Dead Zone wears down every Hider in the circle, once for each full second they stay.
+	ZoneHealth = 28,
+	ZoneStep = 4, -- seven seconds
+	ZoneStepFlash = 7, -- four, for a Beast with Flash Step
+
+	FlashStepSpeed = 1.5, -- times whatever the Beast would otherwise walk at
+	FlashStepVision = 80, -- how far its outlines reach, at least
+	FlashStepClear = 45, -- and how far they stay at full strength
+
 	ContactChecksPerSecond = 20, -- the Fist
 	ContactTolerance = 0.15,
 
@@ -112,6 +121,11 @@ return {
 	ProtectRadius = 18,
 	ProtectSeconds = 5,
 	ProtectCooldownSeconds = 35,
+
+	-- Dash: through one inner wall or piece of furniture.
+	BurstDistance = 20,
+	BurstSeconds = 0.2,
+	BurstCooldownSeconds = 8, -- from the start
 
 	-- Self-Destruct: one for the whole team each round.
 	BombFuseSeconds = 5,

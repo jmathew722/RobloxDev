@@ -42,6 +42,7 @@ return {
 	RoleState = "RoleState",
 	RoleCue = "RoleCue",
 	FieldState = "FieldState",
+	ZoneState = "ZoneState",
 	SenseState = "SenseState",
 	DuelState = "DuelState",
 	Notice = "Notice",

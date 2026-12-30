@@ -105,9 +105,11 @@ function SpawnService.releaseSeeker(actor: Actor): boolean
 	return placeAt(actor, MapService.layout.seekerSpawn)
 end
 
-local GROUP, ANGELS = "Avatars", "Angels"
+local GROUP, ANGELS, PHASER, INNER = "Avatars", "Angels", "Phaser", "InnerWalls"
 SpawnService.GROUP = GROUP
 SpawnService.ANGELS = ANGELS
+SpawnService.PHASER = PHASER -- a Beast with Flash Step
+SpawnService.INNER = INNER -- the walls it walks through
 
 -- Puts a whole figure in another collision group, or back in the usual one.
 function SpawnService.setGroup(actor: Actor, group: string?)
@@ -348,6 +350,11 @@ function SpawnService.start(diedCallback: (Actor) -> ())
 	botFolder.Parent = workspace
 	PhysicsService:RegisterCollisionGroup(GROUP)
 	PhysicsService:CollisionGroupSetCollidable(GROUP, GROUP, false)
+	PhysicsService:RegisterCollisionGroup(INNER)
+	PhysicsService:RegisterCollisionGroup(PHASER)
+	for _, other in { GROUP, PHASER, INNER } do
+		PhysicsService:CollisionGroupSetCollidable(PHASER, other, false)
+	end
 	PhysicsService:RegisterCollisionGroup(ANGELS)
 	for _, other in PhysicsService:GetRegisteredCollisionGroups() do
 		PhysicsService:CollisionGroupSetCollidable(ANGELS, other.name, false)

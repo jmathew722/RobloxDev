@@ -309,6 +309,17 @@ function FieldService.plantedUntil(key: string): number?
 	return nil
 end
 
+-- When the next device goes off, if any is lying armed.
+function FieldService.nextDue(): number?
+	local soonest: number? = nil
+	for _, device in devices do
+		if not soonest or device.dueAt < soonest then
+			soonest = device.dueAt
+		end
+	end
+	return soonest
+end
+
 function FieldService.isMasked(key: string, now: number): boolean
 	return FieldRules.masked(masks[key], now)
 end
@@ -350,7 +361,9 @@ end
 
 function FieldService.start(roundService: any, spectators: () -> { Player }, beastWatchers: () -> { Player })
 	round, everyWatcher, hunterWatchers = roundService, spectators, beastWatchers
-	RunService.Heartbeat:Connect(FieldService.step)
+	RunService.Heartbeat:Connect(function()
+		round.due() -- in turn with the Dead Zone
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		for _, device in devices do
 			device.shown[player] = nil

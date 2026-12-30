@@ -13,6 +13,7 @@ local ContactRules = require(script.Parent.Parent.Logic.ContactRules)
 local ProximityRules = require(script.Parent.Parent.Logic.ProximityRules)
 local WeaponRules = require(script.Parent.Parent.Logic.WeaponRules)
 local ActorService = require(script.Parent.ActorService)
+local BurstService = require(script.Parent.BurstService)
 local DetectionService = require(script.Parent.DetectionService)
 local FieldService = require(script.Parent.FieldService)
 local MapService = require(script.Parent.MapService)
@@ -42,6 +43,7 @@ type Kit = {
 	alertUntil: number,
 	alertReadyAt: number,
 	flashSpent: boolean,
+	burstReadyAt: number, -- Dash
 	safe: CFrame?, -- the last good place, for a protected fall or an Angel out of bounds
 	safeAt: number,
 }
@@ -98,6 +100,7 @@ local function publish(kit: Kit, note: string?)
 		plantedUntil = FieldService.plantedUntil(kit.actor.key) or 0,
 		bombSpent = round.bombSpent(),
 		flashSpent = kit.flashSpent,
+		burstReadyAt = kit.burstReadyAt,
 		note = note,
 	})
 end
@@ -487,6 +490,10 @@ local function protect(kit: Kit, context: any, payload: any)
 		publish(kit, if wanted then "They cannot be protected now." else "No Hider close enough.")
 		return
 	end
+	round.due() -- whatever fell due before this still happened
+	if not round.isPlaying(target.actor) or round.participant(target.actor).role ~= "Hider" then
+		return
+	end
 	kit.protectReadyAt = context.now + config.ProtectCooldownSeconds
 	endShield(target)
 	target.shieldUntil = math.min(context.now + config.ProtectSeconds, context.deadline)
@@ -553,6 +560,20 @@ local function flash(kit: Kit)
 	end
 end
 
+local function burst(kit: Kit, context: any)
+	local key = kit.actor.key
+	if context.now < kit.burstReadyAt or MovementService.isFrozen(key) or MovementService.isGliding(key) then
+		return
+	end
+	local from, to, note = BurstService.go(kit.actor)
+	if from then
+		kit.burstReadyAt = context.now + config.BurstCooldownSeconds
+		-- Only those who see the normal world: the Beast must learn nothing from it.
+		cue(allies(), { kind = "Burst", key = key, from = from, to = to })
+	end
+	publish(kit, note)
+end
+
 -- ---------------------------------------------------------------- requests
 
 local ROLE_OF: { [string]: string } = {
@@ -564,6 +585,7 @@ local ROLE_OF: { [string]: string } = {
 	Arm = "Hider",
 	Plant = "Hider",
 	Flash = "Hider",
+	Burst = "Hider",
 	Alert = "Mini",
 	Protect = "Angel",
 }
@@ -576,6 +598,7 @@ local TAUNT_OF: { [string]: string } = {
 	Arm = "Angel",
 	Plant = "SelfDestruct",
 	Flash = "Flashbang",
+	Burst = "Dash",
 }
 
 -- The one way in, for the remote and for tests.
@@ -623,6 +646,8 @@ function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: a
 		plant(kit, context)
 	elseif action == "Flash" then
 		flash(kit)
+	elseif action == "Burst" then
+		burst(kit, context)
 	elseif action == "Alert" then
 		alert(kit, context)
 	elseif action == "Protect" then
@@ -709,6 +734,7 @@ function TauntService.begin(hiders: { Actor }, taunts: { [string]: string }, wid
 			alertUntil = 0,
 			alertReadyAt = 0,
 			flashSpent = false,
+			burstReadyAt = 0,
 			safe = nil,
 			safeAt = 0,
 		}
@@ -748,7 +774,7 @@ local function guard(kit: Kit, now: number)
 		return
 	end
 	if kit.shieldUntil and now >= kit.shieldUntil then
-		FieldService.step() -- a blast due while it still held must find it holding
+		round.due() -- a blast due while it still held must find it holding
 		endShield(kit)
 		publish(kit)
 	end

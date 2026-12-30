@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage.Shared
 local ActorRules = require(Shared.ActorRules)
 local Config = require(Shared.Config)
@@ -23,6 +24,8 @@ local RoleController = require(script.Parent.RoleController)
 local SoundController = require(script.Parent.SoundController)
 
 local RoleEffects = {}
+
+local CYAN_LINE = Color3.fromRGB(150, 236, 255)
 
 local GOLD, GREEN, RED =
 	Color3.fromRGB(255, 226, 150), Color3.fromRGB(120, 255, 170), Color3.fromRGB(255, 110, 100)
@@ -726,6 +729,35 @@ local function robotAims(seconds: number)
 	end)
 end
 
+-- Where a Dash went: a few pale lines and a fading shape at the start. Never drawn in the Beast's sight.
+local function dashLines(from: Vector3, to: Vector3)
+	local along = to - from
+	if along.Magnitude < 0.3 then
+		return
+	end
+	local side = along.Unit:Cross(Vector3.yAxis)
+	local items = {}
+	for index = 1, if Theme.reducedFlashes then 3 else 7 do
+		local offset = side * ((index % 3 - 1) * 0.7) + Vector3.new(0, index * 0.55 - 2.3, 0)
+		local line = part(Vector3.new(0.09, 0.09, along.Magnitude), CYAN_LINE, 0.25)
+		line.CFrame = CFrame.lookAt((from + to) / 2 + offset, to + offset)
+		line.Parent = folder
+		table.insert(items, line)
+	end
+	local shadow = part(Vector3.new(1.8, 4.6, 0.9), CYAN_LINE, 0.55)
+	shadow.Material = Enum.Material.ForceField
+	shadow.CFrame = CFrame.lookAt(from, to)
+	shadow.Parent = folder
+	table.insert(items, shadow)
+	for _, item in items do
+		local fade = TweenService:Create(item, TweenInfo.new(0.35), { Transparency = 1 })
+		fade.Completed:Connect(function()
+			item:Destroy()
+		end)
+		fade:Play()
+	end
+end
+
 local function hears(data: any)
 	local s = ClientState.snapshot
 	local kind = data.kind
@@ -822,6 +854,12 @@ local function hears(data: any)
 		act(data.key, "Brace", Config.BombFuseSeconds)
 	elseif kind == "Flash" then
 		act(data.key, "Place", 0.6)
+	elseif kind == "Burst" then
+		act(data.key, "Alert", 0.35)
+		if data.key == me or near(data.key) then
+			SoundController.play("Dash")
+		end
+		dashLines(data.from, data.to)
 	elseif kind == "Armed" then
 		if root then
 			burst(root.Position + Vector3.new(0, 1, 0), PEARL, 8)

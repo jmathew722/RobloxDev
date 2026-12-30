@@ -37,6 +37,12 @@ Catalog.items = {
 			blurb = "Hold 3s to charge, then 3s of flame. Burns inner walls.",
 			trophies = 35,
 		},
+		{
+			id = "FlashStep",
+			name = "Flash Step",
+			blurb = "Move 50% faster, walk through interior walls and see the mansion more clearly. No attack.",
+			trophies = 10,
+		},
 	},
 	circle = {
 		{ id = "Boost", name = "B Circle", blurb = "Move 1.25x faster while a Hider is inside." },
@@ -45,6 +51,12 @@ Catalog.items = {
 			name = "Freeze B Circle",
 			blurb = "Hiders who enter freeze for 2 seconds.",
 			wins = 5,
+		},
+		{
+			id = "DeadZone",
+			name = "Dead Zone",
+			blurb = "Drain nearby Hiders every second. Seven seconds from full health.",
+			trophies = 20,
 		},
 	},
 	ability = {
@@ -65,6 +77,11 @@ Catalog.items = {
 	-- Hiders only. Bought once, kept for good, one per round.
 	taunt = {
 		{ id = "NoTaunt", name = "None", blurb = "A plain Hider. Hide well and survive." },
+		{
+			id = "Dash",
+			name = "Dash",
+			blurb = "Burst forward through one wall or object. Eight-second cooldown.",
+		},
 		{
 			id = "ShoutSlap",
 			name = "Shout & Slap",
@@ -148,6 +165,11 @@ function Catalog.unlockedBetween(before: number, after: number): { Item }
 		return (a.wins :: number) < (b.wins :: number)
 	end)
 	return list
+end
+
+-- Can this Beast hurt anyone at all? Flash Step has no attack of its own.
+function Catalog.isHarmless(loadout: Loadout): boolean
+	return loadout.weapon == "FlashStep" and loadout.circle ~= "DeadZone"
 end
 
 return Catalog

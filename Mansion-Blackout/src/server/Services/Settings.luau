@@ -8,6 +8,7 @@ local settings: { [string]: any } = table.clone(Config) :: any
 local forcedSeeker: string? = nil -- a player name, or a bot key such as "B:1"
 local forcedDraw: number? = nil -- what the wheel draws, 1 to 100
 local forcedRare: number? = nil -- what every winner draws for the rare drop, 1 to 200
+local forcedLoadout: any = nil -- what a bot Beast carries, for the Studio tests
 local openPreview = false -- lets any tester use /dev
 
 if RunService:IsStudio() and Config.AllowStudioOverrides then
@@ -33,5 +34,6 @@ return {
 	forcedSeeker = forcedSeeker,
 	forcedDraw = forcedDraw,
 	forcedRare = forcedRare,
+	forcedLoadout = forcedLoadout,
 	openPreview = openPreview,
 }

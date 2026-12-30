@@ -30,9 +30,9 @@ local function build(hand: BasePart, name: string): (Model, (Vector3, CFrame, Co
 		end
 end
 
--- nil for the Fist: bare hands need no model.
+-- nil for the Fist and Flash Step: bare hands need no model.
 function WeaponModels.build(hand: BasePart, weapon: string): Model?
-	if weapon == "Fist" then
+	if weapon == "Fist" or weapon == "FlashStep" then
 		return nil
 	end
 	local ivory, black = Color3.fromRGB(232, 228, 218), Color3.fromRGB(24, 22, 28)

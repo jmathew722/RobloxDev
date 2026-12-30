@@ -82,6 +82,9 @@ function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { B
 		end
 		if box.group then
 			part:SetAttribute("BreakableGroupId", box.group)
+			if string.sub(box.group, 1, 1) == "W" and part.CanCollide then
+				part.CollisionGroup = "InnerWalls" -- what a Beast with Flash Step passes through
+			end
 			groups[box.group] = groups[box.group] or {}
 			table.insert(groups[box.group], part)
 		end

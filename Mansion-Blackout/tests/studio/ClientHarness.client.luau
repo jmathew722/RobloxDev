@@ -81,6 +81,8 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 		rolePreference = "Auto",
 		broken = {},
 		visionRange = 65,
+		clearView = workspace:GetAttribute("HudWeapon") == "FlashStep",
+		zoneStep = workspace:GetAttribute("HudZone") or 0,
 		rosterSize = 5,
 		mapId = "Compact",
 		hunterKey = if hunter then `H:{player.UserId}` else "",
@@ -166,6 +168,7 @@ workspace:GetAttributeChangedSignal("Hud"):Connect(function()
 			plantedUntil = if workspace:GetAttribute("HudPlanted") then now + 5 else 0,
 			bombSpent = workspace:GetAttribute("HudPlanted") == true,
 			flashSpent = false,
+			burstReadyAt = workspace:GetAttribute("HudBurst") and now + 5 or 0,
 		}
 	end
 	local HUDController = require(Client.Controllers.HUDController)
@@ -270,6 +273,31 @@ ask.OnClientInvoke = function(command, value)
 					then ring.Parent.ClassName
 					else "Folder"
 			end)(),
+			gauge = (function()
+				local gauge = require(Controllers.ZoneController).gauge()
+				return gauge and { left = gauge.left, of = gauge.of, share = gauge.share, safe = gauge.safe }
+			end)(),
+			gaugeShown = hud.gauge.frame.Visible,
+			zoneParts = if workspace:FindFirstChild("DeadZone") then #workspace.DeadZone:GetChildren() else 0,
+			sightParts = (function()
+				local count = 0
+				for _, item in vision.world():GetChildren() do
+					count += if item:IsA("Part") and item.Color == Color3.new(1, 1, 1) then 1 else 0
+				end
+				return count
+			end)(),
+			lit = (function()
+				-- How many surfaces of the house are not black in the Beast's sight.
+				local count = 0
+				for _, item in vision.world():GetDescendants() do
+					if item:IsA("Part") and item.Transparency < 1 then
+						local c = item.Color
+						count += if c.B > c.R and c.B < 0.45 then 1 else 0
+					end
+				end
+				return count
+			end)(),
+			trigger = require(Controllers.HoldFireController).uses(snapshot.loadout.weapon),
 			mask = require(Controllers.MaskController).color(),
 			maskGaps = maskGaps,
 			sheet = (function()
@@ -457,6 +485,13 @@ ask.OnClientInvoke = function(command, value)
 		end)
 	elseif command == "spectate" then
 		remotes.RequestSpectate:FireServer(ClientState.snapshot.roundId, value)
+	elseif command == "warned" then
+		local hud = require(Controllers.HUDController)
+		hud.openMenu("Loadout")
+		task.wait(0.2)
+		local shown = hud.ui.store.warning.Visible
+		hud.openMenu("Loadout")
+		return shown
 	elseif command == "leave" then
 		task.delay(0.2, function()
 			StudioTestService:LeaveTest()

@@ -73,7 +73,7 @@ export type Deps = {
 	newId: () -> string,
 	readyIds: () -> { string }, -- people first, then bots
 	perks: ((id: string) -> Perks)?,
-	verdict: ((id: string) -> string)?, -- "Protected", "Angel" or "Eliminated", for a confirmed hit
+	verdict: ((id: string, at: number?) -> string)?, -- "Protected", "Angel" or "Eliminated", for a confirmed hit
 	closing: (() -> boolean)?, -- the server is shutting down: nobody is quitting
 	hooks: Hooks,
 }
@@ -448,6 +448,31 @@ end
 
 function RoundMachine.tag(self: RoundMachine, roundId: string, seekerId: string, targetId: string): boolean
 	return #RoundMachine.tagMany(self, roundId, seekerId, { targetId }) == 1
+end
+
+-- The Dead Zone wore these Hiders out at `dueAt`. It counts as the Beast's tag, armed Angels included. What fell
+-- due before the end still counts however late the server gets to it; exactly at the end it never does.
+function RoundMachine.drain(self: RoundMachine, roundId: string, ids: { string }, dueAt: number): { string }
+	local tagged = {}
+	if self.phase ~= "HuntPhase" or roundId ~= self.roundId or dueAt >= self.deadline then
+		return tagged
+	end
+	for _, id in ids do
+		if not RoundMachine.isActive(self, id, "Hider") then
+			continue
+		end
+		local verdict = if self.deps.verdict then self.deps.verdict(id, dueAt) else "Eliminated"
+		if
+			(verdict == "Angel" and transform(self, id, "Angel", "Tag"))
+			or (verdict == "Eliminated" and takeOut(self, id, "Eliminated"))
+		then
+			table.insert(tagged, id)
+		end
+	end
+	if #tagged > 0 then
+		afterRemoval(self)
+	end
+	return tagged
 end
 
 -- One punch that landed. The tenth ends the round for the Hiders, before anything else can happen.

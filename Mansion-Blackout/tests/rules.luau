@@ -2073,6 +2073,151 @@ test("bots: out of a ring first, and well clear of its edge", function()
 	eq(BotRules.unsafe(20, 0, 18, 3), true)
 end)
 
+-- ------------------------------------------------------------------ V7: Flash Step, Dead Zone, Dash
+
+local ZoneRules = require("../src/shared/ZoneRules")
+local DashRules = require("../src/shared/DashRules")
+
+test("Flash Step: half again as fast, with every other state on top", function()
+	local config = table.clone(Config)
+	config.CircleSpeed = 1.25
+	local function speed(base, frozen, wall, boost, slow)
+		return MovementRules.speed(config, base, frozen, wall, boost, false, slow, true)
+	end
+	eq(speed(16, false, false, false, false), 24, "plain")
+	eq(math.floor(speed(16, false, false, false, true) * 10 + 0.5) / 10, 19.2, "in a field")
+	eq(speed(16, false, false, true, false), 30, "boosted")
+	eq(speed(16, false, true, false, false), 48, "wall-breaking")
+	eq(speed(16, true, true, true, true), 0, "frozen")
+	eq(MovementRules.speed(config, 16, false, false, false), 16, "without it")
+	eq(StatsRules.visionRange(Config, StatsRules.fresh(), "FlashStep"), 80, "sight")
+	eq(StatsRules.visionRange(Config, StatsRules.max(), "FlashStep"), 90, "sight with every point")
+	eq(StatsRules.visionRange(Config, StatsRules.fresh(), "Gun"), 65, "sight without")
+end)
+
+test("Dead Zone: seven seconds, or four with Flash Step", function()
+	eq(ZoneRules.step(Config, "Gun", "Boost"), 0, "no zone")
+	eq(ZoneRules.step(Config, "FlashStep", "Freeze"), 0, "Flash Step alone does nothing")
+	for _, case in { { "Gun", 7 }, { "FlashStep", 4 } } do
+		local step = ZoneRules.step(Config, case[1], "DeadZone")
+		local life = ZoneRules.new(Config)
+		eq(ZoneRules.hitsLeft(life.hp, step), case[2], "seconds shown")
+		for quarter = 0, case[2] * 4 do
+			ZoneRules.advance(life, 100 + quarter / 4, true, step, 1000)
+			eq(life.hp, math.max(0, 28 - math.floor(quarter / 4) * step), `hp after {quarter / 4}`)
+		end
+	end
+end)
+
+test("Dead Zone: leaving loses the running second, and nothing heals", function()
+	local life = ZoneRules.new(Config)
+	local function at(now, inside)
+		return ZoneRules.advance(life, now, inside, 4, 1000)
+	end
+	at(0, true)
+	eq(at(1, true), 1, "one")
+	at(1.75, true)
+	at(1.9, false)
+	at(2, true)
+	eq(at(2.75, true), 0, "a new second")
+	eq(at(3, true), 1, "full again")
+	eq(life.hp, 20, "hp")
+	eq(at(4, false), 0, "outside when it filled up")
+	at(50, false)
+	eq(life.hp, 20, "no healing")
+end)
+
+test("Dead Zone: late frames, the end of the round and a device in between", function()
+	local life = ZoneRules.new(Config)
+	ZoneRules.advance(life, 0, true, 4, 1000)
+	local hits, last = ZoneRules.advance(life, 3.5, true, 4, 1000)
+	eq(hits, 3, "a slow frame owes them all")
+	eq(last, 3, "the last was due then")
+	eq(life.nextAt, 4, "the rhythm stays")
+	life = ZoneRules.new(Config)
+	ZoneRules.advance(life, 0, true, 7, 4)
+	hits = ZoneRules.advance(life, 9, true, 7, 4)
+	eq(hits, 3, "the one due at the end is late")
+	eq(life.hp, 7, "alive")
+	life = ZoneRules.new(Config)
+	ZoneRules.advance(life, 0, true, 4, 1000)
+	eq(ZoneRules.settle(life, 1, 4, 1000), 0, "a device at the same moment comes first")
+	eq(ZoneRules.settle(life, 1.01, 4, 1000), 1, "an earlier second counts before it")
+end)
+
+test("Dead Zone: the ring is flat, its edge counts, and floors part it", function()
+	eq(ZoneRules.inside(Config, 20, 0, "Ground", "Ground"), true, "edge")
+	eq(ZoneRules.inside(Config, 20.01, 0, "Ground", "Ground"), false, "past it")
+	eq(ZoneRules.inside(Config, 1, 1, "Ground", "Upper"), false, "upstairs")
+	eq(ZoneRules.inside(Config, 1, 1, nil, nil), false, "nowhere")
+end)
+
+test("Dash: the worked examples", function()
+	local function go(list)
+		local spans = {}
+		for _, item in list do
+			table.insert(spans, { lo = item[1], hi = item[2], key = item[3], hard = item[4] == true })
+		end
+		local reach, crossed = DashRules.route(spans, 20)
+		return math.floor(reach * 100 + 0.5) / 100, if crossed then 1 else 0
+	end
+	for index, case in
+		{
+			{ {}, 20, 0 },
+			{ { { 4, 7, "A" } }, 20, 1 },
+			{ { { 4, 7, "A" }, { 12, 15, "B" } }, 11.9, 1 },
+			{ { { 4, 8, "A" }, { 8.05, 12, "B" } }, 3.9, 0 },
+			{ { { 5, 22, "A" } }, 4.9, 0 },
+			{ { { 7, 8, "S", true } }, 6.9, 0 },
+			{ { { 3, 6, "A" }, { 5, 9, "S", true } }, 2.9, 0 },
+			{ { { 4, 7, "A" }, { 6, 8, "A" } }, 20, 1 },
+			{ { { 0.4, 22, "P" } }, 0, 0 },
+		}
+	do
+		local reach, passes = go(case[1])
+		eq(reach, case[2], `reach {index}`)
+		eq(passes, case[3], `passes {index}`)
+	end
+end)
+
+test("Dash: where a body meets a box, and where one cut short is put", function()
+	local wall = { x0 = 5, x1 = 6, z0 = -10, z1 = 10 }
+	local lo, hi = DashRules.overlap(0, 0, 1, 0, wall)
+	eq(math.floor(lo * 100 + 0.5) / 100, 4.55, "in")
+	eq(math.floor(hi * 100 + 0.5) / 100, 6.45, "out")
+	eq(DashRules.overlap(0, 0, 0, 1, wall), nil, "alongside")
+	eq(DashRules.overlap(0, 0, -1, 0, { x0 = 5, x1 = 6, z0 = 1, z1 = 2 }), nil, "beside the lane")
+	local span = { lo = 4, hi = 7, key = "A", hard = false }
+	eq(DashRules.legal(2, span), 2, "before")
+	eq(math.floor(DashRules.legal(5, span) * 10 + 0.5) / 10, 3.9, "inside")
+	eq(DashRules.legal(9, span), 9, "past")
+end)
+
+test("V7 items: prices, ownership and what an older save keeps", function()
+	eq(Catalog.find("weapon", "FlashStep").trophies, 10, "Flash Step")
+	eq(Catalog.find("circle", "DeadZone").trophies, 20, "Dead Zone")
+	local none = { wins = 0, items = {}, preview = false }
+	eq(Catalog.isOwned("taunt", "Dash", none), true, "Dash is free")
+	eq(Catalog.default.taunt, "NoTaunt", "and not worn unasked")
+	local profile = ProfileRules.fresh()
+	profile.trophies = 30
+	local one = ProfileRules.buy(profile, "FlashStep", "op1", 1)
+	local two = ProfileRules.buy(one, "DeadZone", "op2", 2)
+	eq(two.trophies, 0, "paid")
+	eq(two.ownedCircles.DeadZone and two.ownedWeapons.FlashStep, true, "owned")
+	local _, why = ProfileRules.buy(two, "DeadZone", "op3", 3)
+	eq(why, "Owned", "once")
+	_, why = ProfileRules.buy(profile, "Dash", "op4", 4)
+	eq(why, "Invalid", "nothing to buy")
+	local read = ProfileRules.read(two)
+	eq(read.ownedCircles.DeadZone and read.ownedWeapons.FlashStep, true, "read back")
+	read.ownedCircles, read.ownedWeapons = nil, nil
+	read = ProfileRules.read(read)
+	eq(read.ownedCircles.DeadZone and read.ownedWeapons.FlashStep, true, "back from the receipts")
+	eq(Catalog.isHarmless({ weapon = "FlashStep", circle = "Boost" }), true, "harmless")
+	eq(Catalog.isHarmless({ weapon = "FlashStep", circle = "DeadZone" }), false, "deadly")
+end)
+
 print(`rules: {passed} passed, {failed} failed`)
 if failed > 0 then
 	process.exit(1)

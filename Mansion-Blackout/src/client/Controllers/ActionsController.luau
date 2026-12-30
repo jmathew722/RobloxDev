@@ -202,7 +202,12 @@ function ActionsController.draw(ui: any)
 	end
 
 	local aiming = not hunting and RoleController.isAiming()
-	ui.crosshair.Visible = aiming or (hunting and ClientState.snapshot.loadout.weapon ~= "Fist")
+	ui.crosshair.Visible = aiming
+		or (
+			hunting
+			and ClientState.snapshot.loadout.weapon ~= "Fist"
+			and ClientState.snapshot.loadout.weapon ~= "FlashStep"
+		)
 	ui.aimBar.Visible = aiming
 	if aiming then
 		ui.aimFill.Size = UDim2.fromScale(math.clamp(RoleController.reach / Config.InjectorRange, 0, 1), 1)

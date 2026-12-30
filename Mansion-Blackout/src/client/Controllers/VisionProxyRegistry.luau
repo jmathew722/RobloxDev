@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local BoxShape = require(Shared.BoxShape)
+local Config = require(Shared.Config)
 local MapLayout = require(Shared.MapLayout)
 
 local Registry = {}
@@ -13,12 +14,23 @@ type EdgeRecord =
 	{ part: Part, position: Vector3, half: number, axis: string, level: number, hidden: boolean }
 -- An edge that comes or goes when walls and furniture are broken.
 type Conditional = { edge: EdgeRecord, group: string?, jamb: { string }? }
-type RoomProxy = { model: Model, edges: { EdgeRecord }, shown: boolean }
+type Solid = { part: Part, position: Vector3, color: Color3, level: number }
+type RoomProxy = { model: Model, edges: { EdgeRecord }, solids: { Solid }, shown: boolean }
 type Gap = { axis: string, line: number, at: number, width: number }
 type Portal = { room: string, door: Gap }
 
 local LEVELS = 8 -- brightness steps between near (white) and the edge of sight (gone)
 local EDGE_WIDTH = 0.13
+-- What the house itself looks like to a Beast with Flash Step: dark, cool and flat, far below the Hiders' own
+-- view. Everyone else's Beast sees these surfaces black.
+local SHADES: { [string]: Color3 } = {
+	slab = Color3.fromRGB(28, 32, 40),
+	stair = Color3.fromRGB(44, 50, 62),
+	wall = Color3.fromRGB(52, 59, 74),
+	rail = Color3.fromRGB(62, 69, 84),
+	prop = Color3.fromRGB(40, 45, 56),
+}
+local BLACK = Color3.new()
 
 local function newPart(size: Vector3, position: Vector3, color: Color3): Part
 	local part = Instance.new("Part")
@@ -44,8 +56,9 @@ function Registry.new(world: WorldModel, range: number, variant: string)
 		world = world,
 		range = range,
 		width = EDGE_WIDTH,
+		clear = false,
 		rooms = {} :: { [string]: RoomProxy },
-		shell = {} :: { { part: Part, half: Vector3, shown: boolean, hidden: boolean } },
+		shell = {} :: { { part: Part, half: Vector3, shown: boolean, hidden: boolean, solid: Solid } },
 		solids = {} :: { [string]: { any } }, -- by breakable group
 		conditional = {} :: { Conditional },
 		broken = {} :: { [string]: boolean },
@@ -57,7 +70,7 @@ function Registry.new(world: WorldModel, range: number, variant: string)
 	for _, room in layout.rooms do
 		local model = Instance.new("Model")
 		model.Name = room.id
-		self.rooms[room.id] = { model = model, edges = {}, shown = false }
+		self.rooms[room.id] = { model = model, edges = {}, solids = {}, shown = false }
 		self.portals[room.id] = {}
 	end
 	for _, door in layout.doors do
@@ -77,7 +90,10 @@ function Registry.new(world: WorldModel, range: number, variant: string)
 			local part =
 				newPart(Vector3.new(box.sx, box.sy, box.sz), Vector3.new(box.x, box.y, box.z), Color3.new())
 			BoxShape(part, box)
+			local solid: Solid =
+				{ part = part, position = part.Position, color = SHADES[box.kind] or SHADES.prop, level = 0 }
 			if box.kind == "prop" and box.room then
+				table.insert(self.rooms[box.room].solids, solid)
 				local model = self.rooms[box.room].model
 				part.Parent = model
 				if box.group then
@@ -86,7 +102,8 @@ function Registry.new(world: WorldModel, range: number, variant: string)
 				end
 			else
 				-- Walls, floors, stairs and rails belong to no single room, so they are culled by distance.
-				local item = { part = part, half = part.Size / 2, shown = false, hidden = false }
+				local item =
+					{ part = part, half = part.Size / 2, shown = false, hidden = false, solid = solid }
 				table.insert(self.shell, item)
 				if box.group then
 					self.solids[box.group] = self.solids[box.group] or {}
@@ -193,6 +210,32 @@ function Registry.setBroken(self: Registry, broken: { [string]: boolean })
 			self.gaps[pair[1]] = self.gaps[pair[1]] or {}
 			table.insert(self.gaps[pair[1]], { room = pair[2], door = gap })
 		end
+	end
+end
+
+-- Turns the surfaces of the house on or off. They hide exactly as much as before: only their shade changes.
+function Registry.setClear(self: Registry, on: boolean)
+	self.clear = on
+end
+
+-- How strong something this far away is, from 0 (gone) to LEVELS.
+local function strength(self: Registry, distance: number): number
+	local range = self.range
+	if distance >= range then
+		return 0
+	elseif self.clear then
+		local full = Config.FlashStepClear
+		return math.ceil(math.min(1, (range - distance) / (range - full)) * LEVELS)
+	end
+	-- Full white for the nearer half, then fade out.
+	return math.ceil(math.min(1, (1 - distance / range) * 2) * LEVELS)
+end
+
+local function shade(self: Registry, solid: Solid, distance: number)
+	local level = if self.clear then strength(self, distance) else 0
+	if level ~= solid.level then
+		solid.level = level
+		solid.part.Color = BLACK:Lerp(solid.color, level / LEVELS)
 	end
 end
 
@@ -323,6 +366,9 @@ function Registry.update(self: Registry, eye: Vector3)
 			proxy.model.Parent = if show then self.world else nil
 		end
 		if show then
+			for _, solid in proxy.solids do
+				shade(self, solid, (solid.position - eye).Magnitude)
+			end
 			for _, edge in proxy.edges do
 				-- Distance to the nearest point of the segment.
 				local offset = eye - edge.position
@@ -337,15 +383,14 @@ function Registry.update(self: Registry, eye: Vector3)
 				end
 				local distance = math.sqrt(x * x + y * y + z * z)
 				local level = 0
-				if distance < range and not edge.hidden then
-					-- Full white for the nearer half, then fade out.
-					level = math.ceil(math.min(1, (1 - distance / range) * 2) * LEVELS)
+				if not edge.hidden then
+					level = strength(self, distance)
 				end
 				if level ~= edge.level then
 					edge.level = level
 					edge.part.Transparency = if level == 0 then 1 else 0
-					local shade = level / LEVELS
-					edge.part.Color = Color3.new(shade, shade, shade)
+					local light = level / LEVELS
+					edge.part.Color = Color3.new(light, light, light)
 				end
 			end
 		end
@@ -357,7 +402,11 @@ function Registry.update(self: Registry, eye: Vector3)
 			math.max(math.abs(offset.X) - half.X, 0),
 			math.max(math.abs(offset.Y) - half.Y, 0),
 			math.max(math.abs(offset.Z) - half.Z, 0)
-		local show = not item.hidden and x * x + y * y + z * z < (range + 6) * (range + 6)
+		local away = math.sqrt(x * x + y * y + z * z)
+		local show = not item.hidden and away < range + 6
+		if show then
+			shade(self, item.solid, away)
+		end
 		if show ~= item.shown then
 			item.shown = show
 			item.part.Parent = if show then self.world else nil
