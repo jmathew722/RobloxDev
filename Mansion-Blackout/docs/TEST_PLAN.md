@@ -60,6 +60,15 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansio
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v11", part = "menu" }))
 ```
 
+## V13
+
+```lua
+-- part: smash, armor, slash, caltrops, black, shop (receipts are made up; nothing is bought)
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v13", part = "smash" }))
+-- three people, a round that counts: the quest, and what the Beast and others see
+print(game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(1, { name = "mansion", mode = "quest" }))
+```
+
 ## Phone and tablet layout
 
 Pick a device in Studio's device emulator, then run:

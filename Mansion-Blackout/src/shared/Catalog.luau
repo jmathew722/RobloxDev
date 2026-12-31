@@ -11,7 +11,7 @@ export type Loadout = {
 	gem: string,
 	taunt: string,
 }
--- items: ids bought with trophies, won as a rare drop, or verified as a game pass.
+-- items: ids bought with trophies or Robux, won as a rare drop, traded for, or verified as a game pass.
 export type Owned = { wins: number, items: { [string]: boolean }, preview: boolean }
 export type Item = {
 	id: string,
@@ -21,6 +21,8 @@ export type Item = {
 	trophies: number?, -- one-time price in trophies
 	pass: boolean?, -- a Roblox game pass that can also be won (see RewardRules)
 	with: string?, -- comes with this skin, or by trade
+	product: boolean?, -- Robux buy it too, as a developer product
+	legendary: boolean?,
 }
 
 local Config = require("./Config")
@@ -90,6 +92,12 @@ Catalog.items = {
 			name = "Wallbreaker",
 			blurb = "Replaces your scan. 2x speed for 5 seconds: smash the inner walls and furniture in your way.",
 			wins = 7,
+		},
+		{
+			id = "DownwardSmash",
+			name = "Downward Smash",
+			blurb = `Drop through the floors and stomp: catches Hiders within {Config.SmashRadius} studs. Walls protect. Every {Config.SmashCooldownSeconds}s.`,
+			trophies = 15,
 		},
 	},
 	skin = {
@@ -174,6 +182,14 @@ Catalog.items = {
 			blurb = `Aim, then throw it up to {Config.FlashRange} studs. It bursts {Config.FlashFuseSeconds}s after landing. The Beast sees black for {Config.FlashBlackSeconds}s. Others inside, including you, see white for {Config.FlashWhiteSeconds}s. Everyone can keep moving.`,
 			trophies = 10,
 		},
+		{
+			id = "GreatSamurai",
+			name = "The Great Samurai",
+			blurb = "Armour stops one hit. Once each: a Charging Slash (30%), three caltrops, and, after the Black Sword Quest, a Black Slash. Can be traded.",
+			trophies = Config.SamuraiTrophies,
+			product = true,
+			legendary = true,
+		},
 	},
 } :: { [string]: { Item } }
 
@@ -231,7 +247,9 @@ end
 
 -- Can this Beast hurt anyone at all? Flash Step has no attack of its own.
 function Catalog.isHarmless(loadout: Loadout): boolean
-	return loadout.weapon == "FlashStep" and loadout.circle ~= "DeadZone"
+	return loadout.weapon == "FlashStep"
+		and loadout.circle ~= "DeadZone"
+		and loadout.ability ~= "DownwardSmash"
 end
 
 return Catalog

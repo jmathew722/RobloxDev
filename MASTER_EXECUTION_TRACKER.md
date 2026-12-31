@@ -44,3 +44,13 @@ Marks: `[ ]` pending, `[~]` in progress, `[x]` completed and verified, `[!]` blo
 | [x] | V8-13 | Admin challenges | 03 | `keep` | |
 | [~] | V8-14 | Verification | all | V8_TEST_RESULTS.md: 97 in Studio, 28 by rules, 69 partly, 9 not run | The points above |
 | [~] | V8-15 | Commit and push; the owner publishes | 14 | pushed; version 20 in Creator Hub | Check on a live server |
+
+## V12 and V13
+
+Kept in [V12_STATUS.md](Mansion-Blackout/docs/V12_STATUS.md) and [V13_STATUS.md](Mansion-Blackout/docs/V13_STATUS.md), with every requirement in the `ACCEPTANCE.md` of `docs/v12` and `docs/v13`.
+
+| | ID | Requirement | Evidence | Left open |
+|---|---|---|---|---|
+| [x] | V12 | Stages 00 to 14 | V12_TEST_RESULTS.md | Real phone and gamepad |
+| [x] | V13 | Stages 00 to 14 | V13_TEST_RESULTS.md | The 1000 Robux product; real phone and gamepad |
+| [ ] | V13-15 | Publish and check live | | The owner decides when |

@@ -145,6 +145,8 @@ function WeaponService.equip(actor: Actor, weapon: string, upgrades: StatsRules.
 	tool = model
 end
 
+local swings = 0 -- a number for each dash
+
 local function clearLine(from: Vector3, to: Vector3, params: RaycastParams): boolean
 	return workspace:Raycast(from, to - from, params) == nil
 end
@@ -169,7 +171,7 @@ local function cue(players: { Player }, data: any)
 	end
 end
 
-local function audience(round: any): { Player }
+function WeaponService.audience(round: any): { Player }
 	local list: { Player } = spectators()
 	for _, hider in round.activeHiders() :: { Actor } do
 		if hider.player then
@@ -213,7 +215,7 @@ local function fire(actor: Actor, root: BasePart, roundId: string, aim: any, con
 	local origin = head.Position
 	local token = generation
 	local function everyone(): { Player }
-		local list = audience(round)
+		local list = WeaponService.audience(round)
 		if actor.player then
 			table.insert(list, actor.player)
 		end
@@ -301,12 +303,14 @@ local function dash(actor: Actor, root: BasePart, roundId: string, context: any,
 		MovementService.dash(actor.key, direction, speed, pushed / speed)
 	end
 	feedback(actor, roundId, "Dash", "Started", 0)
-	local everyone = audience(round)
+	local everyone = WeaponService.audience(round)
 	if actor.player then
 		table.insert(everyone, actor.player)
 	end
 	cue(everyone, { roundId = roundId, kind = "Dash", from = from, to = from + direction * reach })
 	local token = generation
+	swings += 1
+	local swing = `Dash:{swings}`
 	local tolerance = StatsRules.dashTolerance(config, stats)
 	task.spawn(function()
 		-- A player's own movement reaches the server a little late, so the watch lasts slightly longer than
@@ -324,7 +328,7 @@ local function dash(actor: Actor, root: BasePart, roundId: string, context: any,
 				and workspace:GetServerTimeNow() >= context.now + reach / speed
 			local touched = WeaponService.touching(actor, body, round.activeHiders(), last, tolerance)
 			if #touched > 0 then
-				total += #round.tagMany(actor, touched)
+				total += #round.tagMany(actor, touched, swing)
 				if token ~= generation then
 					break -- that was the last Hider
 				end
@@ -398,8 +402,8 @@ end
 -- The one way to attack, for people (through the remote) and bots alike.
 function WeaponService.attack(round: any, actor: Actor, roundId: any, attack: any, aim: any)
 	local root = ActorService.root(actor)
-	if not root or not round.canAct(actor, roundId) then
-		return
+	if not root or not round.canAct(actor, roundId) or MovementService.isGliding(actor.key) then
+		return -- nothing else during a Downward Smash
 	end
 	local context = round.context()
 	if attack == "Fire" and equipped == "Gun" then

@@ -1,10 +1,10 @@
 --!strict
--- What drops down under Challenges: two cards. HUDController fills them in.
+-- What drops down under Challenges: two cards, and a third for whoever has had the Great Samurai. HUDController fills them in.
 local Theme = require(script.Parent.Theme)
 
 local Challenges = {}
 
-export type Card = { state: TextLabel, button: TextButton, checks: { TextLabel } }
+export type Card = { frame: Frame, state: TextLabel, button: TextButton, checks: { TextLabel } }
 
 function Challenges.build(gui: Instance)
 	local panel = Theme.frame(gui, {
@@ -16,6 +16,17 @@ function Challenges.build(gui: Instance)
 		Visible = false,
 		ZIndex = 4,
 	})
+	local slide = Theme.make("ScrollingFrame", {
+		Name = "Cards",
+		Size = UDim2.fromScale(1, 1),
+		CanvasSize = UDim2.fromOffset(600, 0),
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		ScrollBarThickness = 0,
+		ScrollBarImageColor3 = Theme.brass,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = panel,
+	}) :: ScrollingFrame
 	local function card(
 		name: string,
 		x: number,
@@ -24,7 +35,7 @@ function Challenges.build(gui: Instance)
 		reward: string,
 		boxes: number
 	): Card
-		local frame = Theme.frame(panel, {
+		local frame = Theme.frame(slide, {
 			Name = name,
 			Position = UDim2.fromOffset(x, 8),
 			Size = UDim2.fromOffset(288, 260),
@@ -76,10 +87,19 @@ function Challenges.build(gui: Instance)
 			Size = UDim2.new(1, -20, 0, 48),
 			TextSize = 15,
 		})
-		return { state = state, button = button, checks = checks }
+		return { frame = frame, state = state, button = button, checks = checks }
 	end
 	return {
 		panel = panel,
+		slide = slide,
+		sword = card(
+			"Sword",
+			600,
+			"Black Sword Quest",
+			"As the Great Samurai, hit the Beast with your Charging Slash while you and another living player are both inside its circle. One a round. Rounds with bots don't count.",
+			"The black katana, yours for good: BLACK SLASH slows the Beast by half for 10 seconds.",
+			5
+		),
 		king = card(
 			"King",
 			8,

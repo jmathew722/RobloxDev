@@ -104,8 +104,22 @@ function ProfileService.perks(player: Player): { king: boolean?, skull: boolean?
 	}
 end
 
-local function send(player: Player)
+-- The Black Sword Quest is the account's: it stays when the role is traded away. A preview has everything.
+function ProfileService.hasBlackSword(player: Player): boolean
 	local profile = profiles[player]
+	return DevService.isPreviewing(player) or (profile ~= nil and profile.blackSword.unlocked)
+end
+
+-- What else is for sale for Robux, beside the game passes. ProductService fills this in.
+ProfileService.products = function(): { [string]: any }
+	return {}
+end
+
+local function send(player: Player)
+	local profile, passes = profiles[player], PassService.status(player)
+	for item, status in ProfileService.products() do
+		(passes :: any)[item] = status
+	end
 	NetworkService.send(NetNames.ProfileSnapshot, player, {
 		state = states[player] or "Loading",
 		lifetimeWins = if profile then profile.lifetimeWins else 0,
@@ -118,7 +132,11 @@ local function send(player: Player)
 		grants = if profile then profile.grants else {},
 		tradePending = profile ~= nil and profile.trade ~= nil,
 		saving = (pending[player.UserId] or 0) > 0,
-		passes = PassService.status(player),
+		quest = {
+			progress = if profile then profile.blackSword.progress else 0,
+			unlocked = if profile then profile.blackSword.unlocked else false,
+		},
+		passes = passes,
 	})
 end
 ProfileService.send = send
@@ -291,8 +309,16 @@ end
 
 ProfileService.insist = insist
 
+-- One point for the Black Sword Quest, once for this round however often it is tried.
+function ProfileService.questPoint(userId: number, roundId: string, done: () -> ())
+	local at = os.time()
+	insist(userId, function(latest)
+		return ProfileRules.questPoint(latest, roundId, at)
+	end, "Black Sword Quest", done)
+end
+
 -- One change to anybody's stored save, here or not, right now. Returns whether the store answered and what is
--- stored after it. For trades, which bring their own order and their own retries.
+-- stored after it. For trades and Robux receipts, which bring their own order and their own retries.
 function ProfileService.change(
 	userId: number,
 	change: (ProfileRules.Profile) -> ProfileRules.Profile?
@@ -311,7 +337,7 @@ function ProfileService.change(
 	end)
 	pending[userId] -= 1
 	if not ok then
-		warn(`[Profile] a trade could not be written for {userId}: {problem}`)
+		warn(`[Profile] a trade or receipt could not be written for {userId}: {problem}`)
 		return false, nil
 	end
 	local player = Players:GetPlayerByUserId(userId)
@@ -336,6 +362,7 @@ function ProfileService.isTradePending(player: Player): boolean
 	return profile ~= nil and profile.trade ~= nil
 end
 
+ProfileService.onProduct = function(_player: Player) end
 ProfileService.onTradePending = function(_id: string) end
 
 function ProfileService.beatKing(userId: number)
@@ -373,6 +400,15 @@ function ProfileService.testGrant(player: Player, skins: { [string]: any })
 		profile.copies, profile.grants =
 			Collection.grant(profile.copies, profile.grants, player.UserId, skin, origin)
 	end
+	memory[player.UserId] = profile
+	profiles[player], states[player] = table.clone(profile), "Ready"
+	send(player)
+end
+
+-- Studio tests only: any one change to what is stored, such as points of the Black Sword Quest.
+function ProfileService.testChange(player: Player, change: (ProfileRules.Profile) -> ProfileRules.Profile)
+	assert(RunService:IsStudio(), "test hook")
+	local profile = change(table.clone(profiles[player] or ProfileRules.fresh(player.UserId)))
 	memory[player.UserId] = profile
 	profiles[player], states[player] = table.clone(profile), "Ready"
 	send(player)
@@ -490,7 +526,18 @@ function ProfileService.start(canChange: (Player) -> boolean, changed: (Player) 
 		end
 	end)
 	NetworkService.on(NetNames.RequestPass, function(player: Player, skin: any, action: any)
-		if action == "Refresh" then
+		if type(skin) == "string" and ProfileService.products()[skin] then
+			local profile = profiles[player]
+			if
+				action == "Buy"
+				and canChange(player)
+				and profile
+				and not DevService.isPreviewing(player)
+				and not Collection.has(profile.copies, skin)
+			then
+				ProfileService.onProduct(player)
+			end
+		elseif action == "Refresh" then
 			PassService.refresh(player, skin)
 		elseif
 			action == "Buy"

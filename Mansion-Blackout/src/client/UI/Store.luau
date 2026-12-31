@@ -7,7 +7,14 @@ local Theme = require(script.Parent.Theme)
 
 local Store = {}
 
-export type Card = { frame: Frame, state: TextLabel, button: TextButton, item: Catalog.Item, slot: string }
+export type Card = {
+	frame: Frame,
+	state: TextLabel,
+	button: TextButton,
+	second: TextButton?,
+	item: Catalog.Item,
+	slot: string,
+}
 
 function Store.build(gui: Instance, size: Vector2)
 	local panel = Theme.frame(gui, {
@@ -122,7 +129,34 @@ function Store.build(gui: Instance, size: Vector2)
 				Size = UDim2.new(1, -10, 0, if taunt then 42 else 45),
 				TextSize = 14,
 			})
-			table.insert(cards, { frame = frame, state = state, button = button, item = item, slot = slot })
+			local second = if item.product
+				then Theme.button(frame, "", {
+					Name = "Robux",
+					Position = UDim2.new(0.5, 2, 1, -46),
+					Size = UDim2.new(0.5, -7, 0, 42),
+					TextSize = 12,
+				})
+				else nil
+			if item.legendary then
+				Theme.label(frame, "LEGENDARY", 11, {
+					Name = "Legendary",
+					Position = UDim2.fromOffset(8, 8),
+					Size = UDim2.fromOffset(78, 16),
+					Font = Enum.Font.GothamBold,
+					TextColor3 = Theme.ink,
+					BackgroundColor3 = Theme.brass,
+					BackgroundTransparency = 0,
+					ZIndex = 3,
+				})
+			end
+			table.insert(cards, {
+				frame = frame,
+				state = state,
+				button = button,
+				second = second,
+				item = item,
+				slot = slot,
+			})
 		end
 	end
 

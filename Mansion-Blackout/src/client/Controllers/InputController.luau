@@ -72,25 +72,28 @@ local function roles(buttons: { [string]: GuiButton })
 			RoleController.press(id)
 		end
 	end
-	-- "A" is the scream or the aim; "B" is whatever else this role does.
-	local function find(second: boolean): string?
+	-- "A" is the scream, the aim or the caltrops; "C" the Black Slash; "B" whatever else this role does.
+	local function find(slot: string): string?
 		for _, button in RoleController.buttons() do
-			if RoleController.isSecond(button.id) == second then
+			if RoleController.slotOf(button.id) == slot then
 				return button.id
 			end
 		end
 		return nil
 	end
 	action(role, "RoleA", { Enum.KeyCode.Q, Enum.KeyCode.ButtonL1 }, buttons.RoleA).Pressed:Connect(function()
-		press(find(true))
+		press(find("RoleA"))
 	end)
 	action(role, "RoleB", { Enum.KeyCode.E, Enum.KeyCode.ButtonR1 }, buttons.RoleB).Pressed:Connect(function()
-		press(find(false))
+		press(find("RoleB"))
+	end)
+	action(role, "RoleC", { Enum.KeyCode.R, Enum.KeyCode.ButtonY }, buttons.RoleC).Pressed:Connect(function()
+		press(find("RoleC"))
 	end)
 	-- The mouse does only what a mouse is for: hitting and throwing.
 	local click = action(role, "RoleClick", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 })
 	click.Pressed:Connect(function()
-		local id = find(false)
+		local id = find("RoleB")
 		if id == "Punch" or id == "Throw" then
 			press(id)
 		end

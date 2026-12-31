@@ -19,7 +19,9 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 | `Services/BurnService` | Furniture on fire: untouched, burning, gone. `BurnRules` lists what may burn |
 | `Logic/BotSkill` | How good a Bot and a ProBot are, and the ProBot's sets |
 | `Services/DestructionService` | The one way a wall or prop is destroyed, for Wallbreaker and fire alike |
-| `Services/AbilityService` | Wallbreaker: speed, cooldown, what gets hit |
+| `Services/AbilityService` | The Beast's one ability: which it is, Wallbreaker, and Downward Smash (landing, fall, who is caught) |
+| `Services/SamuraiService` | The Great Samurai: armour, Charging Slash, caltrops, Black Slash. `SamuraiRules` holds the rules |
+| `Services/ProductService` | Robux receipts for the Great Samurai: saved first, then granted |
 | `Services/TauntService` | Taunt Roles: scream, punch, syringes, Mini Beast alert, arming, Angel shield |
 | `Services/FieldService` | Self-Destruct and Flashbang: the rings, the slow, who is caught, who is told |
 | `Services/DuelService` | The King's Challenge: one person, one robot, a hall of its own |
@@ -35,13 +37,13 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 | `Services/AdminRoomService` | The Admin Room: code question, one-person permit, barrier, buttons |
 | `Services/NetworkService` | Remotes with rate limits |
 
-**Hider speed:** frozen (0) > Scream (32) > base (16). An Angel is moved by its own flight body on its player's device, inside the rooms of the map: `FlightRules.inside` asks the layout whether all the space round a point lies in open rooms, the client flies and films by it, and the server puts back a body that is outside.
+**Hider speed:** frozen (0) > Scream (38.4) > base (19.2). An Angel is moved by its own flight body on its player's device, inside the rooms of the map: `FlightRules.inside` asks the layout whether all the space round a point lies in open rooms, the client flies and films by it, and the server puts back a body that is outside.
 
 **Roles in a round:** a participant keeps its key and has a role (Seeker, Hider, Mini, Angel), a status and a revision. Every role action names the round, the revision and a rising sequence number; anything stale is dropped. Only Hiders count as living, so an Angel cannot keep a round going. `RoundMachine` alone decides knockout, conversion and the end of the round.
 
 **Swapped bodies:** when the server changes someone's body on purpose (Beast, Mini), `SpawnService` marks the old one as retired first, so losing it does not count as dying.
 
-**Speed priority:** staging or frozen (0) > Wallbreaker (34) > Boost (21.25) > base (17, Hiders 16). The highest one that applies is the speed. The Speed stat raises the Beast's base by up to 12.5%, and the other two scale with it. Inside a bomb ring the Beast then walks at four fifths of that, once.
+**Speed priority:** staging or frozen (0) > Wallbreaker (40.8) > Boost (25.5) > base (20.4, Hiders 19.2). The highest one that applies is the speed. The Speed stat raises the Beast's base by up to 12.5%, and the other two scale with it. Slows (bomb ring, caltrops, Black Slash) come after that: only the strongest counts, and each ends by itself.
 
 **Waiting for the house:** a player's own device moves their figure, so it would drop through floors that have not loaded there. `MovementService` holds each player where they start until their device reports the whole house (`MapController`), for 8 seconds at most.
 
@@ -69,6 +71,7 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 - `BulletController`, `EntryController`, `GemController` and `TradeController` draw bullets, entry arrows, catch effects and the trading table. `EyeButton` hides the lobby bar.
 - `ZoneController` draws the Dead Zone's ring for everyone and the Hider's own gauge.
 - `ViewmodelController` draws the Beast's own weapon and hand in a second picture over the outlines; `FlameStream` draws fire for the Beast, `EffectsController` for everyone else, and `BurnController` the burning furniture.
+- `SamuraiController` draws the armour, swords and slashes, never in the Beast's view. `HazardController` draws caltrops and the stomp in both worlds.
 - `PoseController` poses the Beast's joints on every client (punches, dash, flame) from attributes the server sets on the character. Looks only.
 - `HoldFireController` is the trigger on touch screens: it watches a thumb on the right half of the screen (`HoldRules`: held 0.14 s, one finger, not on a button) without taking the touch, so the camera and thumbstick keep working.
 - `CameraController` is the only code that moves the camera.
@@ -84,7 +87,7 @@ A round is played by actors: players (`H:<userId>`) and bots (`B:<n>`). The roun
 
 Store `MansionBlackout_PlayerProfiles_v2`, key `Player_<userId>` (the same records since V2, upgraded in place):
 
-`{schemaVersion = 6, lifetimeWins, trophies, hunterStats, ownedWeapons, ownedEarnedSkins, copies, grants, ownedTaunts, challenges, preferences, awardReceipts, purchaseReceipts, migratedFromVersion}`
+`{schemaVersion = 6, lifetimeWins, trophies, hunterStats, ownedWeapons, ownedEarnedSkins, copies, grants, ownedTaunts, ownedAbilities, blackSword, challenges, preferences, awardReceipts, purchaseReceipts, migratedFromVersion}`
 
 - A V5 record becomes V6 the first time it is saved: each skin it owns becomes one copy with its gemstone, once.
 - A V4 record is upgraded the first time it is saved, with everything kept and nothing granted.

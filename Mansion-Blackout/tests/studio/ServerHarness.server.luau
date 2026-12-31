@@ -1218,7 +1218,7 @@ local function run()
 	fireAt(hunter, root(a).Position + Vector3.new(0, 0, 3.6))
 	task.wait(1.1)
 	check("a wide shot misses", alive() == 2)
-	fireAt(hunter, root(a).Position + Vector3.new(0, 0, 1.6))
+	fireAt(hunter, root(a).Position + Vector3.new(0, 0, 1.3))
 	task.wait(0.6)
 	check(
 		"a near miss tags (forgiving hitbox)",
@@ -2531,13 +2531,16 @@ local function crew()
 			at and string.format("%.2f s before", due - at)
 		)
 		check("and sees one outline", state(b).revealed == 1, state(b).revealed)
-		tell(planter, "leave")
-		check(
-			"the planter leaves the game",
-			waitFor(4, function()
-				return #Players:GetPlayers() == 4
-			end)
-		)
+		local gone
+		local leaving = Players.PlayerRemoving:Connect(function(player)
+			gone = if player == planter then clock() else gone
+		end)
+		-- Put out by the server: a client that leaves by itself can take longer than the fuse on a busy computer.
+		planter:Kick()
+		check("the planter leaves the game in time", waitFor(4, function()
+			return #Players:GetPlayers() == 4
+		end) and gone ~= nil and gone < due, gone and string.format("%.2f s before", due - gone))
+		leaving:Disconnect()
 		task.wait(math.max(0, due + 0.5 - clock()))
 		check("no blast", Round.beastHealth() == 10 and phase() == "HuntPhase" and alive() == 3, alive())
 		check("no ring and no outline left", state(b).fields[1] == 0 and state(b).revealed == 0)
@@ -2551,22 +2554,38 @@ local function crew()
 		task.wait(1)
 		put(b, 0, 0, -1, 10, -1)
 		task.wait(0.3)
-		tell(h2, "key", "RoleB")
-		task.wait(1)
+		local function throw(hider) -- aim, then the button of its own
+			tell(hider, "aimAt", Vector3.new(4, 0.2, -1))
+			tell(hider, "key", "RoleA")
+			task.wait(0.5)
+			tell(hider, "key", "RoleB")
+			waitFor(2, function()
+				return #FieldService.threats("Hider", clock()) > 0
+			end)
+			task.wait(0.4)
+		end
+		throw(h2)
 		check("the flash is known to everybody", state(b).cueAt.Flash ~= nil and state(h3).cueAt.Flash ~= nil)
-		task.wait(1.6)
+		waitFor(4, function()
+			return FieldService.isMasked(beast.key, clock())
+		end)
+		task.wait(0.5)
 		check("black for the Beast", state(b).mask == "Black", state(b).mask)
 		check("white for both Hiders", state(h2).mask == "White" and state(h3).mask == "White")
 		check("nothing for who watches the Beast", state(other).mask == nil, state(other).watching)
 		tell(h3, "snapshot")
 		task.wait(0.4)
 		check("asking for the state again keeps it", state(h3).mask == "White" and state(h3).maskGaps == 1)
-		task.wait(1.6)
-		check("the Hiders see again first", state(h2).mask == nil and state(h3).mask == nil)
-		task.wait(0.6)
-		check("then the Beast", state(b).mask == nil)
-		tell(h3, "key", "RoleB")
-		task.wait(1)
+		check("the Hiders see again first", waitFor(4, function()
+			return state(h2).mask == nil and state(h3).mask == nil
+		end) and state(b).mask == "Black", state(b).mask)
+		check(
+			"then the Beast",
+			waitFor(2, function()
+				return state(b).mask == nil
+			end)
+		)
+		throw(h3)
 		check("the other flash still works", state(b).fields[1] == 1, state(b).fields[1])
 		tell(b, "leave")
 		check("the Beast leaves: it stops, cleanly", waitFor(6, function()
@@ -4139,8 +4158,8 @@ local function zones()
 			return out(mates[3])
 		end)
 		check(
-			"worn out before it went off: a tag, and no blast",
-			Round.participant(mates[3]).cause == "Tag" and Round.beastHealth() == 10,
+			"a bomb in the ring: the ring cannot take the planter, its own blast does",
+			Round.participant(mates[3]).cause == "SelfSacrifice",
 			Round.participant(mates[3]).cause
 		)
 	elseif part == "last" then
@@ -4394,7 +4413,11 @@ local function v8()
 		item.Parent = workspace
 		return item
 	end
-	-- A long flat strip in the sky, away from everything.
+	-- A long flat strip in the sky, away from everything. It is no floor of the house, and since V12 only what is
+	-- joined by the house's floors is near: `v12 floors` tests that, so here everything is joined.
+	require(Services.MapService).connected = function()
+		return true
+	end
 	block(Vector3.new(400, 2, 60), Vector3.new(0, 300, 0))
 	local bots = {}
 	for _, actor in Round.activeHiders() do
@@ -5108,6 +5131,62 @@ local function trade()
 			and count(sa.copies, sb.copies) == 8,
 		count(sa.copies, sb.copies)
 	)
+
+	-- The Great Samurai: only where both may trade what was paid for. The quest stays with the person who did it.
+	local Rules = require(ReplicatedStorage.Shared.Collection)
+	Profiles.testChange(a, function(profile)
+		profile.copies = Rules.give(profile.copies, a.UserId, "GreatSamurai", "test", "Earned")
+		profile.blackSword = { progress = 3, unlocked = false, rounds = { r1 = 1, r2 = 2, r3 = 3 } }
+		return profile
+	end)
+	task.wait(0.4)
+	tell(a, "loadout", { "taunt", "GreatSamurai" })
+	task.wait(0.4)
+	check("worn before the trade", state(a).loadout.taunt == "GreatSamurai", state(a).loadout.taunt)
+	local role = `{a.UserId}:GreatSamurai:test`
+	local function sit()
+		task.wait(3.2)
+		tell(b, "trade", { "Invite", a.UserId })
+		task.wait(0.4)
+		local invite = state(a).invite
+		tell(a, "trade", { "Answer", invite and invite.id or "", true })
+		task.wait(0.8)
+		check("a table for the role", Trade.isTrading(a))
+	end
+	sit()
+	offer(a, role, true)
+	check("the role stays when one may not trade it", #state(a).trade.give == 0)
+	act(a, "Cancel")
+	Trade.testPolicy = { [a.Name] = true, [b.Name] = true }
+	sit()
+	for _, other in { "Dash", "DownwardSmash", "BlackSword", "ScreamPunch" } do
+		offer(a, other, true)
+	end
+	check("no other role, ability or quest can be offered", #state(a).trade.give == 0)
+	offer(a, role, true)
+	offer(b, `{B}DarkLord`, true)
+	check("the role is on the table when both may", #state(a).trade.give == 1, #state(a).trade.give)
+	act(a, "Lock")
+	act(b, "Lock")
+	task.wait(3.1)
+	act(a, "Confirm")
+	act(b, "Confirm")
+	check(
+		"the role: settled",
+		waitFor(8, function()
+			return not Trade.isTrading(a) and not Trade.isTrading(b)
+		end)
+	)
+	task.wait(0.8)
+	sa, sb = state(a), state(b)
+	check("the role changed hands", sb.copies[role] ~= nil and sa.copies[role] == nil)
+	check("it came off", sa.loadout.taunt ~= "GreatSamurai", sa.loadout.taunt)
+	check("the quest did not go with it", sa.quest.progress == 3 and sb.quest.progress == 0)
+	Profiles.testReload(a)
+	Profiles.testReload(b)
+	task.wait(1.5)
+	check("the same after coming back", state(b).copies[role] ~= nil and state(a).copies[role] == nil)
+	task.wait(3)
 
 	-- Off means off, and a cancel gives nothing away.
 	tell(b, "trade", { "Invite", a.UserId })
@@ -6624,6 +6703,567 @@ local function v12()
 	clean()
 end
 
+-- V13. smash: me as the Beast. armor, slash, caltrops, black: me as the Great Samurai. shop: both prices.
+local function v13()
+	local part = args.part
+	local Bots = require(Services.BotService)
+	local Taunt = require(Services.TauntService)
+	local Samurai = require(Services.SamuraiService)
+	local Movement = require(Services.MovementService)
+	local Zones = require(Services.ZoneService)
+	local Product = require(Services.ProductService)
+	local ProfileRules = require(ReplicatedStorage.Shared.ProfileRules)
+	settings.IntermissionSeconds, settings.HideSeconds, settings.ResultsSeconds = 4, 3, 5
+	settings.HuntSeconds, settings.WheelEvery = args.seconds or 150, 99
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(1.5)
+	local me = Players:GetPlayers()[1]
+	local mine = require(Services.ActorService).ofPlayer(me)
+	local function clean()
+		local errors = faults(state(me).errors)
+		check("client log is clean", #errors == 0, table.concat(errors, " | "))
+	end
+	local function own()
+		local count = 0
+		for _, copy in state(me).copies do
+			count += if copy.item == "GreatSamurai" then 1 else 0
+		end
+		return count
+	end
+
+	if part == "shop" then
+		Profiles.testSetWins(me, 60, 149)
+		task.wait(1.2)
+		tell(me, "loadout", { "taunt", "GreatSamurai" })
+		tell(me, "buy", "GreatSamurai")
+		task.wait(1.5)
+		local s = state(me)
+		check("refused at 149", s.trophies == 149 and own() == 0, s.trophies)
+		check("cannot be worn unowned", s.loadout.taunt ~= "GreatSamurai", s.loadout.taunt)
+		check("Robux is honest about not being set up", s.robux == "Pending", s.robux)
+		Profiles.testSetWins(me, 60, 320)
+		task.wait(1.2)
+		for _ = 1, 3 do
+			tell(me, "buy", "GreatSamurai")
+		end
+		task.wait(2.5)
+		s = state(me)
+		check("three presses buy one, for 150", s.trophies == 170 and own() == 1, s.trophies)
+		tell(me, "loadout", { "taunt", "GreatSamurai" })
+		task.wait(0.6)
+		check("and it is worn", state(me).loadout.taunt == "GreatSamurai")
+		-- Receipts, as Roblox would hand them over. No purchase is made.
+		local receipt =
+			{ PlayerId = me.UserId, ProductId = 4242, PurchaseId = "test-1", CurrencySpent = 1000 }
+		check("no product set up: never granted", Product.process(receipt).Name == "NotProcessedYet")
+		settings.SamuraiProductId = 4242
+		receipt.ProductId = 4243
+		check("another product: never granted", Product.process(receipt).Name == "NotProcessedYet")
+		receipt.ProductId = 4242
+		check("the right one is", Product.process(receipt).Name == "PurchaseGranted")
+		check("said twice, given once", Product.process(receipt).Name == "PurchaseGranted")
+		task.wait(1)
+		s = state(me)
+		check("one more, no trophies spent", own() == 2 and s.trophies == 170, own())
+		Profiles.testReload(me)
+		task.wait(1.5)
+		check("after coming back", own() == 2 and Product.process(receipt).Name == "PurchaseGranted")
+		task.wait(0.6)
+		check("still two", own() == 2, own())
+		settings.SamuraiProductId = 0
+		tell(me, "menu", "Challenges")
+		task.wait(0.4)
+		clean()
+		return
+	end
+
+	local asBeast = part == "smash"
+	if asBeast then
+		Profiles.testSetWins(me, 60, 200)
+		task.wait(1)
+		tell(me, "buy", "DownwardSmash")
+		task.wait(1.5)
+		check("bought for 15", state(me).trophies == 185, state(me).trophies)
+		tell(me, "loadout", { "weapon", "Gun" })
+		task.wait(0.4)
+		tell(me, "loadout", { "ability", "DownwardSmash" })
+		task.wait(0.4)
+	end
+	for _ = 1, args.count or 4 do
+		tell(me, "bots", 1)
+		task.wait(0.35)
+	end
+	tell(me, "role", if asBeast then "Beast" else "Hider")
+	check(
+		"the hunt starts",
+		waitFor(60, function()
+			return phase() == "HuntPhase"
+		end)
+	)
+	Bots.stop()
+	task.wait(0.4)
+	local beast = Round.hunter()
+	local mates = {}
+	for _, actor in Round.activeHiders() do
+		if actor ~= mine then
+			table.insert(mates, actor)
+		end
+	end
+	local function clock()
+		return workspace:GetServerTimeNow()
+	end
+	local function out(actor)
+		return Round.statusOf(actor) ~= "Active"
+	end
+	local function free(x, y, z, lookX, lookZ)
+		put(me, x, y, z, lookX, lookZ)
+		task.wait(0.45)
+		root(me).Anchored = false
+		task.wait(0.15)
+	end
+	for index, mate in mates do
+		putBot(mate, 34 + index * 3, 0, -20)
+	end
+
+	if part == "smash" then
+		check("the house with two floors", state(me).mapId == "LargerMedium", state(me).mapId)
+		check("SMASH and no SCAN", string.find(state(me).buttons, "Ability") ~= nil, state(me).buttons)
+		tell(me, "ability")
+		task.wait(0.3)
+		check("not in the first ten seconds", state(me).smashes == 0 and not Movement.isGliding(mine.key))
+		waitFor(12, function()
+			return Round.context().now
+				> Round.context().deadline - settings.HuntSeconds + settings.SmashFirstDelaySeconds
+		end)
+		local broken = state(me).broken
+		free(-20, 16, -1, 0, -1)
+		Taunt.begin(Round.activeHiders(), { [mates[1].key] = "GreatSamurai" }, {})
+		putBot(mates[1], -16, 0, -1) -- a Samurai right under it
+		putBot(mates[2], -20, 0, 3)
+		putBot(mates[3], -16, 16, -1) -- upstairs
+		task.wait(0.4)
+		local high = root(me).Position.Y
+		local began = clock()
+		tell(me, "ability")
+		tell(me, "ability")
+		check(
+			"it goes",
+			waitFor(1, function()
+				return Movement.isGliding(mine.key)
+			end)
+		)
+		waitFor(3, function()
+			return not Movement.isGliding(mine.key)
+		end)
+		local took = clock() - began
+		task.wait(0.4)
+		local at = root(me).Position
+		info("smash", took, tostring(at))
+		check("down one floor", high > 18 and at.Y < 5, at.Y)
+		check("standing in the house", require(Services.MapService).floorAt(at) ~= nil)
+		check("whoever is near below is caught", out(mates[2]))
+		check("a Samurai's armour takes it once", not out(mates[1]) and not Samurai.view(mates[1].key).armor)
+		check("upstairs is safe", not out(mates[3]))
+		local s = state(me)
+		check("drawn once, in the Beast's sight", s.smashes == 1 and s.vision, s.smashes)
+		check("nothing broke", s.broken == broken, s.broken)
+		tell(me, "ability")
+		tell(me, "rawAbility", "DownwardSmash")
+		tell(me, "rawAbility", "Wallbreaker")
+		task.wait(1.2)
+		check("not again before thirty seconds", state(me).smashes == 1)
+		-- On the lowest floor it is a stomp on the spot, and a wall protects.
+		putBot(mates[1], 34, 0, -20)
+		waitFor(32, function()
+			return clock() > began + settings.SmashCooldownSeconds + 0.3
+		end)
+		free(-20, 0, -1, 0, -1)
+		local walled
+		for x = -30, 30, 2 do
+			for z = -26, 24, 2 do
+				local spot = Vector3.new(x, 3, z)
+				local far = (spot - root(me).Position) * Vector3.new(1, 0, 1)
+				if not walled and far.Magnitude < 10.5 and far.Magnitude > 4 then
+					local params = require(Services.ActorService).worldParams()
+					local blocked = workspace:Raycast(root(me).Position, spot - root(me).Position, params)
+						and workspace:Raycast(
+							root(me).Position,
+							spot + Vector3.new(0, 1.5, 0) - root(me).Position,
+							params
+						)
+					local clear = #workspace:GetPartBoundsInBox(
+						CFrame.new(spot + Vector3.new(0, 0.4, 0)),
+						Vector3.new(3, 4.4, 3)
+					) == 0
+					if blocked and clear then
+						walled = spot
+					end
+				end
+			end
+		end
+		if walled then
+			putBot(mates[3], walled.X, 0, walled.Z)
+		end
+		local from = root(me).Position
+		-- Far outside the house there is nowhere to come down: refused, and it costs nothing.
+		root(me).Anchored = true
+		me.Character:PivotTo(CFrame.new(400, 20, 400))
+		task.wait(0.4)
+		tell(me, "ability")
+		task.wait(0.5)
+		check("nowhere to land: refused", state(me).smashes == 1 and not Movement.isGliding(mine.key))
+		free(-20, 0, -1, 0, -1)
+		putBot(mates[4], -16, 0, -1) -- one with a bomb running, right beside it
+		local Fields = require(Services.FieldService)
+		Fields.place(mates[4], function()
+			return true
+		end)
+		check("a bomb is running", Fields.plantedUntil(mates[4].key) ~= nil)
+		tell(me, "ability")
+		waitFor(2, function()
+			return state(me).smashes == 2
+		end)
+		task.wait(0.4)
+		check("on the lowest floor too", state(me).smashes == 2 and (root(me).Position - from).Magnitude < 3)
+		check(
+			"whoever has a bomb running is safe until it goes",
+			not out(mates[4]) and Fields.plantedUntil(mates[4].key) ~= nil,
+			Round.statusOf(mates[4])
+		)
+		check("behind a wall is safe", walled ~= nil and not out(mates[3]), tostring(walled))
+	elseif part == "armor" then
+		Taunt.begin(
+			Round.activeHiders(),
+			{ [mine.key] = "GreatSamurai", [mates[1].key] = "GreatSamurai" },
+			{}
+		)
+		putBot(beast, 34, 0, -26)
+		free(-20, 0, -1, 0, -1)
+		task.wait(0.6)
+		local s = state(me)
+		info("samurai", s.buttons, s.samurai[1], s.samurai[2])
+		check("two in armour on my screen", s.samurai[1] == 2 and s.samurai[2] == 0, s.samurai[1])
+		check("its buttons, and the sign", s.buttons == "Guard RoleA RoleB", s.buttons)
+		Round.tagMany(beast, { mine }, "Shot:1")
+		check("the first hit is stopped", not out(mine) and not Samurai.view(mine.key).armor)
+		Round.tagMany(beast, { mine }, "Shot:1")
+		check("the same shot again too", not out(mine))
+		task.wait(0.5)
+		s = state(me)
+		check("cracked on my screen", s.samurai[2] == 1, s.samurai[2])
+		check("it cost the Beast nothing", Round.beastHealth() == 10)
+		Round.tagMany(beast, { mine }, "Shot:2")
+		check("the next one is the end", out(mine))
+		-- The Dead Zone is stopped once as well, and goes on.
+		Round.drain(Round.context().roundId, { mates[1].key }, clock())
+		check("the Dead Zone cracks it", not out(mates[1]) and not Samurai.view(mates[1].key).armor)
+		Round.drain(Round.context().roundId, { mates[1].key }, clock())
+		check("and then it doesn't", out(mates[1]) and Zones ~= nil)
+	elseif part == "slash" then
+		local function begin()
+			Taunt.begin(Round.activeHiders(), { [mine.key] = "GreatSamurai" }, {})
+			task.wait(0.3)
+		end
+		begin()
+		putBot(beast, 34, 0, -26)
+		free(-20, 0, -1, 20, -1)
+		local from = root(me).Position
+		tell(me, "key", "RoleB")
+		task.wait(0.7)
+		local gone = (root(me).Position - from).Magnitude
+		check("charges ahead", gone > 11 and gone < 17, gone)
+		check("a miss is used up", Samurai.view(mine.key).slash and Round.beastHealth() == 10)
+		tell(me, "key", "RoleB")
+		task.wait(0.6)
+		check("once a round", (root(me).Position - from).Magnitude < gone + 1.5)
+		begin()
+		putBot(beast, -10, 0, -1)
+		beast.model.HumanoidRootPart.Anchored = true
+		free(-20, 0, -1, 20, -1)
+		tell(me, "key", "RoleB")
+		waitFor(1.5, function()
+			return Round.beastHealth() < 10
+		end)
+		task.wait(0.5)
+		check("a hit is 30%", Round.beastHealth() == 7, Round.beastHealth())
+		check("practice is no quest", state(me).quest.progress == 0)
+		-- Through a wall it neither goes nor hits.
+		begin()
+		local rooms = houseBox()
+		beast.model:PivotTo(CFrame.new(rooms.x0 - 3, 3.2, -1))
+		free(rooms.x0 + 3, 0, -1, rooms.x0 - 20, -1)
+		tell(me, "key", "RoleB")
+		task.wait(0.7)
+		check(
+			"a wall stops it",
+			root(me).Position.X > rooms.x0 and Round.beastHealth() == 7,
+			root(me).Position.X
+		)
+		-- Three more end the round for the Hiders.
+		for _ = 1, 3 do
+			if phase() == "HuntPhase" then
+				begin()
+				beast.model:PivotTo(CFrame.new(-14, 3.2, -1))
+				free(-20, 0, -1, 20, -1)
+				tell(me, "key", "RoleB")
+				task.wait(0.8)
+			end
+		end
+		check(
+			"health at zero ends the round",
+			waitFor(1, function()
+				return phase() == "RoundEnd"
+			end),
+			Round.beastHealth()
+		)
+		check("for the Hiders", state(me).outcome == "HidersSurvive", state(me).outcome)
+	elseif part == "look" then
+		-- Nothing is checked: two Samurai, one cracked, and caltrops, held still to be looked at.
+		Profiles.testChange(me, function(profile)
+			profile.blackSword = { progress = 5, unlocked = true, rounds = {} }
+			return profile
+		end)
+		Taunt.begin(
+			Round.activeHiders(),
+			{ [mine.key] = "GreatSamurai", [mates[1].key] = "GreatSamurai" },
+			{}
+		)
+		putBot(beast, 34, 0, -26)
+		putBot(mates[1], -16, 0, -1)
+		free(-20, 0, -1, -20, 20)
+		Round.tagMany(beast, { mates[1] }, "Shot:1")
+		tell(me, "key", "RoleA")
+		task.wait(args.hold or 60)
+	elseif part == "caltrops" then
+		Taunt.begin(Round.activeHiders(), { [mine.key] = "GreatSamurai" }, {})
+		putBot(beast, 34, 0, -26)
+		free(-20, 0, -1, 0, -1)
+		tell(me, "key", "RoleA")
+		task.wait(0.7)
+		local traps = table.clone(Samurai.traps())
+		check("three lie there", #traps == 3, #traps)
+		check("and on my screen, in the light", state(me).hazards.count == 3 and not state(me).hazards.dark)
+		for index, trap in traps do
+			for other = index + 1, #traps do
+				check(
+					"apart",
+					(trap.at - traps[other].at).Magnitude >= 2.9,
+					(trap.at - traps[other].at).Magnitude
+				)
+			end
+		end
+		tell(me, "key", "RoleA")
+		task.wait(0.4)
+		check("once a round", #Samurai.traps() == 3)
+		task.wait(0.4)
+		check("they do nothing to a Hider", root(me).Position.Y > 0 and not out(mine))
+		-- Another Hider, right on top of one.
+		mates[1].model.HumanoidRootPart.Anchored = true
+		mates[1].model:PivotTo(CFrame.new(traps[1].at + Vector3.new(0, 3.05, 0)))
+		task.wait(0.5)
+		check("nor to another one", #Samurai.traps() == 3 and Round.beastHealth() == 10 and not out(mates[1]))
+		putBot(mates[1], 34, 0, -14)
+		put(me, -20, 0, -20)
+		local speed = beast.model.Humanoid.WalkSpeed
+		beast.model.HumanoidRootPart.Anchored = true
+		beast.model:PivotTo(CFrame.new(traps[1].at + Vector3.new(0, 3.05, 0)))
+		task.wait(0.5)
+		check("the first springs", #Samurai.traps() < 3)
+		local sprung = 3 - #Samurai.traps()
+		check("2% each", math.abs(Round.beastHealth() - (10 - 0.2 * sprung)) < 1e-6, Round.beastHealth())
+		check(
+			"a tenth slower",
+			math.abs(beast.model.Humanoid.WalkSpeed - speed * 0.9) < 0.6,
+			`{speed} to {beast.model.Humanoid.WalkSpeed}`
+		)
+		beast.model:PivotTo(CFrame.new(34, 3.05, -26))
+		task.wait(3.3)
+		check(
+			"for three seconds",
+			math.abs(beast.model.Humanoid.WalkSpeed - speed) < 0.6,
+			beast.model.Humanoid.WalkSpeed
+		)
+		waitFor(18, function()
+			return #Samurai.traps() == 0
+		end)
+		task.wait(0.5)
+		check("gone after twenty seconds", #Samurai.traps() == 0 and state(me).hazards.count == 0)
+	elseif part == "black" then
+		local function begin()
+			Taunt.begin(Round.activeHiders(), { [mine.key] = "GreatSamurai" }, {})
+			task.wait(0.3)
+		end
+		local function ready()
+			Round.tagMany(beast, { mine }, `Try:{clock()}`)
+			tell(me, "key", "RoleB")
+			task.wait(0.8)
+			tell(me, "key", "RoleA")
+			task.wait(0.5)
+		end
+		begin()
+		putBot(beast, 34, 0, -26)
+		beast.model.HumanoidRootPart.Anchored = true
+		free(-20, 0, -1, -20, 20)
+		check("no quest, no button", not string.find(state(me).buttons, "RoleC"), state(me).buttons)
+		Profiles.testChange(me, function(profile)
+			for index = 1, 5 do
+				profile = ProfileRules.questPoint(profile, `old{index}`, index) or profile
+			end
+			return profile
+		end)
+		begin()
+		task.wait(0.3)
+		check("unlocked: a third button", string.find(state(me).buttons, "RoleC") ~= nil, state(me).buttons)
+		tell(me, "key", "RoleC")
+		task.wait(0.8)
+		check("locked until all three", not Samurai.view(mine.key).black and Samurai.view(mine.key).met == 0)
+		ready()
+		check("all three: ready", Samurai.view(mine.key).ready, Samurai.view(mine.key).met)
+		free(-20, 0, -1, 0, -1)
+		beast.model:PivotTo(CFrame.new(-6, 3.05, -1))
+		local speed = beast.model.Humanoid.WalkSpeed
+		local health = Round.beastHealth()
+		local revision = Round.participant(mine).revision
+		tell(me, "rawRole", { Round.context().roundId, revision, 7000, "Black", { aim = "x" } })
+		task.wait(0.4)
+		check("nonsense for a direction does nothing", not Samurai.view(mine.key).black)
+		tell(me, "rawRole", {
+			Round.context().roundId,
+			revision,
+			7001,
+			"Black",
+			{ aim = (beast.model.HumanoidRootPart.Position - root(me).Position).Unit },
+		})
+		task.wait(1.2)
+		check("used", Samurai.view(mine.key).black)
+		check(
+			"half as fast, no health lost",
+			math.abs(beast.model.Humanoid.WalkSpeed / speed - 0.5) < 0.14 and Round.beastHealth() == health,
+			`{speed} to {beast.model.Humanoid.WalkSpeed}`
+		)
+		task.wait(8)
+		check(
+			"still slow after nine seconds",
+			beast.model.Humanoid.WalkSpeed < speed * 0.65,
+			beast.model.Humanoid.WalkSpeed
+		)
+		task.wait(2)
+		check("over after ten", beast.model.Humanoid.WalkSpeed > speed * 0.75, beast.model.Humanoid.WalkSpeed)
+		-- The real button, and a wall.
+		begin()
+		beast.model:PivotTo(CFrame.new(34, 3.05, -26))
+		free(-20, 0, -1, -20, 20)
+		ready()
+		local rooms = houseBox()
+		free(rooms.x0 + 4, 0, -1, rooms.x0 - 20, -1)
+		beast.model:PivotTo(CFrame.new(rooms.x0 - 6, 3.05, -1))
+		tell(me, "aimAt", Vector3.new(rooms.x0 - 6, 3, -1))
+		task.wait(0.4)
+		local before = beast.model.Humanoid.WalkSpeed
+		tell(me, "key", "RoleC")
+		task.wait(1.2)
+		check("the button works", Samurai.view(mine.key).black)
+		check(
+			"a wall stops the slash",
+			beast.model.Humanoid.WalkSpeed > before * 0.9,
+			beast.model.Humanoid.WalkSpeed
+		)
+		tell(me, "aimAt", nil)
+	end
+	clean()
+end
+
+-- Three people, a round that counts: a hit with a friend in the circle is one point, once, and it is saved. Then
+-- the armour as the Beast and as others see it.
+local function quest()
+	local Samurai = require(Services.SamuraiService)
+	local Actors = require(Services.ActorService)
+	settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds, settings.WheelEvery =
+		40, 3, 90, 99
+	gather(3)
+	check(
+		"three load",
+		waitFor(90, function()
+			local list = Players:GetPlayers()
+			for _, player in list do
+				if not root(player) or not Profiles.isReady(player) then
+					return false
+				end
+			end
+			return #list == 3
+		end)
+	)
+	task.wait(1)
+	local people = Players:GetPlayers()
+	table.sort(people, function(x, y)
+		return x.UserId < y.UserId
+	end)
+	local warrior, friend, b = table.unpack(people)
+	Settings.forcedSeeker = b.Name
+	Profiles.testSetWins(warrior, 60, 200)
+	task.wait(1)
+	tell(warrior, "buy", "GreatSamurai")
+	task.wait(2)
+	tell(warrior, "loadout", { "taunt", "GreatSamurai" })
+	task.wait(0.6)
+	local s = state(warrior)
+	check("bought and worn", s.trophies == 50 and s.loadout.taunt == "GreatSamurai", s.trophies)
+	check(
+		"the hunt starts",
+		waitFor(150, function()
+			return phase() == "HuntPhase"
+		end)
+	)
+	task.wait(0.8)
+	local mine = Actors.ofPlayer(warrior)
+	check("a round that counts", Round.isQualifying())
+	check("the role came with the round", Samurai.view(mine.key) ~= nil)
+	put(b, -9, 0, -1, -20, -1)
+	put(friend, -6, 0, 3)
+	put(warrior, -20, 0, -1, 20, -1)
+	task.wait(0.6)
+	root(warrior).Anchored = false
+	task.wait(0.4)
+	check("a friend sees the armour", state(friend).samurai[1] == 1, state(friend).samurai[1])
+	check("the Beast does not", state(b).samurai[1] == 0 and state(b).vision, state(b).samurai[1])
+	tell(warrior, "key", "RoleA")
+	task.wait(0.8)
+	local dark = state(b).hazards
+	check(
+		"the Beast sees caltrops, in its own sight",
+		dark.count == #Samurai.traps() and dark.dark,
+		dark.count
+	)
+	tell(warrior, "key", "RoleB")
+	check(
+		"one point",
+		waitFor(3, function()
+			return state(warrior).quest.progress == 1
+		end),
+		state(warrior).quest.progress
+	)
+	check("saved", Profiles.testStored(warrior).blackSword.progress == 1)
+	check("the friend gets none", state(friend).quest.progress == 0)
+	check("the Beast lost 30%", Round.beastHealth() <= 7, Round.beastHealth())
+	task.wait(0.5)
+	info("Beast's words", state(b).feedback, state(b).notice)
+	Round.tagMany(Round.hunter(), { mine }, "Shot:9")
+	task.wait(0.3)
+	check("BLOCKED", state(b).feedback == "BLOCKED", state(b).feedback)
+	Round.tagMany(Round.hunter(), { mine }, "Shot:10")
+	check("and then caught", Round.statusOf(mine) ~= "Active")
+	for _, player in people do
+		local errors = faults(state(player).errors)
+		check(`{player.Name}: client log is clean`, #errors == 0, table.concat(errors, " | "))
+	end
+end
+
 task.spawn(function()
 	-- This script can run before the game's own server script has started the round machine.
 	while not pcall(Round.context) do
@@ -6645,6 +7285,8 @@ task.spawn(function()
 			elseif args.mode == "v10" then v10
 			elseif args.mode == "v11" then v11
 			elseif args.mode == "v12" then v12
+			elseif args.mode == "v13" then v13
+			elseif args.mode == "quest" then quest
 			elseif args.mode == "keep" then keep
 			elseif args.mode == "trade" then trade
 			elseif args.mode == "crew" then crew

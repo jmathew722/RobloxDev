@@ -83,7 +83,10 @@ export type Profile = {
 	grants: Collection.Grants,
 	tradePending: boolean, -- a trade is still being settled: its items rest
 	saving: boolean,
-	passes: { [string]: { status: "Unavailable" | "Unknown" | "NotOwned" | "Owned", price: number? } },
+	quest: { progress: number, unlocked: boolean }, -- the Black Sword Quest
+	passes: {
+		[string]: { status: "Pending" | "Unavailable" | "Unknown" | "NotOwned" | "Owned", price: number? },
+	},
 }
 
 -- What a finished round really gave this player, sent once it is safely saved.
@@ -115,7 +118,7 @@ export type ScanStart = {
 	targets: { ScanTarget },
 }
 
-export type AttackId = "Fire" | "Dash" | "RoomSweep" | "Contact"
+export type AttackId = "Fire" | "Dash" | "RoomSweep" | "Contact" | "Flame" | "Smash"
 export type AttackFeedback = {
 	roundId: string,
 	sequence: number,
@@ -125,6 +128,15 @@ export type AttackFeedback = {
 	nextShotAt: number,
 	nextDashAt: number,
 	nextSweepAt: number,
+}
+
+-- A caltrop on the floor, for everybody in the round. It never says whose it is.
+export type HazardState = {
+	roundId: string,
+	id: number,
+	at: Vector3,
+	untilAt: number,
+	state: "Placed" | "Sprung" | "Gone",
 }
 
 export type Spectating = { roundId: string, targetKey: string?, role: PlayerRole?, name: string? }
@@ -166,6 +178,16 @@ export type RoleState = {
 	flashSpent: boolean,
 	burstReadyAt: number, -- Dash
 	flight: string, -- an Angel's NORMAL or SLOW
+	-- The Great Samurai: what is left, what is used, and how many of the black blade's three conditions are met.
+	samurai: {
+		armor: boolean,
+		slash: boolean,
+		caltrops: boolean,
+		black: boolean,
+		sword: boolean,
+		met: number,
+		ready: boolean,
+	}?,
 	note: string?,
 }
 

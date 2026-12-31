@@ -47,6 +47,12 @@ Manifest.cues = {
 	Blast = { id = 9119421599, volume = 0.8, speed = 0.5 },
 	FlashSet = { id = SONAR, volume = 0.45, speed = 1.45 },
 	FlashPop = { id = 9119421596, volume = 0.5, speed = 1.6 },
+	Katana = { id = 9119421596, volume = 0.55, speed = 2.8 }, -- the Samurai's sword leaves the sheath
+	ArmorCrack = { id = 9119421599, volume = 0.65, speed = 2.6 },
+	Caltrop = { id = SONAR, volume = 0.45, speed = 3.2 },
+	BlackSlash = { id = 9119421596, volume = 0.6, speed = 0.9 },
+	BlackHit = { id = 9119421599, volume = 0.65, speed = 0.7 },
+	Stomp = { id = 9119421599, volume = 0.85, speed = 0.8 }, -- a Downward Smash lands
 	Fizzle = { id = 9119421596, volume = 0.3, speed = 0.8 },
 	RobotAim = { id = 136924498052589, volume = 0.25, stop = 0.4 },
 	Countdown = { id = 136924498052589, volume = 0.3, stop = 2.9 }, -- beeps at 0, 1 and 2 s

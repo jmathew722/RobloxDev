@@ -147,6 +147,39 @@ return {
 	FlashBlackSeconds = 3.5, -- the Beast
 	FlashWhiteSeconds = 3, -- everyone else, the thrower included
 
+	-- Downward Smash (Beast): down through the floors to the bottom of the house, and a stomp.
+	SmashSeconds = 0.6, -- from the button to the stomp: the warning, and the fall
+	SmashRadius = 12,
+	SmashCooldownSeconds = 30,
+	SmashFirstDelaySeconds = 10,
+	SmashSearch = 10, -- how far beside the spot straight below a landing may be
+
+	-- The Great Samurai (Hiders). Every part of the kit once a round.
+	SamuraiTrophies = 150,
+	SamuraiRobux = 1000, -- what the developer product must cost; any other price keeps it off the shelf
+	SamuraiProductId = 0, -- 0: not set up, and the shop says so
+	ArmorContactSeconds = 1, -- the Fist touches without end: for this long it is one hit
+	SlashDistance = 14,
+	SlashSeconds = 0.35,
+	SlashReach = 5,
+	SlashVertical = 4.5,
+	SlashShare = 0.3, -- of the Beast's full health
+	CaltropCount = 3,
+	CaltropReach = 5, -- from the thrower
+	CaltropApart = 3,
+	CaltropRadius = 2,
+	CaltropSeconds = 20,
+	CaltropShare = 0.02,
+	CaltropSlow = 0.9, -- of whatever the Beast could otherwise walk at
+	CaltropSlowSeconds = 3,
+	BlackDrawSeconds = 0.3,
+	BlackRange = 25,
+	BlackSpeed = 55,
+	BlackRadius = 2.5,
+	BlackVertical = 3.5,
+	BlackSlow = 0.5,
+	BlackSlowSeconds = 10,
+
 	HoldFireSeconds = 0.14, -- touch: a shorter touch on the right half only looks around
 
 	-- The two challenges.

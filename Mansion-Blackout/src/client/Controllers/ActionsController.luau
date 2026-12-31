@@ -25,6 +25,8 @@ local KEYS: { [string]: { string } } = {
 	Ability = { "R", "Y" },
 	RoleA = { "Q", "LB" },
 	RoleB = { "E", "RB" },
+	RoleC = { "R", "Y" },
+	Guard = { "", "" }, -- a sign, never pressed
 	Rise = { "Space", "A" },
 	Sink = { "C", "B" },
 	Slow = { "Shift", "LT" },
@@ -37,6 +39,8 @@ local PHONE: { [string]: { number } } = {
 	Ability = { -306, -62 }, -- beside Fire, clear of the crosshair
 	RoleB = { -210, -62 },
 	RoleA = { -176, -164 },
+	RoleC = { -306, -62 },
+	Guard = { -272, -164 },
 	Rise = { -64, -200 },
 	Sink = { -176, -164 },
 	Slow = { -306, -62 },
@@ -48,6 +52,8 @@ local TABLET: { [string]: { number } } = {
 	Ability = { -360, -150 },
 	RoleB = { -250, -90 },
 	RoleA = { -240, -210 },
+	RoleC = { -360, -90 },
+	Guard = { -350, -210 },
 	Rise = { -110, -300 },
 	Sink = { -240, -210 },
 	Slow = { -360, -90 },
@@ -93,6 +99,8 @@ local function beastLooks(): { [string]: ActionButton.Look }
 	end
 	if loadout.ability == "Scan" then
 		looks.Scan = timed("SCAN", ScanController.nextScanAt, Config.ScanCooldownSeconds)
+	elseif loadout.ability == "DownwardSmash" then
+		looks.Ability = timed("SMASH", AbilityController.nextAt, Config.SmashCooldownSeconds)
 	elseif loadout.ability == "Wallbreaker" then
 		local left = AbilityController.activeUntil - ClientState.now()
 		if left > 0 then
@@ -128,7 +136,17 @@ local function roleLooks(): { [string]: ActionButton.Look }
 		end
 		look.enabled = look.enabled and item.enabled
 		look.pips, look.pipsOf = item.pips, item.pipsOf
-		looks[if RoleController.isSecond(item.id) then "RoleA" else "RoleB"] = look
+		looks[RoleController.slotOf(item.id)] = look
+	end
+	local armor = RoleController.armor()
+	if armor ~= nil then
+		looks.Guard = {
+			text = if armor then "ARMOR" else "CRACKED",
+			key = "",
+			ring = if armor then 1 else 0,
+			ringColor = Theme.brass,
+			enabled = armor,
+		}
 	end
 	local function plain(text: string, lit: boolean): ActionButton.Look
 		return {

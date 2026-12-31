@@ -28,13 +28,13 @@ One item per slot, chosen in the lobby. It applies when you are the Beast. Lifet
 
 | Slot | Items |
 |---|---|
-| Weapon | Blaster (free, one shot a second that takes time to arrive), Scythe (3 wins: dash through Hiders, sweep a room), Fist (10 wins: touch to tag, no button), Flamethrower (35 trophies: hold 2 s to charge, up to 7 s of flame that burns furniture away, let go to charge again), Flash Step (10 trophies: 1.5x speed, walk through inner walls and see the house more clearly, but no attack) |
+| Weapon | Blaster (free, one shot a second that takes time to arrive), Scythe (3 wins: dash through Hiders, sweep a room), Fist (10 wins: touch to tag, no button), Flamethrower (35 trophies: hold 2 s to charge, up to 7 s of flame that burns furniture away, let go to charge again), Flash Step (10 trophies: 1.5x speed, walk through inner walls and furniture and see the house more clearly, but no attack) |
 | B Circle | Boost (free), Freeze (5 wins: whoever enters is held for 2 seconds), Dead Zone (20 trophies: wears down everyone inside; 7 seconds from full health, 4 with Flash Step) |
-| Ability | Wallbreaker (7 wins: 5 seconds at double speed, smashing inner walls and furniture until the round ends) |
+| Ability (one a round) | Scan (free: shows every Hider for a moment), Wallbreaker (7 wins: 5 seconds at double speed, smashing everything breakable in the way until the round ends), Downward Smash (15 trophies: drop to the lowest floor and catch whoever is within 12 studs with no wall between; every 30 seconds) |
 | Skin | Regular, Fire (10 trophies, once), Ice and Electric (Roblox game pass, or won), Dark Lord (30 trophies). Looks only |
 | Gemstone | What is seen when the Beast catches somebody. Fire, Freeze, Plasma Matter and Red Crystal come with their skins; wear any with any |
 
-**Trade:** two people in the lobby can swap skins and gemstones, except the two plain ones. Both have to lock and then confirm the same table.
+**Trade:** two people in the lobby can swap skins, gemstones (except the two plain ones) and the Great Samurai. The Samurai needs Roblox to allow paid-item trading for both. Both have to lock and then confirm the same table.
 
 ### Taunt Roles, for when you hide
 
@@ -46,13 +46,16 @@ Bought once with trophies, one per round. Dash is free.
 | Shout & Slap | 5 | SCREAM: double speed for 4 seconds, but the Beast sees you for 3. PUNCH: five each a round; within 5 studs they find the Beast by themselves, whichever way you look |
 | Angel | 10 | ARM near the Beast; if it tags you within 15 seconds you return as a flying Angel who can shield a Hider for 5 seconds. It flies through inner walls and furniture but never leaves the mansion |
 | Beast Cell Extractor | 40 | Throw syringes. The first to land three becomes the Mini Beast, changes sides and can point out the nearest Hider |
-| Self-Destruct | 15 | Stand still for 5 seconds, then blow up: half the Beast's health, and everyone unprotected within 18 studs, you too. The Beast is slowed nearby and sees you for the last 3 seconds. One per round for the team |
-| Flashbang | 10 | Goes off after 2 seconds: the Beast within 26 studs sees nothing for 3.5 seconds, everyone else white for 3 |
+| Self-Destruct | 15 | Nothing can catch you for 5 seconds, then you blow up: half the Beast's health, and everyone unprotected within 18 studs, you too. The Beast is slowed nearby and sees you for the last 3 seconds. One per round for the team |
+| Flashbang | 10 | AIM, then THROW, up to 35 studs. Goes off after 2 seconds: the Beast within 26 studs sees nothing for 3.5 seconds, everyone else white for 3 |
+| **The Great Samurai** (Legendary) | 150, or 1000 Robux once that is set up | Armour that stops one hit. Once a round each: a CHARGING SLASH (14 studs, 30% of the Beast's health) and three CALTROPS (2% each, and the Beast a tenth slower for 3 seconds). With the Black Sword Quest done, a BLACK SLASH once all three are used: the Beast half as fast for 10 seconds |
 
 ### Challenges
 
 - **King's Challenge:** a solo duel, punches only, against a robot Beast. Winning gives King's Foot: +1 trophy for every finished round you start as a Hider.
 - **Call of the Wild:** start it, then win three full rounds in a row. Winning gives Skull: every hit area is 10% wider.
+
+- **Black Sword Quest** (for the Great Samurai): in five rounds that count, hit the Beast with the Charging Slash while you and another player are both in its circle. The black katana stays with your account.
 
 **Stats:** Speed, Visibility and Hitbox, five steps each at 5 trophies a step. Small boosts for the Beast only.
 
@@ -61,12 +64,13 @@ Bought once with trophies, one per round. Dash is free.
 | Action | Keyboard and mouse | Gamepad | Touch |
 |---|---|---|---|
 | Fire or flame (hold) | Left click | RT | Hold the right side of the screen; drag to aim. A short touch only looks |
-| Dash | Left click | RT | DASH |
+| Dash | Left click, one press each | RT | DASH |
 | Scan | Q | LB | SCAN |
 | Room sweep (Scythe) | E | RB | SWEEP |
-| Wallbreaker | R | Y | BREAK |
+| Wallbreaker, Downward Smash | R | Y | BREAK, SMASH |
+| Samurai: caltrops, slash, black slash | Q, E, R | LB, RB, Y | CALTROPS, SLASH, BLACK SLASH |
 | Scream | Q | LB | SCREAM |
-| Punch, throw, arm, protect, alert, plant, flash | E or left click | RB or RT | the lower button |
+| Punch, throw (syringe or flash), arm, protect, alert, plant | E or left click | RB or RT | the lower button |
 | Cancel a throw | X | B | CANCEL |
 | Angel: up, down, slow (tap on, tap off) | Space, C, Shift | A, B, LT | UP, DOWN, SLOW |
 | Spectate: previous, next, leave | Left, Right, Backspace | D-pad, B | buttons |

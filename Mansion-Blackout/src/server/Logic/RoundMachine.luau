@@ -73,7 +73,8 @@ export type Deps = {
 	newId: () -> string,
 	readyIds: () -> { string }, -- people first, then bots
 	perks: ((id: string) -> Perks)?,
-	verdict: ((id: string, at: number?) -> string)?, -- "Protected", "Angel" or "Eliminated", for a confirmed hit
+	-- "Protected", "Blocked", "Angel" or "Eliminated". Asked once for each confirmed hit: it may use something up.
+	verdict: ((id: string, at: number?, attack: string?) -> string)?,
 	closing: (() -> boolean)?, -- the server is shutting down: nobody is quitting
 	hooks: Hooks,
 }
@@ -422,7 +423,8 @@ function RoundMachine.tagMany(
 	self: RoundMachine,
 	roundId: string,
 	seekerId: string,
-	targetIds: { string }
+	targetIds: { string },
+	attack: string? -- the same for every touch of one swing
 ): { string }
 	local tagged = {}
 	if not open(self, roundId) or seekerId ~= self.seekerId then
@@ -432,7 +434,7 @@ function RoundMachine.tagMany(
 		if not RoundMachine.isActive(self, id, "Hider") then
 			continue
 		end
-		local verdict = if self.deps.verdict then self.deps.verdict(id) else "Eliminated"
+		local verdict = if self.deps.verdict then self.deps.verdict(id, nil, attack) else "Eliminated"
 		if
 			(verdict == "Angel" and transform(self, id, "Angel", "Tag"))
 			or (verdict == "Eliminated" and takeOut(self, id, "Eliminated"))
@@ -488,7 +490,38 @@ function RoundMachine.punch(self: RoundMachine, roundId: string, id: string): bo
 		return false
 	end
 	participant.punches += 1
-	self.beastHealth -= 1
+	self.beastHealth = math.max(0, self.beastHealth - 1)
+	self.revision += 1
+	if self.beastHealth == 0 then
+		finish(self, "HidersSurvive", "The Beast was knocked out.", true)
+	end
+	return true
+end
+
+-- Something other than a palm hurts the Beast: `share` of its full health. `living`: only while whoever did it is
+-- still a Hider in the round. Without it a trap goes on working for one who was caught, never for one who left.
+function RoundMachine.wound(
+	self: RoundMachine,
+	roundId: string,
+	id: string,
+	share: number,
+	living: boolean
+): boolean
+	if not open(self, roundId) or self.beastHealth <= 0 then
+		return false
+	end
+	local participant = self.participants[id]
+	if
+		not participant
+		or participant.left
+		or participant.initialRole ~= "Hider"
+		or (living and not RoundMachine.isActive(self, id, "Hider"))
+	then
+		return false
+	end
+	-- Kept to thousandths, so that ten small wounds are exactly ten small wounds.
+	local left = self.beastHealth - self.deps.config.BeastHealth * share
+	self.beastHealth = math.max(0, math.floor(left * 1000 + 0.5) / 1000)
 	self.revision += 1
 	if self.beastHealth == 0 then
 		finish(self, "HidersSurvive", "The Beast was knocked out.", true)

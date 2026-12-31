@@ -12,6 +12,7 @@ local DuelService = require(script.Parent.DuelService)
 local RoundRules = require(Shared.RoundRules)
 local Outfits = require(Shared.Outfits)
 local RewardRules = require(Shared.RewardRules)
+local SamuraiRules = require(Shared.SamuraiRules)
 local StatsRules = require(Shared.StatsRules)
 local WheelRules = require(Shared.WheelRules)
 local RoundMachine = require(script.Parent.Parent.Logic.RoundMachine)
@@ -38,6 +39,7 @@ local DetectionService = require(script.Parent.DetectionService)
 local FlashStepService = require(script.Parent.FlashStepService)
 local ZoneService = require(script.Parent.ZoneService)
 local ZoneRules = require(Shared.ZoneRules)
+local ProductService = require(script.Parent.ProductService)
 local ProximityService = require(script.Parent.ProximityService)
 local SpectatorService = require(script.Parent.SpectatorService)
 local Settings = require(script.Parent.Settings)
@@ -376,8 +378,8 @@ function RoundService.init()
 			local actor = ActorService.get(key)
 			return if actor and actor.player then ProfileService.perks(actor.player) else {}
 		end,
-		verdict = function(key, at)
-			return TauntService.verdict(key, at or now())
+		verdict = function(key, at, attack)
+			return TauntService.verdict(key, at or now(), attack)
 		end,
 		closing = function()
 			return closing
@@ -582,6 +584,11 @@ function RoundService.start()
 		ProfileService.send(player)
 		refresh()
 	end)
+	ProfileService.products = function()
+		return { [SamuraiRules.ID] = ProductService.status() }
+	end
+	ProfileService.onProduct = ProductService.prompt
+	ProductService.start(ProfileService.send)
 	MovementService.start()
 	BulletService.start()
 	WeaponService.start(RoundService, SpectatorService.all)
@@ -759,16 +766,26 @@ function RoundService.punch(roundId: string, actor: Actor): boolean
 	return machine:punch(roundId, actor.key)
 end
 
+function RoundService.wound(roundId: string, actor: Actor, share: number, living: boolean): boolean
+	return machine:wound(roundId, actor.key, share, living)
+end
+
+-- Only in these does anything count for good.
+function RoundService.isQualifying(): boolean
+	return machine.mode == "Qualifying"
+end
+
 function RoundService.convert(roundId: string, actor: Actor): boolean
 	return machine:convert(roundId, actor.key)
 end
 
-function RoundService.tagMany(beast: Actor, targets: { Actor }): { string }
+-- `attack` names the swing, for one that can touch the same Hider again and again.
+function RoundService.tagMany(beast: Actor, targets: { Actor }, attack: string?): { string }
 	local keys = {}
 	for _, target in targets do
 		table.insert(keys, target.key)
 	end
-	return machine:tagMany(machine.roundId, beast.key, keys)
+	return machine:tagMany(machine.roundId, beast.key, keys, attack)
 end
 
 return RoundService

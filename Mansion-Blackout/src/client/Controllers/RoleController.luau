@@ -91,8 +91,31 @@ function RoleController.range(): number
 end
 
 -- The buttons that sit apart from the main one, on their own key.
-function RoleController.isSecond(id: string): boolean
-	return id == "Scream" or id == "Aim"
+local SLOTS: { [string]: string } = { Scream = "RoleA", Aim = "RoleA", Caltrops = "RoleA", Black = "RoleC" }
+function RoleController.slotOf(id: string): string
+	return SLOTS[id] or "RoleB"
+end
+
+-- A Samurai's armour: whole, cracked, or not a Samurai at all.
+function RoleController.armor(): boolean?
+	local state = current()
+	return if state and state.role == "Hider" and state.samurai then state.samurai.armor else nil
+end
+
+-- Where the middle of the screen is, seen from the player's own body.
+local function aimed(range: number): Vector3?
+	local camera, character = workspace.CurrentCamera, Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not camera or not root or not root:IsA("BasePart") then
+		return nil
+	end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { character :: Instance }
+	local ahead, at = camera.CFrame.LookVector, camera.CFrame.Position
+	local begin = at + ahead * (at - root.Position).Magnitude
+	local hit = workspace:Raycast(begin, ahead * range, params)
+	local offset = (if hit then hit.Position else begin + ahead * range) - root.Position
+	return if offset.Magnitude > 2 then offset.Unit else ahead
 end
 
 -- Which way a throw goes: an arc that lands on whatever the middle of the screen is on. Also where the
@@ -212,6 +235,22 @@ function RoleController.buttons(): { Button }
 		plant.activeUntil, plant.activeLength = state.plantedUntil, Config.BombFuseSeconds
 		plant.enabled = not state.bombSpent
 		return { plant }
+	elseif state.samurai then
+		local kit = state.samurai
+		local function once(id: string, text: string, spent: boolean): Button
+			local item = button(id, if spent then "USED" else text, 0, 1)
+			item.enabled = not spent
+			return item
+		end
+		local list = { once("Caltrops", "CALTROPS", kit.caltrops), once("Slash", "SLASH", kit.slash) }
+		if kit.sword then
+			-- Three dots: armour cracked, slash used, caltrops thrown.
+			local black = once("Black", if kit.ready then "BLACK\nSLASH" else "LOCKED", kit.black)
+			black.enabled = kit.ready
+			black.pips, black.pipsOf = kit.met, 3
+			table.insert(list, black)
+		end
+		return list
 	elseif state.taunt == "Dash" then
 		return { button("Burst", "DASH", state.burstReadyAt, Config.BurstCooldownSeconds) }
 	elseif state.taunt == "Flashbang" then
@@ -265,6 +304,14 @@ function RoleController.press(id: string)
 			return
 		end
 		send(if RoleController.isAiming() then "Cancel" else "Aim")
+	elseif id == "Black" then
+		local kit = state and state.samurai
+		local direction = aimed(Config.BlackRange)
+		if kit and kit.ready and direction then
+			send(id, { aim = direction })
+		elseif kit and not kit.black and RoleController.onNote then
+			RoleController.onNote("First: lose your armour, use SLASH and throw CALTROPS.")
+		end
 	elseif id == "Throw" then
 		local _, direction = RoleController.aim()
 		if state and direction and RoleController.isAiming() then

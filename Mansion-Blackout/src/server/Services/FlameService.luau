@@ -131,7 +131,9 @@ function FlameService.trigger(round: any, actor: Actor, roundId: any, press: any
 			current.aim = Vector3.new(x, y, z)
 		end
 	end
-	local allowed = current.aim ~= nil and not MovementService.isBreaking(actor.key)
+	local allowed = current.aim ~= nil
+		and not MovementService.isBreaking(actor.key)
+		and not MovementService.isGliding(actor.key)
 	local refused = held and not allowed and press > current.flame.press -- their screen already shows a charge
 	if FlameRules.input(config, current.flame, round.context().now, press, held, allowed) or refused then
 		reset(current)
@@ -208,7 +210,7 @@ local function burn(round: any, current: Session, dt: number)
 
 	-- Last, because tagging everyone ends the round and clears this session.
 	if #done > 0 then
-		local tagged = #round.tagMany(actor, done)
+		local tagged = #round.tagMany(actor, done, `Flame:{current.burst}`)
 		if tagged > 0 then
 			WeaponService.report(actor, current.roundId, "Flame", tagged)
 		end

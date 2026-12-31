@@ -162,6 +162,7 @@ end
 local ABILITY_READY: { [string]: string } = {
 	Scan = "Your scan is ready.",
 	Wallbreaker = `Wallbreaker is ready in {Config.WallbreakerFirstDelaySeconds} seconds.`,
+	DownwardSmash = `Downward Smash is ready in {Config.SmashFirstDelaySeconds} seconds.`,
 }
 
 local HARMLESS = "This loadout has no damaging attack. Equip Dead Zone or switch weapons."
@@ -199,6 +200,7 @@ local TAUNT_HELP: { [string]: string } = {
 	Angel = "Get near the Beast and press ARM. If it tags you within 15 seconds, you come back as a flying protector.",
 	SelfDestruct = `BLAST roots you for {Config.BombFuseSeconds} seconds. Nothing can hurt or stop you until it explodes. Then you die, a Beast in the ring loses half its full health, and teammates in it die too. It slows the Beast, who sees you for the last {Config.BombWarnSeconds} seconds. One use for the whole team.`,
 	Flashbang = `AIM shows where it will land, THROW throws it up to {Config.FlashRange} studs. It goes off {Config.FlashFuseSeconds} seconds after it lands. In the double ring, the Beast sees black for {Config.FlashBlackSeconds} seconds and everyone else, you too, sees white for {Config.FlashWhiteSeconds}. One each per round.`,
+	GreatSamurai = `Your ARMOR stops one hit. Once each: SLASH charges {Config.SlashDistance} studs and takes 30% of the Beast's health; CALTROPS drops three traps that hurt and slow only the Beast. After the Black Sword Quest: BLACK SLASH, once all three are used up.`,
 	Extractor = "AIM shows where a throw would land and THROW throws it. AIM again puts it away. Land 3 syringes on the Beast first and you become the Mini Beast.",
 }
 
@@ -423,6 +425,24 @@ function HUDController.refreshStore()
 		then
 			state = "Replaces your current role."
 		end
+		-- Two ways to buy: trophies on the left, Robux on the right.
+		local second = card.second
+		if second then
+			local offered = not owned and not equipped
+			second.Visible = offered
+			card.button.Size = UDim2.new(if offered then 0.5 else 1, if offered then -7 else -10, 0, 42)
+			if offered then
+				local product = profile.passes[item.id]
+				local on = product ~= nil and product.status == "NotOwned" and profile.state == "Ready"
+				action = if buying then "Working..." else `{item.trophies} trophies`
+				second.Text = if product and product.status == "Pending"
+					then "Robux:\nnot set up yet"
+					elseif on then `{product.price} Robux`
+					else "Robux:\nunavailable"
+				second.Active, second.AutoButtonColor = on, on
+				second.TextTransparency = if on then 0 else 0.4
+			end
+		end
 		if Collection.kindOf(item.id) then
 			local all, free = 0, Collection.count(profile.copies, item.id)
 			for _, copy in profile.copies do
@@ -464,6 +484,19 @@ function HUDController.refreshStore()
 		else "Activate"
 	cards.wild.button.TextTransparency = if startable then 0 else 0.4
 	cards.wild.button.AutoButtonColor = startable
+
+	local quest = profile.quest
+	local sword = quest.unlocked or profile.owned.preview
+	local known = Catalog.isOwned("taunt", "GreatSamurai", profile.owned) or quest.progress > 0
+	ui.challenges.slide.CanvasSize = UDim2.fromOffset(if known then 904 else 600, 0)
+	ui.challenges.slide.ScrollBarThickness = if known then 6 else 0
+	cards.sword.frame.Visible = known
+	for index, check in cards.sword.checks do
+		check.Text = if index <= quest.progress or sword then "✓" else ""
+	end
+	cards.sword.button.Text = if sword
+		then "Black katana unlocked"
+		else `Hits that counted: {quest.progress}/5`
 
 	local stats: StatsRules.Stats = if profile.owned.preview then StatsRules.max() else profile.stats
 	local panel = ui.stats
@@ -528,8 +561,11 @@ local function pressCard(card: any)
 	elseif item.trophies then
 		local store = HUDController.ui.store
 		wanted = item.id
+		local after = if Collection.kindOf(item.id) and card.slot == "taunt"
+			then " It can be traded where Roblox allows it."
+			else ""
 		store.question.Text =
-			`{if card.slot == "taunt" then `{TAUNT_HELP[item.id]}\n\n` else ""}Unlock {item.name} for {item.trophies} trophies?\nYou have {profile.trophies}. Your lifetime wins and free unlocks do not change.`
+			`{if card.slot == "taunt" then `{TAUNT_HELP[item.id]}\n\n` else ""}Unlock {item.name} for {item.trophies} trophies?\nYou have {profile.trophies}. Your lifetime wins and free unlocks do not change.{after}`
 		store.confirm.Visible = true
 	elseif item.pass then
 		local pass = profile.passes[item.id]
@@ -1026,6 +1062,13 @@ function HUDController.init()
 		card.button.Activated:Connect(function()
 			pressCard(card)
 		end)
+		if card.second then
+			card.second.Activated:Connect(function()
+				if card.second.Active then
+					remote(NetNames.RequestPass):FireServer(card.item.id, "Buy")
+				end
+			end)
+		end
 	end
 	store.no.Activated:Connect(function()
 		store.confirm.Visible = false

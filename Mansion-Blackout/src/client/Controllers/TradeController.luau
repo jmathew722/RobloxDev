@@ -24,7 +24,7 @@ local faces: { [number]: string } = {}
 local mine: { [string]: any } = {} -- tiles of what this player has, by copy id
 local readyAt = math.huge -- when the button last became a "yes"
 
-local KINDS: { [string]: string } = { skin = "Beast Skin", gem = "Gemstone" }
+local KINDS: { [string]: string } = { skin = "Beast Skin", gem = "Gemstone", taunt = "Legendary Role" }
 
 local function nameOf(kind: string, item: string): string
 	local found = Catalog.find(kind, item)

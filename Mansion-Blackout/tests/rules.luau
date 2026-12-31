@@ -43,6 +43,7 @@ local Gait = require("../src/shared/Gait")
 local FlightRules = require("../src/shared/FlightRules")
 local FloorRules = require("../src/shared/FloorRules")
 local GeometryRules = require("../src/shared/GeometryRules")
+local SamuraiRules = require("../src/shared/SamuraiRules")
 
 local passed, failed = 0, 0
 local function test(name, body)
@@ -95,7 +96,10 @@ local function world(seekerIndex)
 		perks = function(id)
 			return w.perks[id] or {}
 		end,
-		verdict = function(id)
+		verdict = function(id, at, attack)
+			if w.judge then
+				return w.judge(id, at, attack)
+			end
 			return w.verdicts[id] or "Eliminated"
 		end,
 		closing = function()
@@ -3173,6 +3177,156 @@ test("abilities: exactly one, and an old save without one gets the scan", functi
 	for _, preset in BotSkill.PRESETS do
 		eq(Catalog.find("ability", preset.ability) ~= nil, true, preset.name)
 	end
+end)
+
+test("Samurai armour: one attack once, the next goes through", function()
+	local kit = SamuraiRules.new()
+	local function hit(attack, now)
+		local stopped, cracked = SamuraiRules.guard(kit, attack, now, 1)
+		return `{stopped}/{cracked}`
+	end
+	eq(hit("Dash:1", 10), "true/true")
+	eq(hit("Dash:1", 10.4), "true/false", "the same swing again")
+	eq(hit("Dash:2", 10.5), "false/false", "a new swing")
+	kit = SamuraiRules.new()
+	eq(hit("Fist", 10), "true/true")
+	eq(hit("Fist", 10.9), "true/false", "still the same touch")
+	eq(hit("Fist", 11), "false/false")
+	kit = SamuraiRules.new()
+	eq(hit(nil, 1), "true/true")
+	eq(hit(nil, 1), "false/false", "no name, no second chance")
+end)
+test("Samurai black blade: three things in any order, and the quest", function()
+	for _, order in
+		{
+			{ "armor", "slash", "caltrops" },
+			{ "caltrops", "armor", "slash" },
+			{ "slash", "caltrops", "armor" },
+		}
+	do
+		local kit = SamuraiRules.new()
+		for index, key in order do
+			eq(SamuraiRules.blackReady(kit, true), false)
+			kit[key] = key ~= "armor"
+			eq(SamuraiRules.met(kit), index)
+		end
+		eq(SamuraiRules.blackReady(kit, true), true)
+		eq(SamuraiRules.blackReady(kit, false), false, "quest first")
+		kit.black = true
+		eq(SamuraiRules.blackReady(kit, true), false, "once")
+	end
+end)
+test("Black Sword Quest: what counts, and once a round", function()
+	local function at(human, inside)
+		return { human = human, inside = inside }
+	end
+	eq(SamuraiRules.counts(true, true, true, { at(true, true) }), true)
+	eq(
+		SamuraiRules.counts(true, true, true, { at(false, true), at(true, false) }),
+		false,
+		"a bot, and a friend outside"
+	)
+	eq(SamuraiRules.counts(true, true, true, {}), false)
+	eq(SamuraiRules.counts(true, true, false, { at(true, true) }), false)
+	eq(SamuraiRules.counts(false, true, true, { at(true, true) }), false, "practice")
+	local profile = ProfileRules.fresh(7)
+	for round = 1, 5 do
+		local new = ProfileRules.questPoint(profile, `r{round}`, round)
+		eq(ProfileRules.questPoint(new, `r{round}`, round), nil, "once a round")
+		profile = ProfileRules.read(new, 7)
+		eq(profile.blackSword.progress, round)
+		eq(profile.blackSword.unlocked, round == 5)
+	end
+	eq(ProfileRules.questPoint(profile, "r6", 6), nil, "done")
+	for _, bad in { 5 / 0, 0 / 0, -3, "9", {} } do
+		local quest = SamuraiRules.readQuest({ progress = bad, rounds = { [1] = 2, x = "y" } })
+		eq(quest.progress == 0 or quest.progress == 5, true, tostring(bad))
+	end
+	local older = ProfileRules.fresh(7)
+	older.blackSword = nil
+	eq(ProfileRules.read(older, 7).blackSword.progress, 0, "an older save")
+end)
+test("Samurai reach: slash, trod traps and scattering", function()
+	eq(SamuraiRules.slashReaches(Config, 0, 0, -4, 0, -1), true, "ahead")
+	eq(SamuraiRules.slashReaches(Config, 0, 0, 4, 0, -1), false, "behind")
+	eq(SamuraiRules.slashReaches(Config, 0, 0, 1, 0, -1), true, "touching")
+	eq(SamuraiRules.slashReaches(Config, 0, 6, -2, 0, -1), false, "another floor")
+	eq(SamuraiRules.slashReaches(Config, 0, 0, -9, 0, -1), false)
+	eq(SamuraiRules.trod(2, 0, 0, -5, 1, 5, 1, 20), true, "passed over between two looks")
+	eq(SamuraiRules.trod(2, 0, 0, -50, 0, 50, 0, 20), false, "teleported across")
+	for yaw = 0, 6 do
+		local three = SamuraiRules.pick(Config, SamuraiRules.scatter(Config, yaw))
+		eq(#three, 3)
+		for a = 1, 3 do
+			for b = a + 1, 3 do
+				local far = math.sqrt((three[a].x - three[b].x) ^ 2 + (three[a].z - three[b].z) ^ 2)
+				eq(far >= Config.CaltropApart - 1e-6, true, "apart")
+			end
+		end
+	end
+	eq(SamuraiRules.pick(Config, { { x = 0, z = 0 }, { x = 9, z = 0 } }), nil, "three or none")
+end)
+test("Samurai shop: trophies once, Robux once per receipt", function()
+	local item = Catalog.find("taunt", "GreatSamurai")
+	eq(item.trophies, 150)
+	eq(Config.SamuraiRobux, 1000)
+	local profile = ProfileRules.fresh(7)
+	profile.trophies = 149
+	eq(select(2, ProfileRules.buy(profile, "GreatSamurai", "a", 1)), "Insufficient")
+	profile.trophies = 320
+	local bought = ProfileRules.buy(profile, "GreatSamurai", "a", 1)
+	eq(bought.trophies, 170)
+	eq(ProfileRules.owned(bought, {}, false).items.GreatSamurai, true)
+	eq(select(2, ProfileRules.buy(bought, "GreatSamurai", "b", 2)), "Owned")
+	eq(ProfileRules.buy(bought, "GreatSamurai", "a", 3).trophies, 170, "a retry is free")
+	eq(Collection.count(ProfileRules.read(bought, 7).copies, "GreatSamurai"), 1)
+	local paid = ProfileRules.receipt(bought, "GreatSamurai", "R1", 1000, 4)
+	eq(paid.trophies, 170, "Robux costs no trophies")
+	eq(ProfileRules.receipt(paid, "GreatSamurai", "R1", 1000, 5), nil, "the same receipt")
+	eq(ProfileRules.receipt(ProfileRules.read(paid, 7), "GreatSamurai", "R1", 1000, 5), nil, "after a reload")
+	eq(ProfileRules.hasReceipt(paid, "R1"), true)
+	eq(Collection.count(paid.copies, "GreatSamurai"), 2)
+	-- One traded away never comes back by loading, though its receipt stays.
+	paid.copies = {}
+	local read = ProfileRules.read(paid, 7)
+	eq(Collection.count(read.copies, "GreatSamurai"), 0, "traded away stays away")
+	eq(ProfileRules.owned(read, {}, false).items.GreatSamurai, nil)
+end)
+test("Samurai trade: always needs Roblox's yes for both", function()
+	local copy = { kind = "taunt", item = "GreatSamurai", origin = "Earned" }
+	eq(Collection.refusal(copy, false), "Paid")
+	eq(Collection.refusal(copy, true), nil)
+	copy.hold = "T1"
+	eq(Collection.refusal(copy, true), "Reserved")
+	eq(Collection.refusal({ kind = "taunt", item = "Angel", origin = "Earned" }, true), "Bound")
+end)
+test("Samurai round: a blocked hit is no tag, and a wound can end it", function()
+	local w = world()
+	w.toHunt(4)
+	local seen
+	w.judge = function(_, _, attack)
+		seen = attack
+		return "Blocked"
+	end
+	eq(#w.machine:tagMany(w.machine.roundId, w.machine.seekerId, { 2 }, "Dash:3"), 0)
+	eq(seen, "Dash:3")
+	eq(w.machine:isActive(2, "Hider"), true)
+	w.judge = nil
+	local id = w.machine.roundId
+	eq(w.machine:wound("old", 2, 0.3, true), false)
+	eq(w.machine:wound(id, w.machine.seekerId, 0.3, true), false, "not the Beast itself")
+	eq(w.machine:wound(id, 2, 0.3, true), true)
+	eq(w.machine.beastHealth, Config.BeastHealth * 0.7)
+	for _ = 1, 3 do
+		w.machine:wound(id, 2, 0.02, false)
+	end
+	eq(w.machine.beastHealth, 6.4, "no crumbs")
+	w.machine:wound(id, 2, 0.3, true)
+	w.machine:wound(id, 2, 0.3, true)
+	w.machine:wound(id, 2, 0.3, true)
+	eq(w.machine.beastHealth, 0)
+	eq(w.machine.phase, "RoundEnd")
+	eq(w.machine:wound(id, 2, 0.3, true), false)
 end)
 
 print(`rules: {passed} passed, {failed} failed`)

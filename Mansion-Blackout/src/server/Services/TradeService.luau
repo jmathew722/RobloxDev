@@ -267,7 +267,7 @@ local function settle(session: Session)
 					whole = false
 				else
 					items[id] = table.clone(copy)
-					paid = paid or copy.origin == "Paid"
+					paid = paid or Collection.isPaid(copy)
 				end
 			end
 			parties[side] =

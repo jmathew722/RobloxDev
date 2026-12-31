@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Outfits = require(ReplicatedStorage.Shared.Outfits)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local Gems = require(script.Parent.Gems)
+local SamuraiArmor = require(script.Parent.Parent.SamuraiArmor)
 local Theme = require(script.Parent.Theme)
 
 local function block(parent: Instance, size: Vector3, at: CFrame, color: Color3, material: Enum.Material?)
@@ -58,6 +59,10 @@ local function plain(parent: Instance, id: string)
 	local rig = source:Clone() :: Model
 	rig:PivotTo(CFrame.new(0, 3, 0) * CFrame.Angles(0, math.pi, 0))
 	rig.Parent = parent
+	if id == "GreatSamurai" then
+		SamuraiArmor.draw(SamuraiArmor.new(rig, "High"), false, nil, parent)
+		return
+	end
 	local neon = Enum.Material.Neon
 	local gold, green = Color3.fromRGB(255, 226, 150), Color3.fromRGB(120, 255, 170)
 	if id == "ShoutSlap" then
@@ -212,6 +217,23 @@ return function(parent: GuiObject, slot: string, id: string, icon: boolean?)
 		for index = 1, 28 do
 			local at = CFrame.Angles(0, index / 28 * 2 * math.pi, 0) * CFrame.new(0, 0.2, -5)
 			block(world, Vector3.new(0.8, 0.2, 0.3), at, color, Enum.Material.Neon)
+		end
+		figure(world, "Default")
+	elseif id == "DownwardSmash" then
+		-- Coming down through a floor, with the ring of the stomp under it.
+		camera.CFrame = CFrame.lookAt(Vector3.new(-6, 7, 13), Vector3.new(0, 1.6, 0))
+		for index = 1, 28 do
+			local at = CFrame.Angles(0, index / 28 * 2 * math.pi, 0) * CFrame.new(0, -1.6, -5)
+			block(world, Vector3.new(0.9, 0.2, 0.35), at, Color3.fromRGB(255, 96, 70), Enum.Material.Neon)
+		end
+		for index = -1, 1 do
+			block(
+				world,
+				Vector3.new(0.12, 2.6, 0.12),
+				CFrame.new(index * 1.2, 7.4 - math.abs(index) * 0.6, 0),
+				Theme.ivory,
+				Enum.Material.Neon
+			)
 		end
 		figure(world, "Default")
 	elseif id == "Wallbreaker" then

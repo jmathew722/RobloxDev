@@ -57,9 +57,9 @@ local function spansFrom(
 	root: BasePart,
 	direction: Vector3,
 	feet: number,
-	params: RaycastParams
+	params: RaycastParams,
+	range: number
 ): { DashRules.Span }
-	local range = config.BurstDistance
 	local spans: { DashRules.Span } = {}
 	local overlap = OverlapParams.new()
 	overlap.FilterType = Enum.RaycastFilterType.Exclude
@@ -98,6 +98,27 @@ local function spansFrom(
 	return spans
 end
 
+-- Which way this body looks and how far it can be carried there without going through anything at all. No
+-- direction, and a reason, for somebody in the air.
+function BurstService.room(actor: Actor, range: number): (Vector3?, number, string?)
+	local root = ActorService.root(actor)
+	if not root then
+		return nil, 0, nil
+	end
+	local params = ActorService.worldParams()
+	local feet = ground(actor, root, params)
+	local flat = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	if not feet or flat.Magnitude < 0.1 then
+		return nil, 0, "Stand on the floor first."
+	end
+	local direction = flat.Unit
+	local spans = spansFrom(root, direction, feet, params, range)
+	for _, span in spans do
+		span.hard = true
+	end
+	return direction, (DashRules.route(spans, range)), nil
+end
+
 -- Starts the dash. nil, with a reason to show, if there is nowhere to go: that costs nothing.
 function BurstService.go(actor: Actor): (Vector3?, Vector3?, string?)
 	local root = ActorService.root(actor)
@@ -111,7 +132,8 @@ function BurstService.go(actor: Actor): (Vector3?, Vector3?, string?)
 		return nil, nil, "Stand on the floor first."
 	end
 	local direction = flat.Unit
-	local reach, crossed = DashRules.route(spansFrom(root, direction, feet, params), config.BurstDistance)
+	local reach, crossed =
+		DashRules.route(spansFrom(root, direction, feet, params, config.BurstDistance), config.BurstDistance)
 	if reach < 0.5 then
 		return nil, nil, "No room to dash that way."
 	end

@@ -7,6 +7,7 @@ local Catalog = require("./Catalog")
 local ChallengeRules = require("./ChallengeRules")
 local Collection = require("./Collection")
 local RewardRules = require("./RewardRules")
+local SamuraiRules = require("./SamuraiRules")
 local StatsRules = require("./StatsRules")
 
 local ProfileRules = {}
@@ -41,6 +42,8 @@ export type Profile = {
 	tradeReceipts: { [string]: { state: string, at: number } },
 	ownedTaunts: { [string]: boolean }, -- Hider roles bought with trophies
 	ownedCircles: { [string]: boolean }, -- B Circles bought with trophies
+	ownedAbilities: { [string]: boolean }, -- Beast abilities bought with trophies
+	blackSword: SamuraiRules.Quest, -- the Black Sword Quest: the account's own, whoever has the role now
 	challenges: ChallengeRules.Challenges,
 	preferences: Catalog.Loadout,
 	awardReceipts: { [string]: AwardReceipt }, -- by roundId
@@ -71,6 +74,8 @@ function ProfileRules.fresh(userId: number?): Profile
 		ownedWeapons = {},
 		ownedTaunts = {},
 		ownedCircles = {},
+		ownedAbilities = {},
+		blackSword = SamuraiRules.freshQuest(),
 		challenges = ChallengeRules.fresh(),
 		preferences = table.clone(Catalog.default),
 		awardReceipts = {},
@@ -170,7 +175,7 @@ function ProfileRules.read(stored: any, userId: number?): Profile?
 	if version >= 5 then
 		-- Every role is kept, also one this version has never heard of: an older server must not take away
 		-- what a newer one sold.
-		for _, name in { "ownedTaunts", "ownedCircles", "ownedWeapons" } do
+		for _, name in { "ownedTaunts", "ownedCircles", "ownedWeapons", "ownedAbilities" } do
 			for id, has in (if type(stored[name]) == "table" then stored[name] else {}) :: { [any]: any } do
 				if type(id) == "string" and has == true then
 					(profile :: any)[name][id] = true
@@ -178,6 +183,7 @@ function ProfileRules.read(stored: any, userId: number?): Profile?
 			end
 		end
 		profile.challenges = ChallengeRules.read(stored.challenges)
+		profile.blackSword = SamuraiRules.readQuest(stored.blackSword)
 		for name, value in stored do
 			if (profile :: any)[name] == nil and type(name) == "string" and name ~= "ownedEarnedSkins" then
 				(profile :: any)[name] = value -- the same for whole fields
@@ -226,11 +232,16 @@ function ProfileRules.read(stored: any, userId: number?): Profile?
 			if type(id) == "string" and type(receipt) == "table" then
 				profile.purchaseReceipts[id] = table.clone(receipt)
 				-- Version 5 servers dropped roles they did not know but kept the receipt, so what was paid for
-				-- comes back from there after a rollback.
+				-- comes back from there after a rollback. Not what can be traded away: that lives in `copies`.
 				for slot, name in
-					{ taunt = "ownedTaunts", circle = "ownedCircles", weapon = "ownedWeapons" } :: { [string]: string }
+					{
+						taunt = "ownedTaunts",
+						circle = "ownedCircles",
+						weapon = "ownedWeapons",
+						ability = "ownedAbilities",
+					} :: { [string]: string }
 				do
-					if Catalog.find(slot, receipt.item) then
+					if Catalog.find(slot, receipt.item) and not Collection.kindOf(receipt.item) then
 						(profile :: any)[name][receipt.item] = true
 					end
 				end
@@ -246,9 +257,11 @@ end
 function ProfileRules.owned(profile: Profile?, passes: { [string]: boolean }, preview: boolean): Catalog.Owned
 	local items = table.clone(passes)
 	if profile then
-		for _, list in { profile.ownedWeapons, profile.ownedTaunts, profile.ownedCircles } do
+		for _, list in
+			{ profile.ownedWeapons, profile.ownedTaunts, profile.ownedCircles, profile.ownedAbilities }
+		do
 			for id, has in list do
-				items[id] = items[id] or has
+				items[id] = items[id] or (has and not Collection.kindOf(id))
 			end
 		end
 		for _, copy in profile.copies do
@@ -366,10 +379,10 @@ function ProfileRules.releaseTrade(profile: Profile, tradeId: string, state: str
 	return ProfileRules.tidy(copy)
 end
 
--- Takes off a skin or gemstone whose last copy has gone. A skin from a game pass can still be worn.
+-- Takes off a skin, gemstone or role whose last copy has gone. A skin from a game pass can still be worn.
 function ProfileRules.tidy(profile: Profile): Profile
 	local worn = table.clone(profile.preferences)
-	for _, slot in { "skin", "gem" } do
+	for _, slot in { "skin", "gem", "taunt" } do
 		local item = (worn :: any)[slot]
 		if
 			Collection.kindOf(item)
@@ -443,25 +456,27 @@ local function shelf(id: any): (string?, number)
 			circle = "ownedCircles",
 			skin = "grants",
 			taunt = "ownedTaunts",
+			ability = "ownedAbilities",
 		} :: { [string]: string }
 	do
 		local item = Catalog.find(slot, id)
 		if item and item.trophies then
-			return key, item.trophies
+			return if Collection.ROLES[id] then "copies" else key, item.trophies
 		end
 	end
 	return nil, 0
 end
 
 -- Spends trophies on anything the shop sells for them. Having it is the permanent proof of purchase, so a
--- repeat is free. A skin comes with its gemstone, for one price, once per account.
+-- repeat is free. A skin comes with its gemstone, for one price, once per account. A role that can be traded can be
+-- bought again by somebody who has none left.
 function ProfileRules.buy(profile: Profile, id: any, operationId: string, now: number): (Profile?, string)
 	local key, price = shelf(id)
 	if not key then
 		return nil, "Invalid"
 	elseif profile.purchaseReceipts[operationId] then
 		return table.clone(profile), "Bought" -- an earlier try did land
-	elseif (profile :: any)[key][id] then
+	elseif if key == "copies" then Collection.has(profile.copies, id) else (profile :: any)[key][id] then
 		return nil, "Owned"
 	elseif profile.trophies < price then
 		return nil, "Insufficient"
@@ -471,6 +486,8 @@ function ProfileRules.buy(profile: Profile, id: any, operationId: string, now: n
 	if key == "grants" then
 		copy.copies, copy.grants =
 			Collection.grant(profile.copies, profile.grants, profile.userId, id, "Earned")
+	elseif key == "copies" then
+		copy.copies = Collection.give(profile.copies, profile.userId, id, operationId, "Earned")
 	else
 		local list = table.clone((profile :: any)[key])
 		list[id] = true
@@ -479,6 +496,41 @@ function ProfileRules.buy(profile: Profile, id: any, operationId: string, now: n
 	copy.purchaseReceipts = table.clone(profile.purchaseReceipts)
 	copy.purchaseReceipts[operationId] = { item = id, trophies = price, at = now }
 	return copy, "Bought"
+end
+
+-- What Robux paid for, once for each purchase Roblox reports, however often it reports it. Somebody who already
+-- has one gets another all the same, to keep or to trade: money never buys nothing. nil: it is there already.
+function ProfileRules.receipt(
+	profile: Profile,
+	item: string,
+	purchaseId: string,
+	robux: number,
+	now: number
+): Profile?
+	local id = `robux:{purchaseId}`
+	if profile.purchaseReceipts[id] then
+		return nil
+	end
+	local copy = table.clone(profile)
+	copy.copies = Collection.give(profile.copies, profile.userId, item, id, "Paid")
+	copy.purchaseReceipts = table.clone(profile.purchaseReceipts)
+	copy.purchaseReceipts[id] = { item = item, robux = robux, at = now }
+	return copy
+end
+
+function ProfileRules.hasReceipt(profile: Profile, purchaseId: string): boolean
+	return profile.purchaseReceipts[`robux:{purchaseId}`] ~= nil
+end
+
+-- A Charging Slash that counted, once for each round. nil when it was written down already, or is not needed.
+function ProfileRules.questPoint(profile: Profile, roundId: string, now: number): Profile?
+	local quest = SamuraiRules.point(profile.blackSword, roundId, now)
+	if not quest then
+		return nil
+	end
+	local copy = table.clone(profile)
+	copy.blackSword = quest
+	return copy
 end
 
 -- One point of one stat for five trophies. `from` is the level the player was looking at: if that is

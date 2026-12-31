@@ -50,6 +50,7 @@ ClientState.profile = {
 	grants = {},
 	tradePending = false,
 	saving = false,
+	quest = { progress = 0, unlocked = false },
 	passes = {},
 } :: Types.Profile
 

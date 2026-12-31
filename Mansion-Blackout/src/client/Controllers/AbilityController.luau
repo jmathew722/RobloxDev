@@ -13,12 +13,13 @@ AbilityController.broken = 0
 AbilityController.limit = 0
 
 function AbilityController.request()
+	local id = ClientState.snapshot.loadout.ability
 	if
 		ClientState.isHunting()
-		and ClientState.snapshot.loadout.ability == "Wallbreaker"
+		and (id == "Wallbreaker" or id == "DownwardSmash")
 		and ClientState.now() >= AbilityController.nextAt
 	then
-		remote(NetNames.RequestAbility):FireServer(ClientState.snapshot.roundId, "Wallbreaker")
+		remote(NetNames.RequestAbility):FireServer(ClientState.snapshot.roundId, id)
 	end
 end
 

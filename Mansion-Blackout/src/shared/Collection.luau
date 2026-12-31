@@ -1,5 +1,5 @@
 --!strict
--- Beast skins and gemstones as single things with an identity of their own. A copy keeps its id and where it
+-- Beast skins, gemstones and the Legendary Taunt Role as single things with an identity of their own. A copy keeps its id and where it
 -- came from through every trade. What an account was given is written down apart from what it has now, so
 -- nothing is ever given twice. Pure.
 
@@ -7,7 +7,7 @@ local Collection = {}
 
 export type Origin = "Earned" | "Paid" | "Unknown"
 export type Copy = {
-	kind: string, -- the slot it is worn in: "skin" or "gem"
+	kind: string, -- the slot it is worn in: "skin", "gem" or "taunt"
 	item: string,
 	origin: Origin,
 	hold: string?, -- the trade it is tied up in: until that ends nobody can wear or offer it
@@ -22,6 +22,12 @@ Collection.PAIRS =
 local KINDS: { [string]: string } = {}
 for skin, gem in Collection.PAIRS do
 	KINDS[skin], KINDS[gem] = "skin", "gem"
+end
+
+-- The Taunt Roles that are single things too. Every other role, and every ability, stays with its account.
+Collection.ROLES = { GreatSamurai = true } :: { [string]: boolean }
+for role in Collection.ROLES do
+	KINDS[role] = "taunt"
 end
 
 function Collection.kindOf(item: any): string?
@@ -46,6 +52,35 @@ function Collection.grant(
 	copies[`{userId}:{skin}`] = { kind = "skin", item = skin, origin = origin }
 	copies[`{userId}:{gem}`] = { kind = "gem", item = gem, origin = origin }
 	return copies, grants, true
+end
+
+-- One more of something that can be bought again. The id is made of the purchase, so a repeat of that purchase
+-- makes the same one and not a second.
+function Collection.give(
+	copies: Copies,
+	userId: number,
+	item: string,
+	purchase: string,
+	origin: Origin
+): Copies
+	local new = table.clone(copies)
+	new[`{userId}:{item}:{purchase}`] = { kind = KINDS[item], item = item, origin = origin }
+	return new
+end
+
+function Collection.has(copies: Copies, item: string): boolean
+	for _, copy in copies do
+		if copy.item == item then
+			return true -- also one on hold
+		end
+	end
+	return false
+end
+
+-- Does Roblox have to allow this person to trade bought things before this copy may change hands? A role always
+-- counts as bought: Roblox's rule names in-experience currency as well as Robux.
+function Collection.isPaid(copy: Copy): boolean
+	return copy.origin == "Paid" or copy.kind == "taunt"
 end
 
 -- Whatever is stored, except what makes no sense. An item this version has never heard of stays.
@@ -77,7 +112,7 @@ function Collection.refusal(copy: Copy?, paidOk: boolean): string?
 		return "Reserved"
 	elseif copy.origin == "Unknown" then
 		return "Unknown"
-	elseif copy.origin == "Paid" and not paidOk then
+	elseif Collection.isPaid(copy) and not paidOk then
 		return "Paid"
 	end
 	return nil

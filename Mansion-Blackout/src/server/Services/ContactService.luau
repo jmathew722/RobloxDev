@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StatsRules = require(ReplicatedStorage.Shared.StatsRules)
 local ContactRules = require(ReplicatedStorage.Shared.ContactRules)
 local ActorService = require(script.Parent.ActorService)
+local MovementService = require(script.Parent.MovementService)
 local Settings = require(script.Parent.Settings)
 local WeaponService = require(script.Parent.WeaponService)
 
@@ -25,7 +26,8 @@ function ContactService.start(round: any)
 				then round.hunter()
 				else nil
 			local root = beast and ActorService.root(beast)
-			if not beast or not root then
+			-- Whoever it falls past in a Downward Smash is not touched.
+			if not beast or not root or MovementService.isGliding(beast.key) then
 				last = {}
 				continue
 			end
@@ -35,7 +37,7 @@ function ContactService.start(round: any)
 			local tolerance = StatsRules.fistTolerance(config, WeaponService.stats())
 			local touched = WeaponService.touching(beast, root, round.activeHiders(), last, tolerance)
 			if #touched > 0 and round.canAct(beast, context.roundId) then
-				local tagged = #round.tagMany(beast, touched)
+				local tagged = #round.tagMany(beast, touched, "Fist")
 				if tagged > 0 then
 					WeaponService.report(beast, context.roundId, "Contact", tagged)
 				end

@@ -33,7 +33,8 @@ HUD.Menus = {
 	{ "Tests", 76, 54 },
 } :: { { any } }
 -- Every button a round can put on screen. HUDController decides which, InputController what they do.
-HUD.Actions = { "Fire", "Sweep", "Scan", "Ability", "RoleA", "RoleB", "Rise", "Sink", "Slow" }
+HUD.Actions =
+	{ "Fire", "Sweep", "Scan", "Ability", "Guard", "RoleA", "RoleB", "RoleC", "Rise", "Sink", "Slow" }
 
 function HUD.build(playerGui: Instance)
 	local gui = Theme.make("ScreenGui", {

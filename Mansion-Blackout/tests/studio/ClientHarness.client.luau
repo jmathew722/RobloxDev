@@ -395,6 +395,15 @@ ask.OnClientInvoke = function(command, value)
 			shots = seen.shots,
 			lastResult = seen.lastResult,
 			played = require(Controllers.SoundController).played,
+			quest = profile.quest,
+			robux = status("GreatSamurai"),
+			samurai = { require(Controllers.SamuraiController).count() },
+			hazards = (function()
+				local count, where = require(Controllers.HazardController).count()
+				return { count = count, dark = where ~= nil and where == vision.world() }
+			end)(),
+			smashes = require(Controllers.HazardController).smashes,
+			owned = profile.owned.items,
 			errors = errors,
 		}
 	elseif command == "audio" then

@@ -10,6 +10,7 @@ local FlashToss = require(Shared.FlashToss)
 local FlightRules = require(Shared.FlightRules)
 local NetNames = require(Shared.NetNames)
 local Syringe = require(Shared.Syringe)
+local SamuraiRules = require(Shared.SamuraiRules)
 local TauntRules = require(Shared.TauntRules)
 local WeaponRules = require(ReplicatedStorage.Shared.WeaponRules)
 local ActorService = require(script.Parent.ActorService)
@@ -20,6 +21,7 @@ local MapService = require(script.Parent.MapService)
 local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
 local ProximityService = require(script.Parent.ProximityService)
+local SamuraiService = require(script.Parent.SamuraiService)
 local Settings = require(script.Parent.Settings)
 local SpawnService = require(script.Parent.SpawnService)
 
@@ -103,6 +105,7 @@ local function publish(kit: Kit, note: string?)
 		flashSpent = kit.flashSpent,
 		burstReadyAt = kit.burstReadyAt,
 		flight = kit.flight,
+		samurai = SamuraiService.view(kit.actor.key),
 		note = note,
 	})
 end
@@ -575,6 +578,9 @@ local ROLE_OF: { [string]: string } = {
 	Arm = "Hider",
 	Plant = "Hider",
 	Burst = "Hider",
+	Slash = "Hider",
+	Caltrops = "Hider",
+	Black = "Hider",
 	Alert = "Mini",
 	Protect = "Angel",
 	Fly = "Angel",
@@ -585,6 +591,9 @@ local TAUNT_OF: { [string]: string } = {
 	Arm = "Angel",
 	Plant = "SelfDestruct",
 	Burst = "Dash",
+	Slash = SamuraiRules.ID,
+	Caltrops = SamuraiRules.ID,
+	Black = SamuraiRules.ID,
 }
 
 -- What is aimed first and thrown with a button of its own.
@@ -639,6 +648,12 @@ function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: a
 		plant(kit, context)
 	elseif action == "Burst" then
 		burst(kit, context)
+	elseif action == "Slash" then
+		SamuraiService.slash(actor, context, revision)
+	elseif action == "Caltrops" then
+		SamuraiService.caltrops(actor, context)
+	elseif action == "Black" then
+		SamuraiService.black(actor, context, revision, payload)
 	elseif action == "Alert" then
 		alert(kit, context)
 	elseif action == "Protect" then
@@ -709,13 +724,16 @@ function TauntService.isShielded(key: string, now: number): boolean
 	return FieldService.plantedUntil(key) ~= nil or (kit ~= nil and TauntRules.active(now, kit.shieldUntil))
 end
 
--- What a confirmed hit does to this Hider right now. Every weapon, the Dead Zone and every ability asks here.
-function TauntService.verdict(key: string, now: number): string
+-- What a confirmed hit does to this Hider right now. Every weapon, the Dead Zone and every ability asks here, once
+-- for each hit: a shield comes first and costs nothing, then a Samurai's armour, which this uses up.
+function TauntService.verdict(key: string, now: number, attack: string?): string
 	local kit = kits[key]
 	if not kit then
 		return "Eliminated"
 	end
-	return TauntRules.verdict(now, kit.shieldUntil, kit.armedUntil, FieldService.plantedUntil(key) ~= nil)
+	local verdict =
+		TauntRules.verdict(now, kit.shieldUntil, kit.armedUntil, FieldService.plantedUntil(key) ~= nil)
+	return if verdict == "Eliminated" and SamuraiService.guard(key, attack, now) then "Blocked" else verdict
 end
 
 local function settle(kit: Kit)
@@ -791,6 +809,9 @@ function TauntService.begin(hiders: { Actor }, taunts: { [string]: string }, wid
 			safeAt = 0,
 		}
 		kits[actor.key] = kit
+		if kit.taunt == SamuraiRules.ID then
+			SamuraiService.grant(actor)
+		end
 		publish(kit)
 	end
 end
@@ -805,6 +826,7 @@ function TauntService.clear()
 		end
 	end
 	kits, flights = {}, {}
+	SamuraiService.clear()
 end
 
 local function guard(kit: Kit, now: number)
@@ -847,6 +869,19 @@ end
 
 function TauntService.start(roundService: any, spectators: () -> { Player }, hunterWatchers: () -> { Player })
 	round, watchers, beastWatchers = roundService, spectators, hunterWatchers
+	SamuraiService.start(roundService, {
+		cue = function(data)
+			cue(allies(), data)
+		end,
+		toBeast = toBeast,
+		publish = function(key, note)
+			local kit = kits[key]
+			if kit then
+				publish(kit, note)
+			end
+		end,
+		watchers = spectators,
+	})
 	NetworkService.on(
 		NetNames.RequestRoleAction,
 		function(player: Player, roundId: any, revision: any, sequence: any, action: any, payload: any)
@@ -894,6 +929,7 @@ function TauntService.resend(player: Player)
 	if kit then
 		publish(kit)
 	end
+	SamuraiService.resend(player)
 end
 
 return TauntService

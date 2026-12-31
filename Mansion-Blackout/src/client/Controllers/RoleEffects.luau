@@ -273,6 +273,7 @@ local function act(key: string, name: string, seconds: number)
 	acts[key] = { name = name, began = os.clock(), seconds = seconds }
 end
 RoleEffects.acts = acts -- the Studio tests read this
+RoleEffects.act = act
 
 local POSES: { [string]: (number) -> Rig.Pose } = {
 	Scream = function(t)
@@ -327,6 +328,63 @@ local POSES: { [string]: (number) -> Rig.Pose } = {
 			right = { raise = 1.15 + shake, out = -0.45 },
 			left = { raise = 1.15 - shake, out = -0.45 },
 			lean = 0.3,
+		}
+	end,
+	-- The Samurai: hand to the hip, out and across in one cut, and the sword goes home.
+	Katana = function(t)
+		if t < 0.12 then
+			return { right = { raise = 0.7, out = -0.75 }, left = { raise = 0.35 }, twist = 0.5, lean = 0.2 }
+		elseif t < 0.6 then
+			local cut = math.sin(math.min(1, (t - 0.12) / 0.26) * math.pi / 2)
+			return {
+				right = { raise = 1.5, out = -0.9 + cut * 2, reach = 0.15 },
+				left = { raise = -0.4, out = 0.3 },
+				twist = 0.5 - cut * 1.1,
+				lean = 0.3,
+			}
+		end
+		local home = (t - 0.6) / 0.4
+		return {
+			right = { raise = 1.5 - home * 0.8, out = 1.1 - home * 1.8 },
+			left = { raise = 0.35 * home },
+			twist = -0.6 + home * 0.9,
+			lean = 0.2 * (1 - home),
+		}
+	end,
+	Scatter = function(t)
+		local throw = math.sin(math.min(1, t * 1.6) * math.pi / 2)
+		return {
+			right = { raise = -0.5 + throw * 1.5, out = 0.5 * throw },
+			left = { raise = 0.3 },
+			lean = 0.25,
+			twist = -0.3 + throw * 0.6,
+		}
+	end,
+	-- Slower and higher: drawn, both hands over the head, and straight down.
+	BlackKatana = function(t)
+		if t < 0.14 then
+			return { right = { raise = 0.7, out = -0.75 }, left = { raise = 0.4 }, twist = 0.45, lean = 0.15 }
+		elseif t < 0.27 then
+			local up = (t - 0.14) / 0.13
+			return {
+				right = { raise = 0.7 + up * 2.2, out = -0.75 + up * 0.55 },
+				left = { raise = 0.4 + up * 2.4, out = -0.3 },
+				lean = 0.15 - up * 0.35,
+			}
+		elseif t < 0.7 then
+			local down = math.sin(math.min(1, (t - 0.27) / 0.12) * math.pi / 2)
+			return {
+				right = { raise = 2.9 - down * 2.1, out = -0.2 },
+				left = { raise = 2.8 - down * 2.1, out = -0.3 },
+				lean = -0.2 + down * 0.7,
+			}
+		end
+		local home = (t - 0.7) / 0.3
+		return {
+			right = { raise = 0.8, out = -0.2 - home * 0.5 },
+			left = { raise = 0.7 - home * 0.3 },
+			lean = 0.5 * (1 - home),
+			twist = 0.4 * home,
 		}
 	end,
 	Hover = function(_t)
@@ -715,9 +773,11 @@ end
 
 -- ---------------------------------------------------------------- what the server says happened
 
+-- A dot for every tenth. A caltrop takes less than one, so then the share is written out as well.
 local function hitPoints(health: number): string
-	return string.rep("●", math.max(0, health))
-		.. string.rep("○", math.max(0, Config.BeastHealth - health))
+	local full = math.ceil(math.max(0, health))
+	local text = string.rep("●", full) .. string.rep("○", math.max(0, Config.BeastHealth - full))
+	return if health % 1 == 0 then text else `{text} {math.floor(health / Config.BeastHealth * 100 + 0.5)}%`
 end
 
 local function waves(root: BasePart)
