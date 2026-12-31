@@ -88,11 +88,12 @@ local function beastLooks(): { [string]: ActionButton.Look }
 		looks.Fire = timed("FIRE", WeaponController.nextShotAt, Config.GunCooldownSeconds)
 		looks.Fire.enabled = true
 	elseif loadout.weapon == "Scythe" then
-		looks.Fire = timed("DASH", WeaponController.nextDashAt, Config.DashCooldownSeconds)
+		looks.Fire = timed("DASH\nATTACK", WeaponController.nextDashAt, Config.DashCooldownSeconds)
 		looks.Sweep = timed("SWEEP", WeaponController.nextSweepAt, Config.SweepCooldownSeconds)
 	end
-	looks.Scan = timed("SCAN", ScanController.nextScanAt, Config.ScanCooldownSeconds)
-	if loadout.ability == "Wallbreaker" then
+	if loadout.ability == "Scan" then
+		looks.Scan = timed("SCAN", ScanController.nextScanAt, Config.ScanCooldownSeconds)
+	elseif loadout.ability == "Wallbreaker" then
 		local left = AbilityController.activeUntil - ClientState.now()
 		if left > 0 then
 			looks.Ability = {
@@ -180,10 +181,8 @@ function ActionsController.draw(ui: any)
 			else
 				action.place(UDim2.new(0.5, (index - (shown + 1) / 2) * 98 * scale, 1, -(50 * scale + 26)))
 			end
-			-- With a mouse these are only signs: a click on the screen is the attack. So is the ring of the
-			-- Scythe on a touch screen, and a thumb holding it goes through to the screen behind.
-			local presses = touch and not (holdFire and name == "Fire")
-			action.button.Interactable, action.button.Active = presses, presses
+			-- With a mouse these are only signs: a click on the screen is the attack.
+			action.button.Interactable, action.button.Active = touch, touch
 		end
 		action.show(look)
 	end
@@ -200,7 +199,7 @@ function ActionsController.draw(ui: any)
 		)
 	ui.aimBar.Visible = aiming
 	if aiming then
-		ui.aimFill.Size = UDim2.fromScale(math.clamp(RoleController.reach / Config.InjectorRange, 0, 1), 1)
+		ui.aimFill.Size = UDim2.fromScale(math.clamp(RoleController.reach / RoleController.range(), 0, 1), 1)
 	end
 end
 

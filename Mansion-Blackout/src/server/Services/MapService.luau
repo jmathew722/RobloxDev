@@ -2,6 +2,7 @@
 -- Keeps exactly one mansion in the world: the variant for the current round's roster.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local FloorRules = require(ReplicatedStorage.Shared.FloorRules)
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local MapValidator = require(ReplicatedStorage.Shared.MapValidator)
 local RoomRules = require(ReplicatedStorage.Shared.RoomRules)
@@ -118,6 +119,16 @@ end
 function MapService.floorAt(position: Vector3): string?
 	local room = MapLayout.roomAt(MapService.layout, position.X, position.Y - 1.5, position.Z)
 	return if room then room.floor else nil
+end
+
+-- Are these two places on one floor, or on one staircase and its landing? `slack` is for a pair that already
+-- counted. A place the house does not know never is.
+function MapService.connected(a: Vector3, b: Vector3, slack: number?): boolean
+	local layout = MapService.layout
+	return FloorRules.connected(
+		FloorRules.place(layout, a.X, a.Y, a.Z, slack),
+		FloorRules.place(layout, b.X, b.Y, b.Z, slack)
+	)
 end
 
 return MapService

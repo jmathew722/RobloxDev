@@ -30,7 +30,7 @@ type State = {
 	breakingUntil: number,
 	screamUntil: number,
 	planted: boolean, -- rooted by their own Self-Destruct, for as long as it is armed
-	slowed: boolean, -- the Beast, inside that field
+	slows: { [string]: MovementRules.Slow }, -- each under the name of what caused it
 	follows: string?, -- the Mini Beast: always a little faster than the Beast really is
 	held: BasePart?,
 	push: { Instance }?, -- a dash in progress
@@ -66,7 +66,7 @@ local function baseOf(state: State, now: number): number
 			now < leader.breakingUntil,
 			leader.boosted,
 			false,
-			false,
+			nil,
 			leader.flash
 		)
 end
@@ -97,7 +97,7 @@ local function apply(key: string, state: State)
 		now < state.breakingUntil,
 		state.boosted,
 		now < state.screamUntil,
-		state.slowed,
+		MovementRules.slow(state.slows, now),
 		state.flash
 	)
 	if math.abs(humanoid.WalkSpeed - speed) > 0.001 then
@@ -127,7 +127,7 @@ function MovementService.begin(key: string, base: number, wait: boolean?)
 		breakingUntil = 0,
 		screamUntil = 0,
 		planted = false,
-		slowed = false,
+		slows = {},
 	}
 	apply(key, states[key])
 end
@@ -248,18 +248,19 @@ function MovementService.plant(key: string, on: boolean)
 	end
 end
 
-function MovementService.slow(key: string, on: boolean)
+-- Leaves this share of their speed until then, or for good without a time. No share takes that slow away.
+function MovementService.slow(key: string, source: string, share: number?, untilAt: number?)
 	local state = states[key]
-	if state and state.slowed ~= on then
-		state.slowed = on
+	if state then
+		state.slows[source] = if share then { share = share, untilAt = untilAt or math.huge } else nil
 		apply(key, state)
 	end
 end
 
--- What a push such as the dash is scaled by: walk speed has no part in it, but the field does.
+-- What a push such as the dash is scaled by: walk speed has no part in it, but whatever slows them does.
 function MovementService.drag(key: string): number
 	local state = states[key]
-	return if state and state.slowed then config.BombSlow else 1
+	return if state then MovementRules.slow(state.slows, workspace:GetServerTimeNow()) else 1
 end
 
 function MovementService.isFrozen(key: string): boolean
@@ -334,7 +335,7 @@ function MovementService.stop(key: string)
 		state.flash = false
 		state.frozenUntil, state.arrivingUntil, state.breakingUntil, state.screamUntil = 0, 0, 0, 0
 		state.follows = nil
-		state.boosted, state.planted, state.slowed = false, false, false
+		state.boosted, state.planted, state.slows = false, false, {}
 		endDash(state)
 		release(key, state)
 		apply(key, state)

@@ -31,6 +31,7 @@ type Walker = {
 	phase: number,
 	forward: number,
 	right: number,
+	push: number,
 	climb: number,
 	air: number,
 	airFor: number,
@@ -127,6 +128,7 @@ local function measure(model: Model): Walker?
 		phase = 0,
 		forward = 0,
 		right = 0,
+		push = 0,
 		climb = 0,
 		air = 0,
 		airFor = 0,
@@ -188,15 +190,23 @@ local function look()
 	end
 end
 
-local function limb(joint: any, r15: boolean, side: number, swing: number, out: number, up: number?)
+local function limb(
+	joint: any,
+	r15: boolean,
+	side: number,
+	swing: number,
+	out: number,
+	up: number?,
+	yaw: number?
+)
 	if joint then
 		joint.Transform = if r15
 			then CFrame.Angles(swing, 0, 0) * CFrame.Angles(0, 0, side * out)
-			else CFrame.new(0, up or 0, 0) * CFrame.Angles(0, 0, side * swing) * CFrame.Angles(
-				-out,
+			else CFrame.new(0, up or 0, 0) * CFrame.Angles(0, yaw or 0, 0) * CFrame.Angles(
 				0,
-				0
-			)
+				0,
+				side * swing
+			) * CFrame.Angles(-out, 0, 0)
 	end
 end
 local function bend(joint: any, angle: number)
@@ -217,7 +227,7 @@ local function lay(w: Walker, pose: Gait.Pose, calm: boolean)
 			leg.out = -0.04
 			leg.bend = 0.35
 		end
-		pose.drop, pose.roll, pose.lean = drift * 2, 0, speed * 0.3
+		pose.drop, pose.roll, pose.lean, pose.hips = drift * 2, 0, speed * 0.3, 0
 	end
 	local weapon = w.model:GetAttribute("BeastWeapon")
 	if weapon == "Gun" then
@@ -243,10 +253,11 @@ local function lay(w: Walker, pose: Gait.Pose, calm: boolean)
 	if r15 then
 		local size = w.leg / 2
 		if j.root then
-			j.root.Transform = CFrame.new(0, -pose.drop * size, 0) * CFrame.Angles(0, 0, -pose.roll)
+			j.root.Transform = CFrame.new(0, -pose.drop * size, 0) * CFrame.Angles(0, -pose.hips, -pose.roll)
 		end
 		if j.waist then
-			j.waist.Transform = CFrame.Angles(-pose.lean, pose.twist, -pose.roll * 0.5)
+			j.waist.Transform = CFrame.Angles(0, pose.hips, 0)
+				* CFrame.Angles(-pose.lean, pose.twist, -pose.roll * 0.5)
 		end
 		if j.neck then
 			j.neck.Transform = CFrame.Angles(pose.lean * 0.7, -pose.twist, pose.roll)
@@ -274,9 +285,26 @@ local function lay(w: Walker, pose: Gait.Pose, calm: boolean)
 		if j.neck then
 			j.neck.Transform = CFrame.Angles(-pose.lean * 0.7, pose.roll, -pose.twist)
 		end
+		-- There is no waist to turn here, so each leg turns with the hips by itself.
 		-- These legs have no knees: the hips take up the drop, and the lean is taken out again below the waist.
-		limb(j.rightLeg, false, 1, pose.rightLeg.swing + pose.lean, pose.rightLeg.out + pose.roll, drop)
-		limb(j.leftLeg, false, -1, pose.leftLeg.swing + pose.lean, pose.leftLeg.out - pose.roll, drop)
+		limb(
+			j.rightLeg,
+			false,
+			1,
+			pose.rightLeg.swing + pose.lean,
+			pose.rightLeg.out + pose.roll,
+			drop,
+			-pose.hips
+		)
+		limb(
+			j.leftLeg,
+			false,
+			-1,
+			pose.leftLeg.swing + pose.lean,
+			pose.leftLeg.out - pose.roll,
+			drop,
+			-pose.hips
+		)
 		limb(j.rightArm, false, 1, pose.rightArm.swing, pose.rightArm.out)
 		limb(j.leftArm, false, -1, pose.leftArm.swing, pose.leftArm.out)
 	end
@@ -292,6 +320,10 @@ local function walk(w: Walker, dt: number, calm: boolean)
 	end
 	local seen = root.CFrame:VectorToObjectSpace(velocity)
 	local settle = 1 - math.exp(-SETTLE * dt)
+	-- How far its speed is from what it was a moment ago, along the way it goes: that is a start or a stop.
+	local was = math.sqrt(w.forward * w.forward + w.right * w.right)
+	local gain = math.sqrt(seen.Z * seen.Z + seen.X * seen.X) - was
+	w.push += (math.clamp(gain / 9, -1, 1) - w.push) * settle
 	w.forward += (-seen.Z - w.forward) * settle
 	w.right += (seen.X - w.right) * settle
 
@@ -328,6 +360,7 @@ local function walk(w: Walker, dt: number, calm: boolean)
 	m.forward, m.right, m.phase, m.clock = w.forward, w.right, w.phase, os.clock()
 	m.style, m.calm, m.turn, m.climb = style, calm, w.turn, w.climb
 	m.air, m.rising, m.landed = w.air, w.rising, w.landed
+	m.push = w.push * (if w.forward < -2 then -1 else 1)
 	lay(w, Gait.pose(m, w.pose), calm)
 end
 

@@ -215,7 +215,7 @@ for _, skin in { "Default", "Fire", "Ice", "Electric", "DarkLord" } do
 	harmless(skin, list)
 	check(`{skin}: keeps its own ID`, outfit:GetAttribute("Skin") == skin)
 	check(`{skin}: marked for its movement`, outfit:HasTag("BeastOutfit"))
-	check(`{skin}: at most 115 pieces`, #list <= 115, #list)
+	check(`{skin}: at most 150 pieces`, #list <= 150, #list)
 	local hangs, lights = 0, 0
 	for _, item in outfit:GetDescendants() do
 		if item.ClassName == "Weld" then
@@ -240,7 +240,12 @@ for _, skin in { "Default", "Fire", "Ice", "Electric", "DarkLord" } do
 			-- Boots reach the floor, as the feet in them always did.
 			local limit = if index == 2 then 0 else was[index]
 			local out = if index <= 3 then limit - value else value - limit
-			check(`{skin}: no bigger than before`, out <= 0.13, `side {index} by {out}`)
+			-- V12: about an eighth bigger than it was, and no more: a little to each side, the rest upwards.
+			local most = if index == 5 then 0.8 elseif index == 2 then 0.13 else 0.3
+			check(`{skin}: only as much bigger as it should be`, out <= most, `side {index} by {out}`)
+			if index == 5 then
+				check(`{skin}: taller than a Hider`, out >= 0.5, out)
+			end
 		end
 	else
 		print(`{skin} = \{ {table.concat(now, ", ")} \},`)

@@ -12,8 +12,8 @@ local ClientState = require(script.Parent.Parent.ClientState)
 
 local HoldFireController = {}
 
--- The Fist and Flash Step have nothing to hold.
-local WEAPONS: { [string]: boolean } = { Gun = true, Scythe = true, Flamethrower = true }
+-- The Fist and Flash Step have nothing to hold, and the Scythe's dash has a button of its own.
+local WEAPONS: { [string]: boolean } = { Gun = true, Flamethrower = true }
 
 local hold = HoldRules.new()
 local weapon = ""

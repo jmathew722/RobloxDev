@@ -1,7 +1,7 @@
 --!strict
--- Flash Step: the Beast walks through the inner walls of the house. Only the walls that could be broken let it
--- pass; furniture, floors, stairs and everything that holds the house up stay solid. Its body has a collision
--- group of its own for the hunt, and never comes back to the usual one inside a wall.
+-- Flash Step: the Beast walks through whatever stands inside the house: inner walls, doors, plants, shelves
+-- and all furniture. Floors, stairs, rails, the outside walls and the roof stay solid (GeometryRules). Its body
+-- has a collision group of its own for the hunt, and never comes back to the usual one inside anything.
 local RunService = game:GetService("RunService")
 local ActorService = require(script.Parent.ActorService)
 local MovementService = require(script.Parent.MovementService)

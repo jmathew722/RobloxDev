@@ -313,7 +313,7 @@ function FieldController.warning(): (string?, Color3)
 		if state.planter == myKey() then
 			text, color, soonest = `ARMED • BLAST IN {seconds}`, AMBER, left
 		elseif state.kind == "Bomb" and ClientState.viewingHunter() then
-			text, color, soonest = `SELF-DESTRUCT • {seconds} • GET OUT OR TAG THEM`, WHITE, left
+			text, color, soonest = `SELF-DESTRUCT • {seconds} • GET OUT OF THE RING`, WHITE, left
 		elseif state.kind == "Bomb" and inside then
 			text, color, soonest = `BLAST IN {seconds} • GET OUT OF THE RING`, AMBER, left
 		elseif state.kind == "Flash" and inside then

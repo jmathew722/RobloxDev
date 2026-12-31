@@ -17,6 +17,7 @@ export type Pose = {
 	roll: number, -- to the right
 	twist: number, -- shoulders, to the left
 	drop: number, -- studs the hips come down
+	hips: number, -- turned to the right, under shoulders that stay on the aim
 }
 export type Motion = {
 	forward: number,
@@ -31,6 +32,7 @@ export type Motion = {
 	rising: number, -- vertical speed in the air
 	landed: number, -- 1 at the moment of landing, falling to 0
 	leg: number, -- length of a leg in studs
+	push: number?, -- how hard it speeds up (or brakes), -1 to 1
 }
 
 type Numbers = {
@@ -53,7 +55,7 @@ local STYLES: { [Style]: Numbers } = {
 -- How far the legs swing at a speed.
 function Gait.reach(style: Style, speed: number): number
 	local s = STYLES[style]
-	return s.least + (s.most - s.least) * math.clamp(speed / 20, 0, 1)
+	return s.least + (s.most - s.least) * math.clamp(speed / 24, 0, 1)
 end
 
 -- How far the stride moves on while the body covers `speed * dt`: the foot on the floor stays where it is.
@@ -78,6 +80,7 @@ function Gait.newPose(): Pose
 		roll = 0,
 		twist = 0,
 		drop = 0,
+		hips = 0,
 	}
 end
 
@@ -114,8 +117,8 @@ local function setArm(
 end
 
 local function loosen(limb: Limb, a: number, side: number, rise: number, fall: number)
-	limb.swing += a * (0.25 * rise + side * (0.3 * rise + 0.18 * fall))
-	limb.bend += a * (0.7 * rise + 0.25 * fall)
+	limb.swing += a * (0.35 * rise + side * (0.42 * rise + 0.24 * fall))
+	limb.bend += a * ((0.8 + 0.3 * side) * rise + 0.3 * fall)
 	limb.out += a * 0.1 * fall
 end
 local function spread(limb: Limb, a: number, rise: number, fall: number, ease: number)
@@ -132,6 +135,11 @@ function Gait.pose(m: Motion, into: Pose?): Pose
 	local along = if speed > 0.01 then m.forward / speed else 0
 	local across = if speed > 0.01 then m.right / speed else 0
 	local ease = if m.calm then 0.4 else 1
+	-- A sidestep is run, not shuffled: the hips turn towards where the body goes, or away from it going
+	-- backwards, with no jump in between. The legs then swing along the hips.
+	pose.hips = 0.7 * across * math.clamp(along * 3 + 1, -1, 1) * moving
+	local c, h = math.cos(pose.hips), math.sin(pose.hips)
+	local legAlong, legAcross = along * c + across * h, across * c - along * h
 
 	local step, lift = math.sin(m.phase), math.cos(m.phase)
 	local reach = Gait.reach(m.style, speed) * moving
@@ -139,18 +147,20 @@ function Gait.pose(m: Motion, into: Pose?): Pose
 	local stairs = math.clamp(math.abs(m.climb) / 8, 0, 1) * moving
 	local breath = math.sin(m.clock * s.breath) * (1 - moving) * ease
 
-	setLeg(pose.rightLeg, 1, step, lift, reach, along, across, moving, stairs)
-	setLeg(pose.leftLeg, -1, step, lift, reach, along, across, moving, stairs)
+	setLeg(pose.rightLeg, 1, step, lift, reach, legAlong, legAcross, moving, stairs)
+	setLeg(pose.leftLeg, -1, step, lift, reach, legAlong, legAcross, moving, stairs)
 	setArm(pose.rightArm, s, -step * reach, along, across, moving, speed, breath)
 	setArm(pose.leftArm, s, step * reach, along, across, moving, speed, breath)
 	pose.lean = s.lean * along * math.clamp(speed / 16, 0, 1.4) * moving
 		+ (if m.style == "Beast" then 0.06 else 0)
 		+ math.clamp(m.climb, -8, 8) / 8 * 0.08 * moving
 		+ breath * 0.015
+		-- Into the first step, and back on the heels to stop.
+		+ math.clamp(m.push or 0, -1, 1) * 0.17 * (1 - m.air) * ease
 	-- Into a sidestep, and into a turn taken at speed.
-	pose.roll = (across * 0.07 * moving - math.clamp(m.turn, -6, 6) / 6 * 0.1 * moving) * ease
+	pose.roll = (across * 0.1 * moving - math.clamp(m.turn, -6, 6) / 6 * 0.1 * moving) * ease
 	pose.twist = step * 0.1 * moving * along * ease
-	pose.drop = math.abs(step) * reach * 0.12 * m.leg / 2
+	pose.drop = (math.abs(step) * reach * 0.12 + math.abs(math.min(m.push or 0, 0)) * 0.08 * ease) * m.leg / 2
 
 	if m.air > 0 then
 		-- Knees up on the way up, arms out and legs reaching for the floor on the way down.
@@ -160,7 +170,7 @@ function Gait.pose(m: Motion, into: Pose?): Pose
 		loosen(pose.leftLeg, m.air, -1, rise, fall)
 		spread(pose.rightArm, m.air, rise, fall, ease)
 		spread(pose.leftArm, m.air, rise, fall, ease)
-		pose.lean += m.air * 0.08 * rise
+		pose.lean += m.air * (0.1 * rise - 0.05 * fall)
 	end
 	if m.landed > 0 then
 		local soft = m.landed * ease

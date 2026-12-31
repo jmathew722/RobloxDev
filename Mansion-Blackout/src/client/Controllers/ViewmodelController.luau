@@ -93,6 +93,27 @@ local function addHand(parent: Model, frame: CFrame, skin: any, side: number)
 	piece(parent, Vector3.new(0.5, 0.46, 0.5), frame * CFrame.new(0, -0.01, 0.5), limb, LEATHER)
 	piece(parent, Vector3.new(0.68, 0.62, 0.12), frame * CFrame.new(0, 0, 0.58), look.accent, nil, "Accent")
 	piece(parent, Vector3.new(0.7, 0.64, 0.1), frame * CFrame.new(0, 0, 0.7), strap, LEATHER)
+	-- Cloth wound twice round the wrist, a seam along the back of the hand, and a scuffed edge on the plate.
+	local wrap = look.cloth:Lerp(Color3.new(1, 1, 1), 0.22)
+	for index = 0, 1 do
+		piece(
+			parent,
+			Vector3.new(0.56, 0.5, 0.09),
+			frame * CFrame.new(0, 0, 0.36 + index * 0.1) * CFrame.Angles(0, 0, side * (0.1 - index * 0.2)),
+			wrap,
+			"skin.cloth.wool"
+		)
+	end
+	for _, edge in { -1, 1 } do
+		piece(
+			parent,
+			Vector3.new(0.025, 0.07, 0.34),
+			frame * CFrame.new(edge * 0.235, 0.285, 0.04),
+			look.edge:Lerp(Color3.new(1, 1, 1), 0.15),
+			STEEL
+		)
+		piece(parent, Vector3.new(0.03, 0.03, 0.4), frame * CFrame.new(edge * 0.28, 0.262, 0), wrap, nil)
+	end
 	-- The gauntlet: three plates that overlap towards the elbow, and the skin's own trim along the top.
 	for index = 0, 2 do
 		piece(

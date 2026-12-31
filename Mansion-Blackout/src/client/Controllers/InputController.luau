@@ -13,7 +13,7 @@ local RoleController = require(script.Parent.RoleController)
 local InputController = {}
 
 export type Handlers = {
-	attack: () -> (), -- repeats while held
+	attack: (again: boolean?) -> (), -- repeats while held; true for every time after the first
 	release: () -> (),
 	sweep: () -> (),
 	scan: () -> (),
@@ -208,7 +208,7 @@ function InputController.init(buttons: { [string]: GuiButton }, handlers: Handle
 	RunService.Heartbeat:Connect(function()
 		if next(held) then
 			if ClientState.isHunting() then
-				handlers.attack()
+				handlers.attack(true)
 			else
 				letGo()
 			end

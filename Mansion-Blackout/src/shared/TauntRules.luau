@@ -160,9 +160,9 @@ function TauntRules.active(now: number, until_: number?): boolean
 	return until_ ~= nil and now < until_
 end
 
--- What one confirmed Beast hit does to a living Hider.
-function TauntRules.verdict(now: number, shieldUntil: number?, armedUntil: number?): string
-	if TauntRules.active(now, shieldUntil) then
+-- What one confirmed Beast hit does to a living Hider. `planted`: standing in their own Self-Destruct.
+function TauntRules.verdict(now: number, shieldUntil: number?, armedUntil: number?, planted: boolean?): string
+	if planted or TauntRules.active(now, shieldUntil) then
 		return "Protected"
 	elseif TauntRules.active(now, armedUntil) then
 		return "Angel"

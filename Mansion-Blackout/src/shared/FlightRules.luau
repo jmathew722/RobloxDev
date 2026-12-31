@@ -160,7 +160,7 @@ function FlightRules.speed(
 	if not pushing then
 		return 0
 	end
-	local top = config.HiderWalkSpeed * config.AngelSpeed * (if precise then config.AngelPrecision else 1)
+	local top = config.AngelWalk * config.AngelSpeed * (if precise then config.AngelPrecision else 1)
 	return math.min(top, current + config.AngelAcceleration * math.max(dt, 0))
 end
 

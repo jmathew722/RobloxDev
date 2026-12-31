@@ -7,9 +7,21 @@ local Registry = require(script.Parent.VisionProxyRegistry)
 
 local FlameStream = {}
 
-type Puff = { part: Part, from: Vector3, move: Vector3, born: number, life: number, size: number }
+-- Heart: the thin white-hot middle. Lick: the body of the fire. Ember: a bright speck that outlives its lick.
+-- Smoke: what is left at the far end.
+type Kind = "Heart" | "Lick" | "Ember" | "Smoke"
+type Puff = {
+	part: Part,
+	from: Vector3,
+	move: Vector3,
+	born: number,
+	life: number,
+	size: number,
+	kind: Kind,
+	seed: number,
+}
 
-local MOST = 110
+local MOST = 150
 local COLORS = {
 	{ 0, Color3.fromRGB(255, 244, 190) },
 	{ 0.18, Color3.fromRGB(255, 206, 84) },
@@ -21,6 +33,7 @@ local free: { Part } = {}
 local flying: { Puff } = {}
 local made = 0
 local owed = 0
+local count = 0
 
 local function colorAt(share: number): Color3
 	for index = 2, #COLORS do
@@ -33,7 +46,14 @@ local function colorAt(share: number): Color3
 	return COLORS[#COLORS][2] :: Color3
 end
 
-function FlameStream.puff(world: Instance, from: Vector3, move: Vector3, life: number, size: number)
+function FlameStream.puff(
+	world: Instance,
+	from: Vector3,
+	move: Vector3,
+	life: number,
+	size: number,
+	kind: Kind?
+)
 	local part = table.remove(free)
 	if not part then
 		if made >= MOST then
@@ -46,13 +66,20 @@ function FlameStream.puff(world: Instance, from: Vector3, move: Vector3, life: n
 		part = fresh
 	end
 	local ball = part :: Part
+	local which: Kind = kind or "Lick"
 	ball.Size = Vector3.one * 0.05
 	ball.Position = from
 	ball.Parent = world
-	table.insert(
-		flying,
-		{ part = ball, from = from, move = move, born = os.clock(), life = life, size = size }
-	)
+	table.insert(flying, {
+		part = ball,
+		from = from,
+		move = move,
+		born = os.clock(),
+		life = life,
+		size = size,
+		kind = which,
+		seed = math.random() * 6.3,
+	})
 end
 
 -- One frame of the stream itself. `length` is how far it gets before something solid.
@@ -64,17 +91,33 @@ function FlameStream.pour(
 	spread: number,
 	dt: number
 )
-	local rate, speed = if Theme.reducedFlashes then 34 else 130, 32
+	local rate, speed = if Theme.reducedFlashes then 34 else 150, 32
 	owed = math.min(owed + dt * rate, 14)
 	local frame = CFrame.lookAt(Vector3.zero, direction)
 	while owed >= 1 do
 		owed -= 1
-		local angle, wide = math.random() * 2 * math.pi, math.sqrt(math.random()) * math.tan(math.rad(spread))
+		count += 1
+		local kind: Kind = if count % 3 == 0
+			then "Heart"
+			elseif count % 7 == 0 then "Ember"
+			elseif count % 8 == 0 then "Smoke"
+			else "Lick"
+		-- The heart stays in the middle third; everything else fills the cone that really burns.
+		local open = math.tan(math.rad(spread)) * (if kind == "Heart" then 0.3 else 1)
+		local angle, wide = math.random() * 2 * math.pi, math.sqrt(math.random()) * open
 		local toward =
 			frame:VectorToWorldSpace(Vector3.new(math.cos(angle) * wide, math.sin(angle) * wide, -1))
 		-- The last of it dies a little before the wall, so no ball pokes through to the far side.
 		local life = math.max(0.06, math.max(0.5, length - 1) / speed)
-		FlameStream.puff(world, from, toward * speed, life, 0.9 + math.min(length, 20) * 0.12)
+		local size = 0.9 + math.min(length, 20) * 0.12
+		FlameStream.puff(
+			world,
+			from,
+			toward * speed * (if kind == "Heart" then 0.8 elseif kind == "Ember" then 1 else 0.94),
+			life,
+			if kind == "Heart" then size * 0.55 elseif kind == "Ember" then 0.16 else size,
+			kind
+		)
 	end
 end
 
@@ -89,10 +132,27 @@ function FlameStream.step()
 			flying[index] = flying[#flying]
 			flying[#flying] = nil
 		else
-			puff.part.Size = Vector3.one * (0.22 + puff.size * share)
-			puff.part.Position = puff.from + puff.move * (share * puff.life)
-			puff.part.Color = colorAt(share)
-			puff.part.Transparency = 0.15 + 0.85 * share ^ 2
+			local kind = puff.kind
+			-- It rolls more the farther it has got: small at the mouth, loose at the end.
+			local roll = share
+				* share
+				* (if kind == "Heart" then 0.25 elseif kind == "Ember" then 1.1 else 0.7)
+			local phase = puff.seed + clock * 9
+			local sway = Vector3.new(math.sin(phase), math.cos(phase * 0.8) + share, math.cos(phase)) * roll
+			puff.part.Position = puff.from + puff.move * (share * puff.life) + sway
+			if kind == "Ember" then
+				puff.part.Size = Vector3.one * puff.size * (1.2 - share * 0.6)
+				puff.part.Color = colorAt(share * 0.5)
+				puff.part.Transparency = share ^ 3
+			elseif kind == "Smoke" then
+				puff.part.Size = Vector3.one * (0.3 + puff.size * share)
+				puff.part.Color = colorAt(1)
+				puff.part.Transparency = 1 - math.sin(share * math.pi) * 0.35
+			else
+				puff.part.Size = Vector3.one * (0.22 + puff.size * share)
+				puff.part.Color = colorAt(if kind == "Heart" then share * 0.4 else share)
+				puff.part.Transparency = 0.15 + 0.85 * share ^ 2
+			end
 		end
 	end
 end

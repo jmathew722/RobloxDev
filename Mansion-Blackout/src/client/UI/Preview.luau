@@ -174,10 +174,13 @@ return function(parent: GuiObject, slot: string, id: string, icon: boolean?)
 
 	if slot == "skin" then
 		-- Close enough for the hood and shoulders, which is what tells them apart.
-		camera.CFrame = if icon
-			then CFrame.lookAt(Vector3.new(-2.2, 5.2, 6), Vector3.new(0, 4.5, 0))
-			else CFrame.lookAt(Vector3.new(-3.4, 5, 7.6), Vector3.new(0, 3.3, 0))
-		figure(world, id)
+		if icon then
+			camera.CFrame = CFrame.lookAt(Vector3.new(0, 0, 8), Vector3.zero)
+			Gems.sign(world, id)
+		else
+			camera.CFrame = CFrame.lookAt(Vector3.new(-3.4, 5.4, 8.2), Vector3.new(0, 3.6, 0))
+			figure(world, id)
+		end
 	elseif slot == "gem" then
 		camera.CFrame = CFrame.lookAt(Vector3.new(-2.4, 1.6, 7.6), Vector3.new(0, 0.05, 0))
 		Gems.icon(world, id)

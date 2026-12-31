@@ -520,7 +520,13 @@ local function useAbility(
 			return -- still turning round to it
 		end
 	end
-	TauntService.press(actor, act)
+	if act == "Flash" then
+		-- At the feet of the Beast it sees, or beyond: far enough off that it is out of the ring itself.
+		local floor = beast.Position - Vector3.new(0, 3, 0)
+		TauntService.toss(actor, floor + (if toBeast.Magnitude > 0.1 then toBeast.Unit * 6 else Vector3.zero))
+	else
+		TauntService.press(actor, act)
+	end
 	if act == "Burst" then
 		walk.points, walk.nextPathAt = {}, 0 -- somewhere else now: a new way on from there
 	end
@@ -566,7 +572,7 @@ local function playHider(actor: Actor, round: any, alive: () -> boolean, walk: W
 			sees = sees and os.clock() >= noticedAt
 		end
 		-- The Dead Zone's ring is one more to stay out of, once it is close enough to notice.
-		local zone = if hunting and not dazzled then ZoneService.ring() else nil
+		local zone: FieldService.Threat? = if hunting and not dazzled then ZoneService.ring() else nil
 		if zone and (sees or ProximityService.tierOf(actor) > 0) then
 			threats = table.clone(threats)
 			table.insert(threats, zone)
@@ -744,7 +750,11 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 			continue
 		end
 		local context, now = round.context(), os.clock()
-		if now >= nextScan and context.now >= DetectionService.nextScanAt() then
+		if
+			AbilityService.equipped() == "Scan"
+			and now >= nextScan
+			and context.now >= DetectionService.nextScanAt()
+		then
 			DetectionService.scan(round, actor, context.roundId)
 			nextScan = now + roll(skill.scan)
 		end
@@ -754,7 +764,14 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 		local dazzled = FieldService.isMasked(actor.key, context.now)
 		local threats = if dazzled then {} else FieldService.threats("Seeker", context.now)
 		local field = fieldAt(root.Position, threats, 0)
+		local doomed: { [string]: boolean } = {} -- about to blow up, as the ring says: no use hitting them
+		for _, threat in threats do
+			doomed[threat.planter or ""] = true
+		end
 		for _, key in if dazzled then {} else DetectionService.revealed(context.now) do
+			if doomed[key] then
+				continue
+			end
 			local hider = ActorService.get(key)
 			local other = hider and ActorService.root(hider)
 			if
@@ -875,7 +892,7 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 			end
 		end
 
-		-- Attacking. On its way out of a ring it may still go for whoever it can see: that stops a bomb.
+		-- Attacking. On its way out of a ring it may still go for whoever it can see.
 		local weapon = WeaponService.weapon()
 		local sure = evidence ~= nil and now >= evidence.actAt and (action ~= "Clear" or target ~= nil)
 		local unsure = evidence == nil and near and nearSince > 0 and now >= nearActAt and action ~= "Clear"
@@ -956,7 +973,7 @@ local function playBeast(actor: Actor, round: any, alive: () -> boolean, walk: W
 				plan = { direction = direction, by = now + 1.6, attack = "Fire" }
 			elseif
 				skill.pro
-				and target
+				and evidence
 				and AbilityService.isReady("Wallbreaker", context.now)
 				and (at - root.Position).Magnitude > 10
 			then

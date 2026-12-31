@@ -102,7 +102,7 @@ local function remove(device: Device)
 		MovementService.plant(device.actor.key, false)
 		local beast = round.hunter()
 		if beast then
-			MovementService.slow(beast.key, false)
+			MovementService.slow(beast.key, "Bomb")
 		end
 		if device.warned then
 			DetectionService.revoke(sourceOf(device))
@@ -219,7 +219,11 @@ local function update()
 	for _, device in devices do
 		if device.kind == "Bomb" then
 			if beast then
-				MovementService.slow(beast.key, isInside(beast, device))
+				MovementService.slow(
+					beast.key,
+					"Bomb",
+					if isInside(beast, device) then config.BombSlow else nil
+				)
 			end
 			if not device.warned and now >= device.warnAt then
 				device.warned = true
@@ -249,16 +253,8 @@ function FieldService.step()
 	end
 end
 
--- Leaves a device where this Hider stands. `claim` takes the use, and only once the place is good. Says why
--- not, or what to know.
-function FieldService.place(actor: Actor, kind: FieldRules.Kind, claim: () -> boolean): (boolean, string?)
-	local at, floor = site(actor)
-	if not at or not floor then
-		return false, STAND
-	end
-	if not claim() then
-		return false, nil
-	end
+-- Puts a device on the floor there and starts its fuse. Says what to know about it.
+local function put(actor: Actor, kind: FieldRules.Kind, at: Vector3, floor: string): string?
 	local context = round.context()
 	serial += 1
 	local dueAt = context.now + FieldRules.fuse(config, kind)
@@ -279,7 +275,28 @@ function FieldService.place(actor: Actor, kind: FieldRules.Kind, claim: () -> bo
 		MovementService.plant(actor.key, true)
 	end
 	FieldService.step()
-	return true, if dueAt >= context.deadline then "The round ends before it goes off." else nil
+	return if dueAt >= context.deadline then "The round ends before it goes off." else nil
+end
+
+-- Leaves a Self-Destruct where this Hider stands. `claim` takes the use, and only once the place is good. Says
+-- why not, or what to know.
+function FieldService.place(actor: Actor, claim: () -> boolean): (boolean, string?)
+	local at, floor = site(actor)
+	if not at or not floor then
+		return false, STAND
+	elseif not claim() then
+		return false, nil
+	end
+	return true, put(actor, "Bomb", at, floor)
+end
+
+-- A thrown Flashbang came down here. False if that is nowhere in the house.
+function FieldService.land(actor: Actor, at: Vector3): (boolean, string?)
+	local floor = MapService.floorAt(at + Vector3.new(0, 3, 0))
+	if not floor then
+		return false, nil
+	end
+	return true, put(actor, "Flash", at, floor)
 end
 
 -- Someone left the round. Their bomb dies with them; a flash already on the floor still goes off.
@@ -324,7 +341,7 @@ function FieldService.isMasked(key: string, now: number): boolean
 	return FieldRules.masked(masks[key], now)
 end
 
-export type Threat = { at: Vector3, radius: number, floor: string, dueAt: number }
+export type Threat = { at: Vector3, radius: number, floor: string, dueAt: number, planter: string? }
 
 -- The fields somebody of this role may know of now, for the bots.
 function FieldService.threats(role: string, now: number): { Threat }
@@ -336,6 +353,7 @@ function FieldService.threats(role: string, now: number): { Threat }
 				radius = FieldRules.radius(config, device.kind),
 				floor = device.floor,
 				dueAt = device.dueAt,
+				planter = if device.kind == "Bomb" then device.actor.key else nil,
 			})
 		end
 	end

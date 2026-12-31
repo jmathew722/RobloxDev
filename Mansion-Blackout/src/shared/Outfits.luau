@@ -19,6 +19,7 @@ export type Piece = {
 	material: Enum.Material,
 	surface: string?,
 	hangs: boolean,
+	exact: boolean?, -- already the size and in the place it should be
 }
 
 Outfits.noob = { skin = rgb(244, 212, 71), torso = rgb(39, 85, 188), legs = rgb(70, 160, 69) }
@@ -97,6 +98,35 @@ local LOOKS: { [string]: Look } = {
 	},
 }
 
+-- The Beast looks about an eighth bigger than a Hider. Only the costume is: the limbs inside it, which are what
+-- moves, collides and is measured, stay the size of everybody's, and are not drawn. Every piece grows away from
+-- the joint or the floor its limb turns on, so a hand is still where a weapon is held and a boot on the ground.
+Outfits.GROWN = 1.12
+type Fit = { pivot: Vector3, lift: number, tall: number }
+local FITS: { [string]: Fit } = {
+	Head = { pivot = Vector3.new(0, -0.6, 0), lift = 0.42, tall = 1.12 },
+	Torso = { pivot = Vector3.new(0, -1, 0), lift = 0, tall = 1.2 },
+	["Left Arm"] = { pivot = Vector3.new(0.5, 0.5, 0), lift = 0.2, tall = 1.12 },
+	["Right Arm"] = { pivot = Vector3.new(-0.5, 0.5, 0), lift = 0.2, tall = 1.12 },
+	["Left Leg"] = { pivot = Vector3.new(0.5, -1, 0), lift = 0, tall = 1.12 },
+	["Right Leg"] = { pivot = Vector3.new(-0.5, -1, 0), lift = 0, tall = 1.12 },
+}
+local function fitted(limb: string, at: CFrame): CFrame
+	local fit = FITS[limb]
+	local from = at.Position - fit.pivot
+	local spread = Vector3.new(from.X * Outfits.GROWN, from.Y * fit.tall + fit.lift, from.Z * Outfits.GROWN)
+	return CFrame.new(fit.pivot + spread) * at.Rotation
+end
+-- What stands in for each limb: size, and where its middle is.
+local SHELLS: { [string]: { Vector3 } } = {
+	Head = { Vector3.new(1.32, 1.34, 1.3), Vector3.new(0, 0.42, 0) },
+	Torso = { Vector3.new(2.2, 2.4, 1.1), Vector3.new(0, 0.2, 0) },
+	["Left Arm"] = { Vector3.new(1.1, 2.22, 1.1), Vector3.new(-0.06, 0.13, 0) },
+	["Right Arm"] = { Vector3.new(1.1, 2.22, 1.1), Vector3.new(0.06, 0.13, 0) },
+	["Left Leg"] = { Vector3.new(1.08, 2, 1.08), Vector3.new(-0.04, 0, 0) },
+	["Right Leg"] = { Vector3.new(1.08, 2, 1.08), Vector3.new(0.04, 0, 0) },
+}
+
 local METAL, FABRIC, LEATHER = "mansion.metal.steel", "skin.cloth.wool", "skin.leather.charcoal"
 local LAVA, ICE = "skin.lava", "skin.ice"
 type Surface = Enum.Material | string
@@ -124,6 +154,29 @@ local function pieces(skin: string, look: Look): { Piece }
 				else (surface :: Enum.Material?) or SMOOTH,
 			surface = key,
 			hangs = hangs == true,
+		})
+	end
+	-- The body itself, in the place of the hidden one.
+	for limb, color in
+		{
+			Head = look.head,
+			Torso = look.body,
+			["Left Arm"] = look.limb,
+			["Right Arm"] = look.limb,
+			["Left Leg"] = look.limb,
+			["Right Leg"] = look.limb,
+		} :: { [string]: Color3 }
+	do
+		local shell = SHELLS[limb]
+		table.insert(list, {
+			limb = limb,
+			size = shell[1],
+			at = CFrame.new(shell[2]),
+			color = color,
+			material = SMOOTH,
+			surface = nil,
+			hangs = false,
+			exact = true,
 		})
 	end
 	local dark = look.head:Lerp(Color3.new(), 0.45)
@@ -254,6 +307,60 @@ local function pieces(skin: string, look: Look): { Piece }
 		add(leg, Vector3.new(1.05, 0.3, 1.05), CFrame.new(0, -0.6, 0), dark, LEATHER)
 		add(leg, Vector3.new(1.06, 0.14, 1.12), CFrame.new(0, -0.94, -0.02), dark:Lerp(Color3.new(), 0.4))
 		add(leg, Vector3.new(1.07, 0.06, 1.07), CFrame.new(0, -0.44, 0), look.edge:Lerp(dark, 0.3), METAL)
+
+		-- Shoulders that make it a Beast in the dark: a raised blade of plate over each, edged, and a rib under it.
+		add(
+			arm,
+			Vector3.new(0.2, 0.62, 1.3),
+			CFrame.new(side * 0.52, 1.22, 0.02) * angles(0, 0, -side * math.rad(28)),
+			look.metal,
+			METAL
+		)
+		add(
+			arm,
+			Vector3.new(0.08, 0.1, 1.34),
+			CFrame.new(side * 0.68, 1.5, 0.02) * angles(0, 0, -side * math.rad(28)),
+			look.edge,
+			METAL
+		)
+		add(arm, Vector3.new(0.9, 0.09, 1.16), CFrame.new(side * 0.05, 0.12, 0), look.cloth, FABRIC)
+		add(arm, Vector3.new(1.09, 0.05, 1.09), CFrame.new(0, 0.02, 0), look.edge:Lerp(dark, 0.4), METAL)
+		-- The hand: four fingers curled round nothing, a plate on each, and a thumb across them.
+		for finger = 0, 3 do
+			local z = -0.36 + finger * 0.24
+			add(
+				arm,
+				Vector3.new(0.3, 0.3, 0.21),
+				CFrame.new(-side * 0.42, -0.98, z) * angles(0, 0, side * math.rad(12)),
+				dark:Lerp(look.limb, 0.6),
+				LEATHER
+			)
+			add(
+				arm,
+				Vector3.new(0.13, 0.16, 0.17),
+				CFrame.new(side * 0.5, -0.88, z) * angles(0, 0, side * math.rad(18)),
+				look.metal:Lerp(look.edge, 0.35),
+				METAL
+			)
+		end
+		add(
+			arm,
+			Vector3.new(0.24, 0.42, 0.24),
+			CFrame.new(-side * 0.3, -0.86, -0.52) * angles(math.rad(24), 0, side * math.rad(20)),
+			dark:Lerp(look.limb, 0.6),
+			LEATHER
+		)
+		-- Stitching down the coat and a worn, brighter edge where its plates rub.
+		for stitch = 0, 3 do
+			add(
+				"Torso",
+				Vector3.new(0.16, 0.035, 0.05),
+				CFrame.new(side * 0.12, 0.62 - stitch * 0.32, -0.535) * angles(0, 0, side * math.rad(18)),
+				look.edge:Lerp(coat, 0.35),
+				FABRIC
+			)
+		end
+		add(leg, Vector3.new(0.05, 0.7, 0.05), CFrame.new(side * 0.2, -0.28, -0.61), look.edge, METAL)
 	end
 
 	if skin == "Default" then
@@ -657,6 +764,7 @@ local function paint(model: Model, colors: { [string]: Color3 })
 		local limb = model:FindFirstChild(name)
 		if limb and limb:IsA("BasePart") then
 			limb.Color = colors[name]
+			limb.Transparency = 0
 		end
 	end
 end
@@ -807,7 +915,8 @@ function Outfits.beast(model: Model, skin: string)
 		local limb = model:FindFirstChild(piece.limb)
 		if limb and limb:IsA("BasePart") then
 			local part = Instance.new("Part")
-			part.Size = piece.size
+			local at = if piece.exact then piece.at else fitted(piece.limb, piece.at)
+			part.Size = if piece.exact then piece.size else piece.size * Outfits.GROWN
 			part.Color = piece.color
 			part.Material = piece.material
 			part.TopSurface = Enum.SurfaceType.Smooth
@@ -816,10 +925,11 @@ function Outfits.beast(model: Model, skin: string)
 			part.CanQuery = false
 			part.CanTouch = false
 			part.Massless = true
-			part.CFrame = limb.CFrame * piece.at
+			part.CFrame = limb.CFrame * at
 			Materials.apply(part, piece.surface, piece.color)
-			hold(limb, part, piece.at, piece.hangs)
+			hold(limb, part, at, piece.hangs)
 			part.Parent = outfit
+			limb.Transparency = 1
 		end
 	end
 	outfit.Parent = model

@@ -88,6 +88,18 @@ function Store.build(gui: Instance, size: Vector2)
 				Visible = false,
 			})
 			task.spawn(Preview, frame, slot, item.id, false)
+			if slot == "skin" then
+				-- The sign it goes by on the trade table, in the corner of its picture.
+				local sign = Theme.frame(frame, {
+					Name = "Sign",
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.new(1, -8, 0, 8),
+					Size = UDim2.fromOffset(34, 34),
+					BackgroundColor3 = Theme.ink,
+					ZIndex = 3,
+				})
+				task.spawn(Preview, sign, slot, item.id, true)
+			end
 			Theme.label(frame, item.name, 15, {
 				Position = UDim2.fromOffset(4, if taunt then 57 else 80),
 				Size = UDim2.new(1, -8, 0, 18),

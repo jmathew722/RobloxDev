@@ -96,40 +96,153 @@ function Gems.icon(parent: Instance, id: string)
 	local colors = Gems.colors[id] or Gems.colors.NoGem
 	local front = 1.75
 	if id == "GemFire" then
-		Gems.stone(parent, colors, CFrame.identity, 3.1, 1.9, 1.7)
-		for index, spec in { { 0, 0.15, 1.3 }, { -0.42, -0.1, 0.8 }, { 0.42, -0.1, 0.8 } } do
+		-- A live coal: a burning core in a shell that has cracked open, each piece of it a different size.
+		local core = piece("Part", Vector3.one * 2.3, CFrame.identity, colors.mid, true) :: Part
+		core.Shape = Enum.PartType.Ball
+		core.Parent = parent
+		local heart =
+			piece("Part", Vector3.one * 1.15, CFrame.new(0.1, -0.05, 0.75), colors.pale, true) :: Part
+		heart.Shape = Enum.PartType.Ball
+		heart.Parent = parent
+		for index, spec in
+			{
+				{ -1.05, 0.75, 0.55, 1.35, 1.1, 24 },
+				{ 0.95, 1, 0.35, 1.5, 0.95, -32 },
+				{ 1.15, -0.5, 0.6, 1.05, 1.35, 14 },
+				{ -0.95, -0.85, 0.6, 1.5, 0.95, -20 },
+				{ 0.35, -1.35, 0.3, 1.25, 0.7, 38 },
+				{ -0.15, 1.45, -0.1, 1.1, 0.7, 8 },
+			}
+		do
+			piece(
+				"Part",
+				Vector3.new(spec[4], spec[5], 0.8),
+				CFrame.new(spec[1], spec[2], spec[3])
+					* CFrame.Angles(-spec[2] * 0.35, spec[1] * 0.45, math.rad(spec[6])),
+				if index % 2 == 0 then colors.ink else colors.dark:Lerp(colors.ink, 0.6)
+			).Parent =
+				parent
+		end
+		for _, side in { -1, 1 } do -- two licks of flame off the top
+			piece(
+				"WedgePart",
+				Vector3.new(0.3, 1.1, 0.6),
+				CFrame.new(side * 0.45, 2.2, 0.1) * CFrame.Angles(0, side * 1.2, side * -0.2),
+				if side > 0 then colors.pale else colors.mid,
+				true
+			).Parent =
+				parent
+		end
+	elseif id == "GemFreeze" then
+		-- Three shards of ice standing on a disc with a six-armed star cut into it.
+		for _, spec in
+			{
+				{ 0, 0.55, 0, 0.95, 3.3, 4 },
+				{ -0.95, 0, 0.3, 0.7, 2.1, 17 },
+				{ 0.9, -0.15, 0.35, 0.6, 1.7, -20 },
+			}
+		do
+			local at = CFrame.new(spec[1], spec[2], spec[3]) * CFrame.Angles(0, 0, math.rad(spec[6]))
+			for index = 0, 1 do -- two boxes, an eighth of a turn apart: eight flat sides
+				piece(
+					"Part",
+					Vector3.new(spec[4], spec[5], spec[4]),
+					at * CFrame.Angles(0, index * math.pi / 4 + 0.2, 0),
+					if index == 0 then colors.mid else colors.mid:Lerp(colors.dark, 0.35)
+				).Parent =
+					parent
+			end
+			for index = 0, 3 do -- and a point
+				piece(
+					"CornerWedgePart",
+					Vector3.new(spec[4] / 2, spec[4] * 1.2, spec[4] / 2),
+					at
+						* CFrame.new(0, spec[5] / 2, 0)
+						* CFrame.Angles(0, index * math.pi / 2 + 0.2, 0)
+						* CFrame.new(-spec[4] / 4, spec[4] * 0.6, spec[4] / 4),
+					if index % 2 == 0 then colors.pale else colors.mid
+				).Parent =
+					parent
+			end
 			bar(
 				parent,
-				Vector3.new(0.3, spec[3], 0.12),
-				CFrame.new(spec[1], spec[2], front) * CFrame.Angles(0, 0, (index - 1) * -0.45 * index),
+				Vector3.new(0.09, spec[5] * 0.8, 0.09),
+				at * CFrame.new(spec[4] * 0.2, 0, spec[4] * 0.66),
 				colors.pale
 			)
 		end
-	elseif id == "GemFreeze" then
-		Gems.stone(parent, colors, CFrame.new(0, 0.35, 0), 2.7, 1.5, 0.7)
-		Gems.stone(parent, colors, CFrame.new(0, -0.35, 0), 2.7, 0.7, 1.5)
+		local disc = piece(
+			"Part",
+			Vector3.new(0.4, 4, 4),
+			CFrame.new(0, -1.35, 0) * CFrame.Angles(0.35, 0, math.pi / 2),
+			colors.dark
+		) :: Part
+		disc.Shape = Enum.PartType.Cylinder
+		disc.Parent = parent
 		for index = 0, 2 do
 			bar(
 				parent,
-				Vector3.new(0.16, 1.7, 0.12),
-				CFrame.new(0, 0, front) * CFrame.Angles(0, 0, math.rad(index * 60)),
+				Vector3.new(3.4, 0.1, 0.18),
+				CFrame.new(0, -1.35, 0)
+					* CFrame.Angles(0.35, 0, 0)
+					* CFrame.Angles(0, math.rad(index * 60), 0)
+					* CFrame.new(0, 0.2, 0),
 				colors.pale
 			)
 		end
 	elseif id == "GemPlasma" then
-		Gems.stone(parent, colors, CFrame.identity, 2.9, 1.45, 1.45)
-		for index = 1, 26 do -- the band around it
-			local angle = index / 26 * 2 * math.pi
+		-- A coil: rings stacked round a bright rod, held between two caps, with a bolt jumping the gap in front.
+		local rod = piece(
+			"Part",
+			Vector3.new(3.2, 0.7, 0.7),
+			CFrame.Angles(0, 0, math.pi / 2),
+			rgb(96, 246, 255),
+			true
+		) :: Part
+		rod.Shape = Enum.PartType.Cylinder
+		rod.Parent = parent
+		for _, side in { -1, 1 } do
+			local cap = piece(
+				"Part",
+				Vector3.new(0.45, 1.9, 1.9),
+				CFrame.new(0, side * 1.65, 0) * CFrame.Angles(0, 0, math.pi / 2),
+				colors.ink:Lerp(colors.dark, 0.4)
+			) :: Part
+			cap.Shape = Enum.PartType.Cylinder
+			cap.Parent = parent
+			local lip = piece(
+				"Part",
+				Vector3.new(0.14, 2.2, 2.2),
+				CFrame.new(0, side * 1.38, 0) * CFrame.Angles(0, 0, math.pi / 2),
+				colors.mid,
+				true
+			) :: Part
+			lip.Shape = Enum.PartType.Cylinder
+			lip.Parent = parent
+		end
+		for ring = -1, 1 do
+			for index = 1, 18 do
+				local angle = index / 18 * 2 * math.pi
+				if math.cos(angle) > 0.86 and math.abs(math.sin(angle)) < 0.5 then
+					continue -- the notch
+				end
+				piece(
+					"Part",
+					Vector3.new(0.6, 0.3, 0.3),
+					CFrame.new(0, ring * 0.78, 0) * CFrame.Angles(0.12, angle, 0) * CFrame.new(0, 0, 1.45),
+					if ring == 0 then colors.pale else colors.mid
+				).Parent =
+					parent
+			end
+		end
+		for index, spec in { { 0.22, 0.75, -0.42 }, { 0, 0, 0.75 }, { -0.22, -0.75, -0.42 } } do
 			bar(
 				parent,
-				Vector3.new(0.55, 0.13, 0.13),
-				CFrame.Angles(0.35, 0, 0.5) * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0, -2.15),
-				colors.pale
+				Vector3.new(if index == 2 then 0.22 else 0.26, 1.05, 0.12),
+				CFrame.new(spec[1], spec[2], 1.75) * CFrame.Angles(0, 0, spec[3]),
+				rgb(255, 250, 190)
 			)
 		end
-		local core = piece("Part", Vector3.one * 0.85, CFrame.new(0, 0, 1.4), rgb(96, 246, 255), true) :: Part
-		core.Shape = Enum.PartType.Ball
-		core.Parent = parent
 	elseif id == "GemRed" then
 		Gems.stone(parent, colors, CFrame.identity, 2.1, 2.2, 1.9)
 		for _, side in { -1, 1 } do
@@ -150,6 +263,64 @@ function Gems.icon(parent: Instance, id: string)
 			CFrame.new(0, 0, front) * CFrame.Angles(0, 0, math.rad(-42)),
 			rgb(255, 255, 255)
 		)
+	end
+end
+
+-- One plain sign for each costume, a few flat strokes facing +z, for where a whole Beast would be too small to
+-- read. No two share an outline.
+function Gems.sign(parent: Instance, skin: string)
+	local function stroke(
+		x: number,
+		y: number,
+		wide: number,
+		tall: number,
+		turn: number,
+		color: Color3,
+		z: number?
+	)
+		bar(
+			parent,
+			Vector3.new(wide, tall, 0.2),
+			CFrame.new(x, y, z or 0) * CFrame.Angles(0, 0, math.rad(turn)),
+			color
+		)
+	end
+	if skin == "Fire" then -- an ember split down the middle
+		local hot, mid, low = rgb(255, 226, 140), rgb(255, 122, 36), rgb(176, 46, 22)
+		stroke(-0.75, -0.2, 1.5, 3, 24, mid)
+		stroke(0.85, 0.15, 1.35, 3.4, -20, low)
+		stroke(-0.55, -0.75, 0.7, 1.3, 24, hot, 0.2)
+		stroke(0.05, 0.1, 0.34, 4.6, 7, rgb(24, 14, 14), 0.4)
+	elseif skin == "Ice" then -- a six-armed frost star with barbs
+		local pale, blue = rgb(230, 248, 255), rgb(110, 200, 236)
+		for index = 0, 2 do
+			stroke(0, 0, 0.42, 4.6, index * 60, if index == 0 then pale else blue)
+		end
+		for _, up in { -1, 1 } do
+			for _, side in { -1, 1 } do
+				stroke(side * 0.42, up * 1.5, 0.3, 1.1, side * up * -45, pale, 0.2)
+			end
+		end
+	elseif skin == "Electric" then -- one bolt
+		local pale, violet = rgb(236, 232, 255), rgb(150, 132, 255)
+		stroke(0.55, 1.15, 0.95, 2.5, -24, violet)
+		stroke(0, 0.05, 2.6, 0.75, 14, pale, 0.2)
+		stroke(-0.55, -1.2, 0.8, 2.6, -24, violet)
+	elseif skin == "DarkLord" then -- three points of a crown over a garnet
+		local red, iron = rgb(222, 34, 62), rgb(150, 142, 170)
+		stroke(0, -1.1, 3.7, 0.75, 0, iron)
+		for _, x in { -1.45, 0, 1.45 } do
+			stroke(x, if x == 0 then 0.6 else 0.2, 0.75, if x == 0 then 3 else 2.1, x * -9, iron)
+		end
+		stroke(0, -1.1, 0.95, 0.95, 45, red, 0.3)
+	else -- a hood and two eyes
+		local cloth, pale = rgb(126, 132, 150), rgb(236, 240, 248)
+		stroke(-0.85, 0.75, 0.85, 3, -38, cloth)
+		stroke(0.85, 0.75, 0.85, 3, 38, cloth)
+		stroke(-1.7, -1.1, 0.75, 2, 0, cloth)
+		stroke(1.7, -1.1, 0.75, 2, 0, cloth)
+		stroke(-0.62, -0.75, 0.9, 0.36, -16, pale, 0.2)
+		stroke(0.62, -0.75, 0.9, 0.36, 16, pale, 0.2)
 	end
 end
 

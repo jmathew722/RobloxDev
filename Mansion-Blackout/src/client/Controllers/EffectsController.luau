@@ -8,6 +8,7 @@ local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local Actors = require(script.Parent.Parent.Actors)
 local ClientState = require(script.Parent.Parent.ClientState)
 local remote = require(script.Parent.Parent.Net)
+local Quality = require(script.Parent.Parent.Quality)
 local Theme = require(script.Parent.Parent.UI.Theme)
 local BulletController = require(script.Parent.BulletController)
 local FlameStream = require(script.Parent.FlameStream)
@@ -170,6 +171,7 @@ local reach, reachAt = Config.FlameRange, 0
 local sparks: ParticleEmitter
 local smoke: ParticleEmitter
 local core: ParticleEmitter -- the bright middle of the jet
+local tongues: ParticleEmitter -- its torn, darker outside
 local jet: Part
 local flames: ParticleEmitter
 local chargeLight: PointLight
@@ -222,6 +224,26 @@ local function buildFlame()
 	core.Size = NumberSequence.new(0.8, 2.6)
 	core.SpreadAngle = Vector2.new(FLAME_SPREAD * 0.35, FLAME_SPREAD * 0.35)
 	core.Parent = jet
+	tongues = flames:Clone()
+	tongues.Name = "Tongues"
+	tongues.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 150, 50)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(206, 62, 24)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 24, 22)),
+	})
+	tongues.LightEmission = 0.3
+	tongues.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.5),
+		NumberSequenceKeypoint.new(0.6, 3.4, 0.8),
+		NumberSequenceKeypoint.new(1, 4.6, 1.2),
+	})
+	tongues.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.6),
+		NumberSequenceKeypoint.new(0.4, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	tongues.RotSpeed = NumberRange.new(-260, 260)
+	tongues.Parent = jet
 	sparks = flames:Clone()
 	sparks.Name = "Sparks"
 	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
@@ -252,6 +274,7 @@ end
 local function pour(on: boolean)
 	local share = if Theme.reducedFlashes then 0.35 else 1
 	flames.Enabled, core.Enabled, sparks.Enabled, smoke.Enabled = on, on, on, on
+	tongues.Enabled, tongues.Rate = on and Quality.level() ~= "Low", 70 * share
 	flames.Rate, core.Rate, sparks.Rate, smoke.Rate = 190 * share, 90 * share, 40 * share, 14 * share
 end
 
@@ -335,6 +358,7 @@ local function drawFlame(dt: number)
 		else math.clamp((clock - burningAt) / Config.FlameChargeSeconds, 0, 1) * 1.6
 	local life = NumberRange.new(math.max(0.08, along.Magnitude / FLAME_SPEED))
 	flames.Lifetime, core.Lifetime, sparks.Lifetime, smoke.Lifetime = life, life, life, life
+	tongues.Lifetime = life
 end
 
 -- Rubble where the Beast broke through. The pieces themselves are removed by the server.

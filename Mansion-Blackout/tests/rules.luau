@@ -41,6 +41,8 @@ local FieldRules = require("../src/shared/FieldRules")
 local HoldRules = require("../src/shared/HoldRules")
 local Gait = require("../src/shared/Gait")
 local FlightRules = require("../src/shared/FlightRules")
+local FloorRules = require("../src/shared/FloorRules")
+local GeometryRules = require("../src/shared/GeometryRules")
 
 local passed, failed = 0, 0
 local function test(name, body)
@@ -489,7 +491,7 @@ test("forgiving hit volume: near miss hits, wide miss does not, and it stays cap
 end)
 test("circle: boundary, hysteresis and floors", function()
 	local tier = function(previous, x, y)
-		return ProximityRules.tier(Config, previous, x, y or 0, 0)
+		return ProximityRules.tier(Config, previous, x, y or 0, 0, true)
 	end
 	eq(tier(0, 20), 1)
 	eq(tier(0, 20.1), 0)
@@ -723,14 +725,14 @@ test("stats: five trophies a point, 75 for everything, and a stale click spends 
 end)
 test("stats: what each level is worth, and the caps", function()
 	local none, all = StatsRules.fresh(), StatsRules.max()
-	eq(StatsRules.walkSpeed(Config, none), 17)
-	eq(math.abs(StatsRules.walkSpeed(Config, all) - 19.125) < 1e-6, true)
+	eq(StatsRules.walkSpeed(Config, none), 20.4)
+	eq(math.abs(StatsRules.walkSpeed(Config, all) - 22.95) < 1e-6, true)
 	eq(StatsRules.visionRange(Config, none), 65)
 	eq(StatsRules.visionRange(Config, all), 90)
-	eq(StatsRules.gunInflation(Config, all), 1.5)
+	eq(math.abs(StatsRules.gunInflation(Config, all) - 1.37) < 1e-9, true)
 	eq(math.abs(StatsRules.fistTolerance(Config, all) - 0.25) < 1e-6, true)
 	eq(StatsRules.flameHalfAngle(Config, all), 35)
-	eq(StatsRules.walkSpeed(Config, StatsRules.read({ speed = 1e9 })) < 19.2, true, "never past level 5")
+	eq(StatsRules.walkSpeed(Config, StatsRules.read({ speed = 1e9 })) < 23, true, "never past level 5")
 end)
 local function flame()
 	local f, press = FlameRules.new(), 0
@@ -1277,7 +1279,7 @@ test("V5 numbers match the specification", function()
 	do
 		eq((Config :: any)[key], value, key)
 	end
-	eq(Config.AngelSpeed * Config.HiderWalkSpeed, 368)
+	eq(Config.AngelSpeed * Config.AngelWalk, 368)
 end)
 test("knockout: 5+4+1 wins at once, and nobody lands a sixth", function()
 	local w = world()
@@ -2174,7 +2176,15 @@ test("mask: black for the Beast, white for the rest, no stacking and no strobe",
 end)
 test("speed: a bomb field takes a fifth off whatever is left, once", function()
 	local function speed(base, frozen, breaking, boosted, slowed)
-		return MovementRules.speed(Config, base, frozen, breaking, boosted, false, slowed)
+		return MovementRules.speed(
+			Config,
+			base,
+			frozen,
+			breaking,
+			boosted,
+			false,
+			if slowed then Config.BombSlow else nil
+		)
 	end
 	local function near(actual, expected)
 		eq(math.abs(actual - expected) < 1e-6, true, `{actual} for {expected}`)
@@ -2381,7 +2391,16 @@ test("Flash Step: half again as fast, with every other state on top", function()
 	local config = table.clone(Config)
 	config.CircleSpeed = 1.25
 	local function speed(base, frozen, wall, boost, slow)
-		return MovementRules.speed(config, base, frozen, wall, boost, false, slow, true)
+		return MovementRules.speed(
+			config,
+			base,
+			frozen,
+			wall,
+			boost,
+			false,
+			if slow then Config.BombSlow else nil,
+			true
+		)
 	end
 	eq(speed(16, false, false, false, false), 24, "plain")
 	eq(math.floor(speed(16, false, false, false, true) * 10 + 0.5) / 10, 19.2, "in a field")
@@ -2445,10 +2464,9 @@ test("Dead Zone: late frames, the end of the round and a device in between", fun
 end)
 
 test("Dead Zone: the ring is flat, its edge counts, and floors part it", function()
-	eq(ZoneRules.inside(Config, 20, 0, "Ground", "Ground"), true, "edge")
-	eq(ZoneRules.inside(Config, 20.01, 0, "Ground", "Ground"), false, "past it")
-	eq(ZoneRules.inside(Config, 1, 1, "Ground", "Upper"), false, "upstairs")
-	eq(ZoneRules.inside(Config, 1, 1, nil, nil), false, "nowhere")
+	eq(ZoneRules.inside(Config, 20, 0, true), true, "edge")
+	eq(ZoneRules.inside(Config, 20.01, 0, true), false, "past it")
+	eq(ZoneRules.inside(Config, 1, 1, false), false, "upstairs")
 end)
 
 test("Dash: the worked examples", function()
@@ -2919,6 +2937,57 @@ local function motion(change)
 	end
 	return m
 end
+test("V12 gun: the same clean shots hit, fewer near misses do", function()
+	-- Ten thousand shots from 40 studs at a body side on and face on, each a little off, V11's volume against
+	-- V12's: the share that hits must fall by a fifth to a third among the ones that were not on the body.
+	local random = 1
+	local function roll(): number
+		random = (random * 16807) % 2147483647
+		return random / 2147483647
+	end
+	local function hits(inflation: number, lateral: number, x: number, y: number): boolean
+		local hx, hy, hz = WeaponRules.hitHalfExtents(inflation, Config.HitboxMaxRadius)
+		local length = math.sqrt(x * x + y * y + 1600)
+		local d = { x / length, y / length, 40 / length }
+		if not WeaponRules.rayBox(0, 0, -40, d[1], d[2], d[3], hx, hy, hz) then
+			return false
+		end
+		for _, at in { { 0, 0 }, { 0, 1.6 }, { 0.85, 0 }, { -0.85, 0 }, { 0, -2 } } do
+			if WeaponRules.lateral(at[1], at[2], 40, d[1], d[2], d[3]) <= lateral then
+				return true
+			end
+		end
+		return false
+	end
+	local before, after, clean = 0, 0, 0
+	for _ = 1, 10000 do
+		local x, y = (roll() - 0.5) * 6, (roll() - 0.5) * 8
+		local old, new = hits(0.75, 2, x, y), hits(Config.HitboxInflation, Config.AimAssistLateral, x, y)
+		if math.abs(x) <= 1 and math.abs(y) <= 2.5 then
+			eq(new, true, "on the body")
+			clean += 1
+		else
+			before += if old then 1 else 0
+			after += if new then 1 else 0
+			eq(new and not old, false, "nothing new hits")
+		end
+	end
+	local share = after / before
+	eq(clean > 1000 and share > 0.67 and share < 0.8, true, `{before} near misses hit, now {after}`)
+	print(`gun: {before} near misses hit in V11, {after} now`)
+	eq(Config.GunCooldownSeconds, 1)
+	eq(Config.MaxShotDistance, 90)
+end)
+test("V12 Self-Destruct: nothing touches the planter until the blast", function()
+	eq(TauntRules.verdict(10, nil, nil, true), "Protected")
+	eq(TauntRules.verdict(10, nil, 20, true), "Protected")
+	eq(TauntRules.verdict(10, nil, nil, false), "Eliminated")
+	eq(TauntRules.verdict(10, nil, 20, nil), "Angel")
+end)
+test("V12 speeds: a fifth faster each, the ratio between them kept", function()
+	eq(math.abs(Config.HiderWalkSpeed / 16 - 1.2) < 1e-9, true)
+	eq(math.abs(Config.SeekerWalkSpeed / 17 - 1.2) < 1e-9, true)
+end)
 test("V8 gait: standing, walking, backing off and stepping aside", function()
 	local quiet = math.pi / 2
 	local still = Gait.pose(motion({ phase = quiet }))
@@ -2930,7 +2999,11 @@ test("V8 gait: standing, walking, backing off and stepping aside", function()
 	eq(back.rightLeg.swing < -0.4, true, "backwards is the other way round")
 	eq(back.lean < 0 and ahead.lean > 0, true, "leaning the way it goes")
 	local aside = Gait.pose(motion({ right = 16, phase = quiet }))
-	eq(math.abs(aside.rightLeg.swing) < 0.05 and math.abs(aside.rightLeg.out) > 0.2, true, "a real sidestep")
+	eq(aside.hips > 0.5 and math.abs(aside.rightLeg.out) > 0.2, true, "a sidestep turns the hips into it")
+	eq(Gait.pose(motion({ right = -16, phase = quiet })).hips < -0.5, true, "to the left as well")
+	eq(math.abs(ahead.hips) < 0.01 and math.abs(back.hips) < 0.01, true, "and they are square going straight")
+	eq(Gait.pose(motion({ forward = 16, push = 1 })).lean > Gait.pose(motion({ forward = 16 })).lean, true)
+	eq(Gait.pose(motion({ forward = 16, push = -1 })).lean < Gait.pose(motion({ forward = 16 })).lean, true)
 	local calm = Gait.pose(motion({ right = 16, turn = 5, phase = quiet, calm = true }))
 	local lively = Gait.pose(motion({ right = 16, turn = 5, phase = quiet }))
 	eq(math.abs(calm.roll) < math.abs(lively.roll) or lively.roll == 0, true, "reduced motion rolls less")
@@ -2997,6 +3070,108 @@ test("lighting: Studio has nothing left to convert", function()
 		eq(wanted.Technology, "Future", file)
 		eq(wanted.LightingStyle, "Realistic", file)
 		eq(wanted.PrioritizeLightingQuality, true, file)
+	end
+end)
+
+-- V12
+test("floors: one floor over another is never near, a staircase and its landing are", function()
+	local layout = MapLayout.build("LargerMedium")
+	local function at(x, y, z, slack)
+		return FloorRules.place(layout, x, y, z, slack)
+	end
+	local joined = FloorRules.connected
+	-- The grand staircase: x 10 to 18, up from z 42 on the ground to z 18 upstairs.
+	local low, high = at(14, 3, 46), at(14, 19, 14)
+	eq(low.floor, "Ground")
+	eq(high.floor, "Upper")
+	eq(joined(low, high), false, "foot and head of the stairs")
+	eq(joined(at(14, 3, 14), high), false, "right above each other")
+	eq(joined(at(0, 3, 50), at(30, 3, 10)), true, "the same floor")
+	local middle = at(14, 11, 30)
+	eq(middle.floor, nil)
+	eq(middle.stair, "grand")
+	eq(joined(middle, at(12, 9, 33)), true, "both on the stairs")
+	eq(joined(middle, low), true, "stairs and the landing below")
+	eq(joined(high, middle), true, "stairs and the landing above")
+	eq(joined(middle, at(-20, 3, 50)), false, "the ground, but not beside the stairs")
+	eq(joined(middle, at(60, 11, -28)), false, "another staircase")
+	eq(at(14, 5, 41).floor, "Ground", "the first steps are still the ground")
+	eq(at(14, 17, 19).floor, "Upper", "and the last ones upstairs")
+	eq(at(14, 7.5, 36).floor, nil)
+	eq(at(14, 7.5, 36, 1).floor, "Ground", "a little longer for somebody already inside")
+	-- Nowhere is near nothing, itself included.
+	local nowhere = at(5000, 3, 5000)
+	eq(joined(nowhere, nowhere), false)
+	eq(joined(nowhere, low), false)
+	eq(ProximityRules.tier(Config, 0, 1, 0, 1, false), 0, "no circle without a floor in common")
+	-- Every room of every house is on its own floor and no other.
+	for _, id in { "Compact", "Medium", "LargerMedium" } do
+		local house = MapLayout.build(id)
+		for _, room in house.rooms do
+			eq(FloorRules.place(house, room.x0 + 2, room.y + 3, room.z0 + 2).floor, room.floor, room.id)
+		end
+	end
+end)
+test("geometry: what the Wallbreaker and Flash Step may pass, and what holds the house", function()
+	for _, id in { "Compact", "Medium", "LargerMedium" } do
+		local layout = MapLayout.build(id)
+		local count = {}
+		for _, box in layout.boxes do
+			local role = GeometryRules.role(layout, box)
+			count[role] = (count[role] or 0) + 1
+			local breaks, phases = GeometryRules.breaks(role), GeometryRules.phases(role)
+			if role ~= "Trim" then
+				eq(breaks, box.group ~= nil, `{id} {box.prefab or box.kind}`)
+			end
+			if box.shell or box.kind == "slab" or box.kind == "stair" or box.kind == "rail" then
+				eq(breaks or phases, false, `{id} {box.kind}`)
+			end
+			-- The Beast's waiting room stays shut.
+			if box.kind == "wall" and phases then
+				for _, room in layout.rooms do
+					local inside = room.sealed
+						and box.x > room.x0 - 0.9
+						and box.x < room.x1 + 0.9
+						and box.z > room.z0 - 0.9
+						and box.z < room.z1 + 0.9
+					eq(inside, false, `{id} sealed room`)
+				end
+			end
+		end
+		eq(count.InnerWall > 20 and count.Prop > 20 and count.Support > 5 and count.Barrier > 10, true, id)
+	end
+	eq(
+		GeometryRules.role({ rooms = {} }, { kind = "something new", x = 0, y = 0, z = 0 }),
+		"Floor",
+		"unknown"
+	)
+end)
+test("slows: the strongest counts alone, and each ends by itself", function()
+	local slows = { Bomb = { share = 0.8, untilAt = math.huge }, Traps = { share = 0.9, untilAt = 10 } }
+	eq(MovementRules.slow(slows, 5), 0.8)
+	slows.Slash = { share = 0.5, untilAt = 8 }
+	eq(MovementRules.slow(slows, 5), 0.5, "never multiplied")
+	eq(MovementRules.slow(slows, 8), 0.8, "over at its last moment")
+	slows.Bomb = nil
+	eq(MovementRules.slow(slows, 9), 0.9)
+	eq(MovementRules.slow(slows, 10), 1)
+	eq(MovementRules.speed(Config, 20, false, true, true, false, 0.5), 20, "after the boost, once")
+	eq(MovementRules.speed(Config, 20, true, true, true, false, 0.5), 0)
+end)
+test("abilities: exactly one, and an old save without one gets the scan", function()
+	eq(Catalog.default.ability, "Scan")
+	local owned = { wins = 7, items = {}, preview = false }
+	local function pick(id)
+		local wanted = table.clone(Catalog.default)
+		wanted.ability = id
+		return Catalog.resolve(wanted, owned).ability
+	end
+	eq(pick("None"), "Scan", "V11's empty slot")
+	eq(pick("Wallbreaker"), "Wallbreaker")
+	eq(pick("Scan"), "Scan")
+	eq(pick(nil), "Scan")
+	for _, preset in BotSkill.PRESETS do
+		eq(Catalog.find("ability", preset.ability) ~= nil, true, preset.name)
 	end
 end)
 

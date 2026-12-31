@@ -53,7 +53,7 @@ local lockedStats: StatsRules.Stats = StatsRules.fresh()
 local rolePreference: { [Player]: string } = {} -- "Auto", "Beast" or "Hider", for the next round with bots
 local seat: Player? = nil -- who has reserved the Beast's place in it
 local lockedTaunts: { [string]: string } = {}
-local gemCount = 0
+local gemCount, catchCount = 0, 0
 local closing = false
 local judging = false
 local machine: RoundMachine.RoundMachine
@@ -310,6 +310,32 @@ local function showGem(key: string, at: Vector3?)
 	end
 end
 
+-- And its costume leaves its own mark there, with a figure for the one who was caught. This one the Beast sees
+-- as well, for a second and never moving: that person is out already, and it says nothing about the others.
+local function showCatch(key: string, root: BasePart)
+	catchCount += 1
+	local _, yaw = root.CFrame:ToOrientation()
+	local data =
+		{ roundId = machine.roundId, serial = catchCount, skin = locked.skin, at = root.Position, yaw = yaw }
+	local told: { [Player]: boolean } = {}
+	local function tell(player: Player?)
+		if player and not told[player] then
+			told[player] = true
+			NetworkService.send(NetNames.CatchCue, player, data)
+		end
+	end
+	for _, actor in RoundService.playing() do
+		if machine.participants[actor.key].role ~= "Mini" then
+			tell(actor.player)
+		end
+	end
+	for _, player in SpectatorService.all() do
+		tell(player)
+	end
+	local victim = ActorService.get(key)
+	tell(if victim then victim.player else nil)
+end
+
 local function standDown()
 	BotService.stop()
 	ZoneService.clear()
@@ -405,6 +431,9 @@ function RoundService.init()
 				if actor and status == "Eliminated" and cause == "Tag" then
 					local root = ActorService.root(actor)
 					showGem(key, if root then root.Position else nil)
+					if root then
+						showCatch(key, root)
+					end
 				end
 				if actor then
 					NetworkService.send(

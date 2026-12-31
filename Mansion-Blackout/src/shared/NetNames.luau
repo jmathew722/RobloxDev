@@ -51,5 +51,6 @@ return {
 	TradeState = "TradeState",
 	AdminRunState = "AdminRunState",
 	GemCue = "GemCue",
+	CatchCue = "CatchCue",
 	Notice = "Notice",
 }

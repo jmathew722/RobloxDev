@@ -4,6 +4,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BoxShape = require(ReplicatedStorage.Shared.BoxShape)
 local BurnRules = require(ReplicatedStorage.Shared.BurnRules)
+local GeometryRules = require(ReplicatedStorage.Shared.GeometryRules)
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Materials = require(ReplicatedStorage.Shared.Visuals.Materials)
 local Palette = require(script.Parent.Palette)
@@ -85,6 +86,11 @@ function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { B
 		else
 			part.CanTouch = false
 			part:SetAttribute("ProxyKind", box.kind)
+			local role = GeometryRules.role(layout, box)
+			part:SetAttribute("GeometryRole", role)
+			if GeometryRules.phases(role) then
+				part.CollisionGroup = "InnerWalls" -- what a Beast with Flash Step passes through
+			end
 			CollectionService:AddTag(part, "VisionGeometry")
 			CollectionService:AddTag(part, "VisionOccluder")
 		end
@@ -93,9 +99,6 @@ function MansionBuilder.build(layout: MapLayout.Layout): (Model, { [string]: { B
 		end
 		if box.group then
 			part:SetAttribute("BreakableGroupId", box.group)
-			if string.sub(box.group, 1, 1) == "W" and part.CanCollide then
-				part.CollisionGroup = "InnerWalls" -- what a Beast with Flash Step passes through
-			end
 			if BurnRules.allowed(box.prefab, box.group) then
 				CollectionService:AddTag(part, BurnRules.TAG)
 			end

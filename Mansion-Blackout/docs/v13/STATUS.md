@@ -1,0 +1,2 @@
+# V13 status tracker
+All stages 00–15 initially PENDING. Update repo-local V13_STATUS.md sequentially with stage status, actual code paths, tests/commands/exit statuses, receipts, acceptance evidence and blockers. Record V12 commit SHA, V13 commit SHA, branch/push outcome, actual asset and product readiness, platform policy decision, private test place and current/final published version, rollback plan and smoke outcome. Document proposed trophy price, range/cooldowns and final values. Do not mark release PASS without actual publication + live evidence.

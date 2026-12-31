@@ -48,6 +48,7 @@ All remotes are in `ReplicatedStorage.Remotes`. Names: `src/shared/NetNames.luau
 | EntryCue | the Beast with the Boost circle | a number, the place somebody came in and until when; never who |
 | TradeState | the two at a table, or who is asked | the table as the server sees it |
 | AdminRunState | the developer running it | the run and its log line |
+| CatchCue | the Beast, Hiders, spectators and the one caught; not the Mini | the skin, the place and the way they faced, once, after they are out |
 | GemCue | who may see the catch | the gemstone and the place; the Beast only that it was one |
 | SenseState | whoever a Flashbang caught, nobody else | black or white, and until when |
 | DuelState | the duellist | countdown, robot health, result |

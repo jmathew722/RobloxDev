@@ -6,11 +6,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
+local FlashToss = require(Shared.FlashToss)
 local FlightRules = require(Shared.FlightRules)
 local NetNames = require(Shared.NetNames)
 local Syringe = require(Shared.Syringe)
 local TauntRules = require(Shared.TauntRules)
-local ProximityRules = require(script.Parent.Parent.Logic.ProximityRules)
 local WeaponRules = require(ReplicatedStorage.Shared.WeaponRules)
 local ActorService = require(script.Parent.ActorService)
 local BurstService = require(script.Parent.BurstService)
@@ -19,6 +19,7 @@ local FieldService = require(script.Parent.FieldService)
 local MapService = require(script.Parent.MapService)
 local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
+local ProximityService = require(script.Parent.ProximityService)
 local Settings = require(script.Parent.Settings)
 local SpawnService = require(script.Parent.SpawnService)
 
@@ -55,8 +56,9 @@ type Flight = {
 	revision: number,
 	launchedAt: number,
 	path: Syringe.Flight,
+	flash: boolean, -- a Flashbang, not a syringe
 }
-type Impact = { flight: Flight, time: number, position: Vector3, beast: boolean }
+type Impact = { flight: Flight, time: number, position: Vector3, beast: boolean, contact: Syringe.Contact? }
 
 local config = Settings.values
 local round: any
@@ -237,7 +239,7 @@ local function punch(kit: Kit, context: any)
 	end)
 end
 
--- ---------------------------------------------------------------- Beast Cell Extractor
+-- ---------------------------------------------------------------- Beast Cell Extractor and Flashbang
 
 local function launch(kit: Kit, context: any, payload: any)
 	if type(payload) ~= "table" or typeof(payload.aim) ~= "Vector3" then
@@ -246,30 +248,47 @@ local function launch(kit: Kit, context: any, payload: any)
 	local aim = payload.aim
 	local x, y, z = WeaponRules.normalizeAim(aim.X, aim.Y, aim.Z)
 	local root = ActorService.root(kit.actor)
-	if not (x and y and z) or not root or round.miniClaimed() then
+	local flash = kit.taunt == "Flashbang"
+	if
+		not (x and y and z)
+		or not root
+		or (flash and kit.flashSpent)
+		or (not flash and round.miniClaimed())
+	then
 		return
 	end
 	if not TauntRules.injectorFire(config, kit.injector, context.now, payload.session) then
 		return
 	end
 	serial += 1
-	local path = Syringe.launch(config, root.Position, Vector3.new(x, y, z), kit.width)
+	local aim_ = Vector3.new(x, y, z)
+	local path = if flash
+		then FlashToss.launch(config, root.Position, aim_)
+		else Syringe.launch(config, root.Position, aim_, kit.width)
+	kit.flashSpent = kit.flashSpent or flash
 	table.insert(flights, {
 		kit = kit,
 		serial = serial,
 		revision = round.participant(kit.actor).revision,
 		launchedAt = context.now,
 		path = path,
+		flash = flash,
 	})
 	publish(kit)
-	cue(allies(), { kind = "Throw", key = kit.actor.key, from = path.origin, direction = path.direction })
+	cue(allies(), {
+		kind = "Throw",
+		key = kit.actor.key,
+		from = path.origin,
+		direction = path.direction,
+		flash = flash,
+	})
 end
 
--- Moves one syringe on and says what it met first, if anything.
+-- Moves one throw on and says what it met first, if anything.
 local function advance(flight: Flight, now: number, params: RaycastParams): Impact?
-	local beast = round.hunter()
+	local beast = if flight.flash then nil else round.hunter()
 	local contact = Syringe.advance(
-		config,
+		if flight.flash then FlashToss.profile(config) else config,
 		flight.path,
 		now - flight.launchedAt,
 		if beast then ActorService.root(beast) else nil,
@@ -281,12 +300,17 @@ local function advance(flight: Flight, now: number, params: RaycastParams): Impa
 			time = flight.launchedAt + contact.time,
 			position = contact.position,
 			beast = contact.kind == "Beast",
+			contact = contact,
 		}
 		else nil
 end
 
 local function closeInjectors()
-	flights = {}
+	for index = #flights, 1, -1 do
+		if not flights[index].flash then
+			table.remove(flights, index)
+		end
+	end
 	for _, kit in kits do
 		if kit.taunt == "Extractor" and round.participant(kit.actor).role == "Hider" then
 			TauntRules.injectorCancel(kit.injector)
@@ -319,6 +343,17 @@ local function extracted(impact: Impact, context: any)
 	end
 end
 
+-- A Flashbang has come down. Whoever threw it may be caught by now: it goes off all the same.
+local function landed(impact: Impact, params: RaycastParams)
+	local kit, contact = impact.flight.kit, impact.contact
+	local at = if contact then FlashToss.settle(contact, params) else nil
+	local placed, note = false, nil :: string?
+	if at then
+		placed, note = FieldService.land(kit.actor, at)
+	end
+	publish(kit, if placed then note else "The Flashbang was lost.")
+end
+
 local function stepFlights()
 	if #flights == 0 then
 		return
@@ -331,7 +366,8 @@ local function stepFlights()
 	local params = ActorService.worldParams()
 	local impacts: { Impact }, flying = {}, {}
 	for _, flight in flights do
-		local impact = if round.mayAct(flight.kit.actor, context.roundId, flight.revision, "Hider")
+		local impact: Impact? = if flight.flash
+				or round.mayAct(flight.kit.actor, context.roundId, flight.revision, "Hider")
 			then advance(flight, context.now, params)
 			else { flight = flight, time = 0, position = flight.path.at, beast = false }
 		if impact then
@@ -347,7 +383,9 @@ local function stepFlights()
 	end)
 	for _, impact in impacts do
 		TauntService.lastImpact = impact
-		if impact.beast then
+		if impact.flight.flash then
+			landed(impact, params)
+		elseif impact.beast then
 			extracted(impact, context)
 		end
 	end
@@ -400,9 +438,8 @@ local function arm(kit: Kit, context: any)
 	if kit.armedUntil or not mine or not theirs or MovementService.isFrozen(kit.actor.key) then
 		return
 	end
-	local offset = mine.Position - theirs.Position
 	-- The line where the Beast's circle begins, not the wider one where it lets go.
-	if ProximityRules.tier(config, 0, offset.X, offset.Y, offset.Z) == 0 then
+	if (ProximityService.judge(theirs.Position, mine.Position)) == 0 then
 		publish(kit, "Get closer to the Beast.")
 		return
 	end
@@ -432,7 +469,7 @@ local function protect(kit: Kit, context: any, payload: any)
 			other
 			and theirs
 			and (wanted == nil or wanted == hider.key)
-			and not FieldService.plantedUntil(hider.key) -- nothing saves the planter
+			and not FieldService.plantedUntil(hider.key) -- the planter is safe already
 			and not TauntRules.active(context.now, theirs.shieldUntil)
 		then
 			table.insert(list, { key = hider.key, distance = (other.Position - root.Position).Magnitude })
@@ -476,7 +513,7 @@ local function fly(kit: Kit, payload: any)
 	publish(kit)
 end
 
--- ---------------------------------------------------------------- Self-Destruct and Flashbang
+-- ---------------------------------------------------------------- Self-Destruct and Dash
 
 local function plant(kit: Kit, context: any)
 	local key = kit.actor.key
@@ -489,7 +526,7 @@ local function plant(kit: Kit, context: any)
 	elseif MovementService.isFrozen(key) then
 		return
 	end
-	local placed, note = FieldService.place(kit.actor, "Bomb", function()
+	local placed, note = FieldService.place(kit.actor, function()
 		return round.plant(context.roundId, kit.actor)
 	end)
 	-- One for the whole team: everyone who carries it learns that it is gone.
@@ -510,20 +547,6 @@ local function plant(kit: Kit, context: any)
 			end
 		end
 		cue(list, { kind = "Plant", key = key })
-	end
-end
-
-local function flash(kit: Kit)
-	if kit.flashSpent or MovementService.isFrozen(kit.actor.key) then
-		return
-	end
-	local placed, note = FieldService.place(kit.actor, "Flash", function()
-		kit.flashSpent = true
-		return true
-	end)
-	publish(kit, note)
-	if placed then
-		cue(allies(), { kind = "Flash", key = kit.actor.key })
 	end
 end
 
@@ -551,7 +574,6 @@ local ROLE_OF: { [string]: string } = {
 	Launch = "Hider",
 	Arm = "Hider",
 	Plant = "Hider",
-	Flash = "Hider",
 	Burst = "Hider",
 	Alert = "Mini",
 	Protect = "Angel",
@@ -560,14 +582,14 @@ local ROLE_OF: { [string]: string } = {
 local TAUNT_OF: { [string]: string } = {
 	Scream = "ShoutSlap",
 	Punch = "ShoutSlap",
-	Aim = "Extractor",
-	Cancel = "Extractor",
-	Launch = "Extractor",
 	Arm = "Angel",
 	Plant = "SelfDestruct",
-	Flash = "Flashbang",
 	Burst = "Dash",
 }
+
+-- What is aimed first and thrown with a button of its own.
+local THROWN: { [string]: boolean } = { Extractor = true, Flashbang = true }
+local THROWS: { [string]: boolean } = { Aim = true, Cancel = true, Launch = true }
 
 -- The one way in, for the remote and for tests.
 function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: any, action: any, payload: any)
@@ -582,6 +604,7 @@ function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: a
 		or sequence > 1e9
 		or not round.mayAct(actor, roundId, revision, role)
 		or (TAUNT_OF[action] and TAUNT_OF[action] ~= kit.taunt)
+		or (THROWS[action] and not THROWN[kit.taunt])
 	then
 		return
 	end
@@ -592,13 +615,15 @@ function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: a
 	elseif action == "Punch" then
 		punch(kit, context)
 	elseif action == "Aim" then
+		local flash = kit.taunt == "Flashbang"
+		local left = if flash then not kit.flashSpent else not round.miniClaimed()
 		if
-			not round.miniClaimed()
+			left
 			and not MovementService.isFrozen(actor.key)
 			and TauntRules.injectorAim(config, kit.injector, context.now)
 		then
 			publish(kit)
-			cue(allies(), { kind = "Aim", key = actor.key })
+			cue(allies(), { kind = "Aim", key = actor.key, flash = flash })
 		end
 	elseif action == "Cancel" then
 		TauntRules.injectorCancel(kit.injector)
@@ -612,8 +637,6 @@ function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: a
 		arm(kit, context)
 	elseif action == "Plant" then
 		plant(kit, context)
-	elseif action == "Flash" then
-		flash(kit)
 	elseif action == "Burst" then
 		burst(kit, context)
 	elseif action == "Alert" then
@@ -626,7 +649,10 @@ function TauntService.act(actor: Actor, roundId: any, revision: any, sequence: a
 end
 
 -- Is the one ability this Hider brought ready, and which is it? For a bot, which has no buttons to look at.
-function TauntService.kitOf(key: string, now: number): { taunt: string, ready: boolean }?
+function TauntService.kitOf(
+	key: string,
+	now: number
+): { taunt: string, ready: boolean, session: number, flashSpent: boolean }?
 	local kit = kits[key]
 	if not kit then
 		return nil
@@ -637,28 +663,59 @@ function TauntService.kitOf(key: string, now: number): { taunt: string, ready: b
 		ready = (taunt == "Dash" and now >= kit.burstReadyAt)
 			or (taunt == "ShoutSlap" and now >= kit.screamReadyAt)
 			or (taunt == "Flashbang" and not kit.flashSpent),
+		session = kit.injector.session, -- which aiming this is; a throw must name it
+		flashSpent = kit.flashSpent,
 	}
 end
 
 -- A bot presses its button: the same way in as everybody's, with the same checks.
-function TauntService.press(actor: Actor, action: string)
+function TauntService.press(actor: Actor, action: string, payload: any?)
 	local kit, participant = kits[actor.key], round.participant(actor)
 	if kit and participant then
-		TauntService.act(actor, round.context().roundId, participant.revision, kit.sequence + 1, action, nil)
+		TauntService.act(
+			actor,
+			round.context().roundId,
+			participant.revision,
+			kit.sequence + 1,
+			action,
+			payload
+		)
 	end
+end
+
+-- A bot throws its Flashbang at a place it can see: it aims and then throws, like anybody.
+function TauntService.toss(actor: Actor, at: Vector3)
+	local kit, root = kits[actor.key], ActorService.root(actor)
+	if not kit or not root then
+		return
+	end
+	local offset = at - (root.Position + Vector3.new(0, 1.2, 0))
+	local flat = offset * Vector3.new(1, 0, 1)
+	local ahead = if flat.Magnitude > 0.5 then flat.Unit else root.CFrame.LookVector
+	local pitch = TauntRules.solve(FlashToss.profile(config), flat.Magnitude, offset.Y)
+	TauntService.press(actor, "Aim")
+	TauntService.press(actor, "Launch", {
+		aim = ahead * math.cos(pitch) + Vector3.new(0, math.sin(pitch), 0),
+		session = kit.injector.session,
+	})
 end
 
 -- ---------------------------------------------------------------- the round
 
+-- An Angel's shield, or a Self-Destruct of their own: from the moment the server takes the button until the
+-- blast, nothing else can touch the planter. The blast itself never asks.
 function TauntService.isShielded(key: string, now: number): boolean
 	local kit = kits[key]
-	return kit ~= nil and TauntRules.active(now, kit.shieldUntil)
+	return FieldService.plantedUntil(key) ~= nil or (kit ~= nil and TauntRules.active(now, kit.shieldUntil))
 end
 
--- What a confirmed hit does to this Hider right now.
+-- What a confirmed hit does to this Hider right now. Every weapon, the Dead Zone and every ability asks here.
 function TauntService.verdict(key: string, now: number): string
 	local kit = kits[key]
-	return if kit then TauntRules.verdict(now, kit.shieldUntil, kit.armedUntil) else "Eliminated"
+	if not kit then
+		return "Eliminated"
+	end
+	return TauntRules.verdict(now, kit.shieldUntil, kit.armedUntil, FieldService.plantedUntil(key) ~= nil)
 end
 
 local function settle(kit: Kit)

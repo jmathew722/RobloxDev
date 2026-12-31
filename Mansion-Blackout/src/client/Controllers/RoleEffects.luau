@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage.Shared
 local ActorRules = require(Shared.ActorRules)
 local Config = require(Shared.Config)
+local FlashToss = require(Shared.FlashToss)
 local NetNames = require(Shared.NetNames)
 local Syringe = require(Shared.Syringe)
 local TauntRules = require(Shared.TauntRules)
@@ -328,10 +329,6 @@ local POSES: { [string]: (number) -> Rig.Pose } = {
 			lean = 0.3,
 		}
 	end,
-	Place = function(t)
-		local down = math.sin(t * math.pi)
-		return { right = { raise = 0.9 * down }, left = { raise = -0.2 }, lean = 0.6 * down }
-	end,
 	Hover = function(_t)
 		local sway = math.sin(os.clock() * 1.8) * 0.08
 		return {
@@ -405,6 +402,36 @@ local function newSyringe(): Model
 	return model
 end
 
+-- A ribbed canister with a cyan band, a lever down its side and a ring on top.
+local function newFlashbang(): Model
+	local model = Instance.new("Model")
+	model.Name = "Flashbang"
+	local steel, dark = Color3.fromRGB(96, 104, 114), Color3.fromRGB(38, 42, 50)
+	local body = part(Vector3.new(0.42, 0.42, 0.8), steel)
+	body.Material = Enum.Material.Metal
+	body.Parent = model
+	local function add(size: Vector3, at: CFrame, color: Color3, material: Enum.Material)
+		local item = part(size, color)
+		item.Material = material
+		item.CFrame = at
+		item.Parent = model
+	end
+	add(Vector3.new(0.47, 0.47, 0.14), CFrame.new(0, 0, 0.08), CYAN_LINE, Enum.Material.Neon)
+	for _, z in { -0.3, -0.14, 0.32 } do
+		add(Vector3.new(0.48, 0.48, 0.06), CFrame.new(0, 0, z), dark, Enum.Material.Metal)
+	end
+	add(Vector3.new(0.24, 0.24, 0.2), CFrame.new(0, 0, -0.5), dark, Enum.Material.Metal)
+	add(
+		Vector3.new(0.1, 0.06, 0.72),
+		CFrame.new(0, 0.29, -0.2) * CFrame.Angles(0.12, 0, 0),
+		steel,
+		Enum.Material.Metal
+	)
+	add(Vector3.new(0.05, 0.26, 0.26), CFrame.new(-0.2, 0.08, -0.56), GOLD, Enum.Material.Metal)
+	model.PrimaryPart = body
+	return model
+end
+
 local held: { [string]: Model } = {}
 
 local function stow(key: string)
@@ -432,9 +459,9 @@ local function drawHeld()
 	end
 end
 
-local function pointOn(from: Vector3, direction: Vector3, t: number): Vector3
+local function pointOn(numbers: any, from: Vector3, direction: Vector3, t: number): Vector3
 	return Vector3.new(
-		TauntRules.flight(Config, from.X, from.Y, from.Z, direction.X, direction.Y, direction.Z, t)
+		TauntRules.flight(numbers, from.X, from.Y, from.Z, direction.X, direction.Y, direction.Z, t)
 	)
 end
 
@@ -454,24 +481,26 @@ local function solid(): RaycastParams
 	return params
 end
 
-local function fly(key: string, from: Vector3, direction: Vector3)
+local function fly(key: string, from: Vector3, direction: Vector3, flash: boolean)
 	stow(key)
+	local numbers = if flash then FlashToss.profile(Config) else Config
 	act(key, "Throw", 0.45)
-	local model, params = newSyringe(), solid()
+	local model, params = if flash then newFlashbang() else newSyringe(), solid()
 	model.Parent = folder
-	local life, stopped = TauntRules.flightTime(Config, direction.X, direction.Z), false
+	local life, stopped = TauntRules.flightTime(numbers, direction.X, direction.Z), false
 	local at: Vector3 = from
 	animate(life, function(t)
 		if stopped then
 			return
 		end
-		local next_ = pointOn(from, direction, t * life)
+		local next_ = pointOn(numbers, from, direction, t * life)
 		local hit = workspace:Raycast(at, next_ - at, params)
 		if hit then
 			stopped = true
 			model:PivotTo(CFrame.lookAt(hit.Position, hit.Position + (next_ - at)))
 		elseif (next_ - at).Magnitude > 0.01 then
-			model:PivotTo(CFrame.lookAt(next_, next_ + (next_ - at)))
+			local tumble = if flash then CFrame.Angles(-t * life * 14, 0, 0) else CFrame.identity
+			model:PivotTo(CFrame.lookAt(next_, next_ + (next_ - at)) * tumble)
 			at = next_
 		end
 	end, function()
@@ -520,11 +549,25 @@ local function drawArc()
 	local kind, at, normal = "", Vector3.zero, Vector3.yAxis
 	local points: { Vector3 } = {}
 	if shown and role and from and aim then
-		local flight = Syringe.launch(Config, from, aim, role.width)
+		local flash, params = RoleController.isFlash(), solid()
+		local flight = if flash
+			then FlashToss.launch(Config, from, aim)
+			else Syringe.launch(Config, from, aim, role.width)
 		local start = flight.origin
 		local contact
-		points, contact = Syringe.trace(Config, flight, Actors.root(ClientState.snapshot.hunterKey), solid())
+		points, contact = Syringe.trace(
+			if flash then FlashToss.profile(Config) else Config,
+			flight,
+			if flash then nil else Actors.root(ClientState.snapshot.hunterKey),
+			params
+		)
 		at, normal = contact.position, contact.normal
+		local rest = if flash then FlashToss.settle(contact, params) else nil
+		if rest then
+			-- It drops from whatever stopped it: the ring lies on the floor where the device will.
+			at, normal = rest, Vector3.yAxis
+			contact = { kind = "Wall", time = contact.time + 1, position = rest, normal = normal }
+		end
 		kind = if contact.kind == "Range"
 			then "Bracket"
 			elseif contact.kind == "Wall" and contact.time <= 1 / 60 + 1e-6 then "Cross"
@@ -807,7 +850,7 @@ local function hears(data: any)
 		)
 	elseif kind == "Aim" then
 		stow(data.key)
-		held[data.key] = newSyringe()
+		held[data.key] = if data.flash then newFlashbang() else newSyringe()
 		act(data.key, "Aim", Config.InjectorAimSeconds + 1)
 	elseif kind == "Stow" then
 		stow(data.key)
@@ -815,7 +858,7 @@ local function hears(data: any)
 		if near(data.key) then
 			SoundController.play("Throw")
 		end
-		fly(data.key, data.from, data.direction)
+		fly(data.key, data.from, data.direction, data.flash == true)
 	elseif kind == "Extract" then
 		burst(data.at, GREEN, 12, root)
 		if data.key == me then
@@ -843,8 +886,6 @@ local function hears(data: any)
 		end
 	elseif kind == "Plant" then
 		act(data.key, "Brace", Config.BombFuseSeconds)
-	elseif kind == "Flash" then
-		act(data.key, "Place", 0.6)
 	elseif kind == "Burst" then
 		act(data.key, "Alert", 0.35)
 		if data.key == me or near(data.key) then

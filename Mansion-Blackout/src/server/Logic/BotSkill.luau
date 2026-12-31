@@ -57,8 +57,8 @@ export type Preset = { name: string, weapon: string, circle: string, ability: st
 -- Catalog. Only the Scythe has the Sweep, so the Flamethrower goes with the circle whose arrows tell it where to
 -- burn, and the Scythe with the circle that holds people still for it.
 BotSkill.PRESETS = {
-	{ name = "Pressure", weapon = "Flamethrower", circle = "Boost", ability = "None" },
-	{ name = "Pursuit", weapon = "Scythe", circle = "Freeze", ability = "None" },
+	{ name = "Pressure", weapon = "Flamethrower", circle = "Boost", ability = "Scan" },
+	{ name = "Pursuit", weapon = "Scythe", circle = "Freeze", ability = "Scan" },
 	{ name = "Balanced", weapon = "Gun", circle = "Boost", ability = "Wallbreaker" },
 } :: { Preset }
 

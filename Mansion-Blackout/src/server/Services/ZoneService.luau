@@ -64,7 +64,6 @@ function ZoneService.step(before: number?)
 	end
 	local beast: Actor? = round.hunter()
 	local centre = beast and ActorService.root(beast)
-	local floor = centre and MapService.floorAt(centre.Position)
 	local worn: { Worn } = {}
 	for _, hider in round.activeHiders() :: { Actor } do
 		local life = lives[hider.key]
@@ -79,8 +78,12 @@ function ZoneService.step(before: number?)
 			local inside = false
 			if centre and root then
 				local offset = root.Position - centre.Position
-				inside =
-					ZoneRules.inside(config, offset.X, offset.Z, floor, MapService.floorAt(root.Position))
+				inside = ZoneRules.inside(
+					config,
+					offset.X,
+					offset.Z,
+					MapService.connected(centre.Position, root.Position)
+				)
 			end
 			local safe = inside and round.isShielded(hider, context.now)
 			_hits, last = ZoneRules.advance(life, context.now, inside and not safe, cost, context.deadline)
@@ -96,14 +99,20 @@ function ZoneService.step(before: number?)
 end
 
 -- Where the ring is, for bots that can see it.
-function ZoneService.ring(): { at: Vector3, radius: number, floor: string, dueAt: number }?
+function ZoneService.ring(): { at: Vector3, radius: number, floor: string, dueAt: number, planter: string? }?
 	local beast: Actor? = if cost > 0 then round.hunter() else nil
 	local root = beast and ActorService.root(beast)
 	local floor = root and MapService.floorAt(root.Position)
 	if not root or not floor then
 		return nil
 	end
-	return { at = root.Position, radius = config.ProximityRadius, floor = floor, dueAt = math.huge }
+	return {
+		at = root.Position,
+		radius = config.ProximityRadius,
+		floor = floor,
+		dueAt = math.huge,
+		planter = nil :: string?,
+	}
 end
 
 function ZoneService.life(key: string): ZoneRules.Life?

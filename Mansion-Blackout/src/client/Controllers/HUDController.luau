@@ -158,19 +158,25 @@ local function resultText(summary: Types.Summary, role: string, status: string, 
 	)}\n{rewardText(summary, role)}`
 end
 
+-- The Beast has exactly one ability a round.
+local ABILITY_READY: { [string]: string } = {
+	Scan = "Your scan is ready.",
+	Wallbreaker = `Wallbreaker is ready in {Config.WallbreakerFirstDelaySeconds} seconds.`,
+}
+
 local HARMLESS = "This loadout has no damaging attack. Equip Dead Zone or switch weapons."
 
 local WEAPON_HELP: { [string]: string } = {
 	Gun = "Hold to fire your light blaster.",
-	Scythe = "Dash through Hiders with your Scythe, and sweep a whole room with E, RB or SWEEP.",
+	Scythe = "One press of DASH ATTACK is one dash through Hiders. Sweep a whole room with E, RB or SWEEP.",
 	Fist = "Your fists need no button: touch a Hider to tag them.",
 	Flamethrower = `Hold for {Config.FlameChargeSeconds} seconds to light the flame, and keep holding: it burns for {Config.FlameFireSeconds}. Let go to charge again.`,
-	FlashStep = "You are half again as fast, and inner walls do not stop you. It has no attack.",
+	FlashStep = "You are half again as fast, and inner walls and furniture do not stop you. It has no attack.",
 }
 
 local TOUCH_HELP: { [string]: string } = {
 	Gun = "Hold the right side of the screen to fire, and drag the same thumb to aim.",
-	Scythe = "Hold the right side of the screen to dash every two seconds, and sweep a whole room with SWEEP.",
+	Scythe = "Tap DASH ATTACK to dash through Hiders, and sweep a whole room with SWEEP. Drag anywhere else to look.",
 	Flamethrower = `Hold the right side of the screen for {Config.FlameChargeSeconds} seconds to light the flame, and keep holding: it burns for {Config.FlameFireSeconds}. Let go to charge again.`,
 }
 
@@ -191,8 +197,8 @@ local TAUNT_HELP: { [string]: string } = {
 	Dash = `DASH bursts you forward through one inner wall or piece of furniture, never through two. It takes {Config.BurstCooldownSeconds} seconds to come back and protects you from nothing.`,
 	ShoutSlap = "SCREAM doubles your speed for 4 seconds, but the Beast sees you for 3. Get close and PUNCH: no aiming, up to 5 hits. Ten from the team knock the Beast out.",
 	Angel = "Get near the Beast and press ARM. If it tags you within 15 seconds, you come back as a flying protector.",
-	SelfDestruct = `BLAST roots you for {Config.BombFuseSeconds} seconds, then explodes: you die, a Beast in the ring loses half its full health, and teammates in it die too. It slows the Beast, who sees you for the last {Config.BombWarnSeconds} seconds; a tag stops it. One use for the whole team.`,
-	Flashbang = `FLASH leaves a device that goes off in {Config.FlashFuseSeconds} seconds. In the double ring, the Beast sees black for {Config.FlashBlackSeconds} seconds and everyone else, you too, sees white for {Config.FlashWhiteSeconds}. One each per round.`,
+	SelfDestruct = `BLAST roots you for {Config.BombFuseSeconds} seconds. Nothing can hurt or stop you until it explodes. Then you die, a Beast in the ring loses half its full health, and teammates in it die too. It slows the Beast, who sees you for the last {Config.BombWarnSeconds} seconds. One use for the whole team.`,
+	Flashbang = `AIM shows where it will land, THROW throws it up to {Config.FlashRange} studs. It goes off {Config.FlashFuseSeconds} seconds after it lands. In the double ring, the Beast sees black for {Config.FlashBlackSeconds} seconds and everyone else, you too, sees white for {Config.FlashWhiteSeconds}. One each per round.`,
 	Extractor = "AIM shows where a throw would land and THROW throws it. AIM again puts it away. Land 3 syringes on the Beast first and you become the Mini Beast.",
 }
 
@@ -613,7 +619,9 @@ local function onSnapshot(new: Types.Snapshot, old: Types.Snapshot)
 	elseif new.phase == "HuntPhase" and old.phase == "HidePhase" and new.role ~= "None" then
 		cardUntil = 0
 		showNotice(
-			if new.role == "Seeker" then "The hunt is on. Your scan is ready." else "The Beast is loose.",
+			if new.role == "Seeker"
+				then `The hunt is on. {ABILITY_READY[new.loadout.ability] or ""}`
+				else "The Beast is loose.",
 			4
 		)
 	elseif new.role ~= old.role and new.roundId == old.roundId and new.phase == "HuntPhase" then

@@ -10,10 +10,18 @@ export type Config = {
 	ProximityVertical: number,
 }
 
--- tier 0 = not near, 1 = near, 2 = close. (dx, dy, dz) is Hider minus Hunter.
-function ProximityRules.tier(config: Config, previous: number, dx: number, dy: number, dz: number): number
-	if math.abs(dy) > config.ProximityVertical then
-		return 0 -- another floor
+-- tier 0 = not near, 1 = near, 2 = close. (dx, dy, dz) is Hider minus Hunter. `joined` says whether they are on
+-- one floor or one staircase (FloorRules): without that nobody is ever near.
+function ProximityRules.tier(
+	config: Config,
+	previous: number,
+	dx: number,
+	dy: number,
+	dz: number,
+	joined: boolean
+): number
+	if not joined or math.abs(dy) > config.ProximityVertical then
+		return 0
 	end
 	local flat = math.sqrt(dx * dx + dz * dz)
 	local limit = config.ProximityRadius + if previous > 0 then config.ProximityExitMargin else 0

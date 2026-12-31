@@ -20,6 +20,10 @@ local Settings = require(Services.Settings)
 local settings = Settings.values
 settings.IntermissionSeconds, settings.HideSeconds, settings.HuntSeconds, settings.ResultsSeconds =
 	4, 5, 150, 6
+-- These were written with round speeds; the ones the game ships are used by every other test, V12's included.
+if table.find({ "solo", "v4", "bots", "taunts", "fields", "zones", "v8", "v9", "v10", "v11" }, args.mode) then
+	settings.HiderWalkSpeed, settings.SeekerWalkSpeed = 16, 17
+end
 Settings.forcedRare = 200 -- ordinary trophies unless a check asks for a rare skin
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local lines, failures = {}, 0
@@ -567,7 +571,10 @@ local function solo()
 	for _, id in broken do
 		protected = protected and (string.sub(id, 1, 1) == "W" or string.sub(id, 1, 1) == "P")
 	end
-	check("only marked pieces break", protected and not Map.breakGroup("floor") and #broken <= 24)
+	check(
+		"only marked pieces break",
+		protected and not Map.breakGroup("floor") and #broken <= settings.WallbreakerMaxBreaks
+	)
 	task.wait(4)
 	check(
 		"speed returns to normal after five seconds",
@@ -3295,6 +3302,15 @@ local function fields()
 		local participant = Round.participant(actor)
 		Taunt.act(actor, Round.context().roundId, participant.revision, sequence, action, payload)
 	end
+	-- A Flashbang aimed and thrown, straight down unless told otherwise.
+	local function flash(actor, aim)
+		act(actor, "Aim")
+		act(actor, "Launch", {
+			aim = aim or Vector3.new(0, -1, 0),
+			session = Taunt.kitOf(actor.key, workspace:GetServerTimeNow()).session,
+		})
+		task.wait(0.2)
+	end
 	local function hold(actor, x, y, z)
 		if actor.player then
 			put(actor.player, x, y, z)
@@ -3353,7 +3369,11 @@ local function fields()
 			put(me, -15, 0, -1, 0, -1)
 			tell(me, "look", Vector3.new(1, -0.25, 0))
 			task.wait(0.4)
-			act(if kind == "Bomb" then mates[1] else mates[2], if kind == "Bomb" then "Plant" else "Flash")
+			if kind == "Bomb" then
+				act(mates[1], "Plant")
+			else
+				flash(mates[2])
+			end
 		end)
 		coroutine.yield()
 	elseif part == "bomb" then
@@ -3462,13 +3482,22 @@ local function fields()
 		hold(beast, 8, 0, -1)
 		task.wait(3)
 		check("it is slowed and sees me", speed() == 12.8 and revealed() == mine.key)
-		check("the Beast tags the planter", #Round.tagMany(beast, { mine }) == 1)
+		check("V12: the Beast cannot tag the planter", #Round.tagMany(beast, { mine }) == 0)
+		check(
+			"nor by any other way in",
+			#Round.drain(Round.context().roundId, { mine.key }, clock()) == 0 and not out(mine)
+		)
+		act(mine, "Plant")
 		task.wait(0.1)
-		check("the slow and the reveal end at once", speed() == 16 and revealed() == "", speed())
-		task.wait(2.5)
-		check("and no blast ever comes", Round.beastHealth() == 10 and alive() == 3)
-		check("it counts as a tag", Round.participant(mine).cause == "Tag")
+		check("the slow and the reveal go on", speed() == 12.8 and revealed() == mine.key, speed())
+		waitFor(3, function()
+			return out(mine)
+		end)
+		task.wait(0.2)
+		check("the blast comes all the same, once", Round.beastHealth() == 5, Round.beastHealth())
+		check("and the planter dies of it", Round.participant(mine).cause == "SelfSacrifice")
 		check("the use stays spent", Round.bombSpent())
+		task.wait(0.4)
 		check("the ring is gone", state(me).fields[1] == 0)
 	elseif part == "reset" then
 		roles("SelfDestruct")
@@ -3537,7 +3566,11 @@ local function fields()
 		angel.model:PivotTo(CFrame.new(3, 4, 1))
 		task.wait(0.05)
 		act(angel, "Protect", { target = mine.key })
-		check("nobody can protect the planter", not Round.isShielded(mine))
+		local covered = me.Character and me.Character:FindFirstChildOfClass("ForceField")
+		check(
+			"an Angel's shield is refused to the planter, who is safe already",
+			not covered and Round.isShielded(mine)
+		)
 		act(angel, "Protect", { target = friend.key })
 		check("and the refusal cost the Angel nothing", Round.isShielded(friend))
 		hold(mini, 5, 0, 4)
@@ -3583,7 +3616,7 @@ local function fields()
 		hold(beast, 6, 0, -1)
 		hold(mates[1], 4, 0, -4)
 		task.wait(0.1)
-		act(mates[1], "Flash")
+		flash(mates[1])
 		check(
 			"time runs out first",
 			waitFor(4, function()
@@ -3604,9 +3637,9 @@ local function fields()
 		hold(beast, 10, 0, -1)
 		hold(mates[2], 0, 0, -20)
 		task.wait(0.4)
-		check("one button", state(me).buttons == "RoleB", state(me).buttons)
+		check("one button", state(me).buttons == "RoleA", state(me).buttons)
 		local before = clock()
-		tell(me, "key", "RoleB")
+		flash(mine)
 		check("both sides know of it at once", #Fields.threats("Seeker", clock()) == 1)
 		check("the caster can still walk", me.Character.Humanoid.WalkSpeed == 16 and not root(me).Anchored)
 		check("not masked before it goes off", not Fields.isMasked(mine.key, clock()))
@@ -3625,18 +3658,18 @@ local function fields()
 		task.wait(0.15)
 		local s = state(me)
 		check("white over everything", s.mask == "White", s.mask)
-		check("no words, only the button", s.alert == "" and s.notice == "" and s.buttons == "RoleB")
+		check("no words, only the button", s.alert == "" and s.notice == "" and s.buttons == "RoleA")
 		check("the Beast is blinded", Fields.isMasked(beast.key, clock()))
 		check("so is a friend in range", Fields.isMasked(mates[2].key, clock()))
 		check("one further off is not", not Fields.isMasked(mates[3].key, clock()))
 		check("nobody is slowed or held", me.Character.Humanoid.WalkSpeed == 16 and speed() == 16)
-		act(mine, "Flash")
+		flash(mine)
 		check("one each", #Fields.threats("Hider", clock()) == 0)
 		-- A second one, a second later, by someone who is then caught.
 		task.wait(burst + 0.6 - clock())
 		hold(mates[1], 6, 0, -6)
 		task.wait(0.2)
-		act(mates[1], "Flash")
+		flash(mates[1])
 		check("a teammate still has theirs", #Fields.threats("Hider", clock()) == 1)
 		Round.tagMany(beast, { mates[1] })
 		check("it outlives its caster", out(mates[1]) and #Fields.threats("Hider", clock()) == 1)
@@ -3650,7 +3683,7 @@ local function fields()
 		task.wait(second + 3.25 - clock())
 		check("and then it is over", state(me).mask == nil and not Fields.isMasked(mine.key, clock()))
 		tell(me, "soft", true)
-		act(mates[2], "Flash")
+		flash(mates[2])
 		task.wait(2.2)
 		s = state(me)
 		local grey, clear = table.unpack(string.split(s.sheet, " "))
@@ -3712,7 +3745,7 @@ local function fields()
 		hold(beast, 5, 0, -1)
 		hold(mates[1], 40, 0, -20)
 		task.wait(0.5)
-		act(mates[2], "Flash")
+		flash(mates[2])
 		Bots.play(Round, { beast }, beast)
 		local steps = {}
 		for _ = 1, 9 do
@@ -3757,13 +3790,16 @@ local function fields()
 		tell(me, "scan")
 		task.wait(0.4)
 		check("a scan shows all four", state(me).revealed == 4, state(me).revealed)
-		Round.tagMany(mine, { mates[1] })
+		check("a tag does nothing to the planter", #Round.tagMany(mine, { mates[1] }) == 0)
+		waitFor(4, function()
+			return out(mates[1])
+		end)
 		task.wait(0.4)
 		s = state(me)
-		check("a tag ends the bomb and not the scan", s.fields[1] == 0 and s.revealed == 3, s.revealed)
+		check("the blast ends the bomb and not the scan", s.fields[1] == 0 and s.revealed == 3, s.revealed)
 		hold(mates[2], -16, 0, 2)
 		task.wait(3.2)
-		act(mates[2], "Flash")
+		flash(mates[2])
 		task.wait(0.3)
 		s = state(me)
 		check(
@@ -3855,7 +3891,7 @@ local function zones()
 		Settings.forcedLoadout = {
 			weapon = if part == "last" then "FlashStep" else "Gun",
 			circle = "DeadZone",
-			ability = "None",
+			ability = "Scan",
 			skin = "Default",
 			gem = "NoGem",
 			taunt = "NoTaunt",
@@ -5915,6 +5951,679 @@ local function v10()
 	clean()
 end
 
+-- V12, at the speeds the game ships. As a Hider: flash, guard, floors, move. As the Beast: phase, break, catch,
+-- scythe, scan.
+local function v12()
+	local part = args.part
+	local Bots = require(Services.BotService)
+	local Map = require(Services.MapService)
+	local Movement = require(Services.MovementService)
+	local Taunt = require(Services.TauntService)
+	local Fields = require(Services.FieldService)
+	local Detection = require(Services.DetectionService)
+	local Proximity = require(Services.ProximityService)
+	local Zones = require(Services.ZoneService)
+	local Spawn = require(Services.SpawnService)
+	local Flash = require(Services.FlashStepService)
+	local GeometryRules = require(ReplicatedStorage.Shared.GeometryRules)
+	local asBeast = table.find({ "phase", "break", "catch", "scythe", "scan" }, part) ~= nil
+	settings.IntermissionSeconds, settings.HideSeconds, settings.ResultsSeconds = 4, 3, 5
+	settings.HuntSeconds, settings.WheelEvery = args.seconds or 150, 99
+	check(
+		"player loads",
+		waitFor(40, function()
+			local p = Players:GetPlayers()[1]
+			return p and root(p) ~= nil and Profiles.isReady(p)
+		end)
+	)
+	task.wait(1.5)
+	local me = Players:GetPlayers()[1]
+	local mine = require(Services.ActorService).ofPlayer(me)
+	if asBeast then
+		Profiles.testSetWins(me, 60, 200)
+		task.wait(1)
+		tell(me, "buy", "FlashStep")
+		task.wait(1.5)
+		local weapon = if part == "phase" then "FlashStep" elseif part == "scythe" then "Scythe" else "Gun"
+		tell(me, "loadout", { "weapon", weapon })
+		task.wait(0.4)
+		tell(me, "loadout", { "ability", if part == "break" then "Wallbreaker" else "Scan" })
+		task.wait(0.4)
+	end
+	for _ = 1, args.count or 4 do
+		tell(me, "bots", 1)
+		task.wait(0.35)
+	end
+	tell(me, "role", if asBeast then "Beast" else "Hider")
+	check(
+		"the hunt starts",
+		waitFor(60, function()
+			return phase() == "HuntPhase"
+		end)
+	)
+	Bots.stop()
+	task.wait(0.4)
+	local beast = Round.hunter()
+	local mates = {}
+	for _, actor in Round.activeHiders() do
+		if actor ~= mine then
+			table.insert(mates, actor)
+		end
+	end
+	local function clock()
+		return workspace:GetServerTimeNow()
+	end
+	local function out(actor)
+		return Round.statusOf(actor) ~= "Active"
+	end
+	local function clean()
+		local errors = faults(state(me).errors)
+		check("client log is clean", #errors == 0, table.concat(errors, " | "))
+	end
+	local function free(x, y, z, lookX, lookZ)
+		put(me, x, y, z, lookX, lookZ)
+		task.wait(0.45)
+		root(me).Anchored = false
+		task.wait(0.15)
+	end
+	local function away()
+		for index, mate in mates do
+			putBot(mate, 34 + index * 3, 0, -20)
+		end
+	end
+	away()
+	local layout = Map.layout
+	-- Standing room on both sides of a piece of the house, along x or z.
+	local function clearAt(x, y, z)
+		local room = MapLayout.roomAt(layout, x, y + 1.5, z)
+		if not room or room.sealed then
+			return false
+		end
+		for _, item in workspace:GetPartBoundsInBox(CFrame.new(x, y + 3.2, z), Vector3.new(2.6, 5, 2.6)) do
+			if item:GetAttribute("GeometryRole") then
+				return false
+			end
+		end
+		return true
+	end
+	-- Pieces of one role, each with a clear place before and behind it.
+	local function crossings(role, most)
+		local list, known = {}, {}
+		for _, item in workspace.Mansion:GetDescendants() do
+			local group = item:GetAttribute("BreakableGroupId") or item:GetFullName()
+			if #list >= most then
+				break
+			elseif
+				item:IsA("BasePart")
+				and item:GetAttribute("GeometryRole") == role
+				and not known[group]
+			then
+				local at, size = item.Position, item.Size
+				local floor = if at.Y > 16 then 16 else 0
+				local low = at.Y - size.Y / 2 - floor
+				if low < 2 and at.Y + size.Y / 2 - floor > 1.2 then
+					for _, axis in { Vector3.xAxis, Vector3.zAxis } do
+						local out_ = (if axis.X > 0 then size.X else size.Z) / 2 + 3
+						local a, b = at - axis * out_, at + axis * out_
+						if out_ < 9 and clearAt(a.X, floor, a.Z) and clearAt(b.X, floor, b.Z) then
+							known[group] = true
+							table.insert(list, { a = a, b = b, floor = floor, name = `{role} {group}` })
+							break
+						end
+					end
+				end
+			end
+		end
+		return list
+	end
+
+	if part == "flash" then
+		local function kit()
+			return Taunt.kitOf(mine.key, clock())
+		end
+		local function begin()
+			Taunt.begin(Round.activeHiders(), { [mine.key] = "Flashbang" }, {})
+			task.wait(0.4)
+		end
+		putBot(beast, 34, 0, -26)
+		begin()
+		free(-20, 0, -1, 30, -1)
+		tell(me, "aimAt", Vector3.new(8, 0.2, -1))
+		check("one button to begin with", state(me).buttons == "RoleA", state(me).buttons)
+		tell(me, "key", "RoleB")
+		task.wait(0.5)
+		check("the other key does nothing before that", not kit().flashSpent)
+		tell(me, "key", "RoleA")
+		task.wait(1.2)
+		local s = state(me)
+		check("aiming alone throws nothing", not kit().flashSpent and #Fields.threats("Hider", clock()) == 0)
+		check("a separate throw button", s.buttons == "RoleA RoleB", s.buttons)
+		check("the guide is up", s.guide ~= nil and s.guide.kind == "Ring", s.guide and s.guide.kind)
+		tell(me, "key", "RoleA")
+		task.wait(0.4)
+		check(
+			"put away again, nothing spent",
+			state(me).buttons == "RoleA" and state(me).guide == nil and not kit().flashSpent
+		)
+		for _, distance in { 8, 18, 28, 34 } do
+			begin()
+			free(-20, 0, -1, 30, -1)
+			tell(me, "aimAt", Vector3.new(-20 + distance, 0.1, -1))
+			task.wait(0.2)
+			tell(me, "key", "RoleA")
+			task.wait(0.3)
+			local guide
+			waitFor(3, function() -- the guide is drawn, and a locked screen draws rarely
+				guide = state(me).guide
+				return guide ~= nil and math.abs(guide.at.X + 20 - distance) < 3
+			end)
+			tell(me, "key", "RoleB")
+			tell(me, "key", "RoleB")
+			local landed = waitFor(2, function()
+				return #Fields.threats("Hider", clock()) > 0
+			end)
+			local list = Fields.threats("Hider", clock())
+			local at = if landed then list[1].at else Vector3.zero
+			check(`{distance}: two presses throw one`, #list == 1 and kit().flashSpent, #list)
+			check(
+				`{distance}: it lies where the guide said`,
+				guide ~= nil and (guide.at - at).Magnitude < 0.75,
+				guide and string.format("%.2f off, %.1f studs away", (guide.at - at).Magnitude, at.X + 20)
+			)
+			check(
+				`{distance}: two seconds from landing`,
+				list[1] and list[1].dueAt - clock() > 1.6 and list[1].dueAt - clock() < 2.05
+			)
+			check(`{distance}: and I am still aiming nothing`, state(me).guide == nil)
+			waitFor(3, function()
+				return #Fields.threats("Hider", clock()) == 0
+			end)
+		end
+		-- At a wall: it drops there and never comes out on the other side.
+		local panel = findPanel()
+		begin()
+		local rooms = houseBox()
+		free(rooms.x0 + 12, 0, -1, rooms.x0 - 20, -1)
+		tell(me, "aimAt", Vector3.new(rooms.x0 - 6, 4, -1))
+		task.wait(0.2)
+		tell(me, "key", "RoleA")
+		task.wait(0.5)
+		tell(me, "key", "RoleB")
+		waitFor(2, function()
+			return #Fields.threats("Hider", clock()) > 0
+		end)
+		local list = Fields.threats("Hider", clock())
+		check(
+			"a wall stops it",
+			panel ~= nil and list[1] ~= nil and list[1].at.X > rooms.x0 - 0.5 and list[1].at.Y < 1,
+			list[1] and tostring(list[1].at)
+		)
+		-- Forged: a second throw, somebody else's session, nonsense for a direction.
+		local revision, id = Round.participant(mine).revision, Round.context().roundId
+		for index, payload in
+			{
+				{ aim = Vector3.new(1, 0, 0), session = kit().session },
+				{ aim = Vector3.new(0 / 0, 0, 0), session = 1 },
+				{ aim = "up", session = 1 },
+			}
+		do
+			tell(me, "rawRole", { id, revision, 5000 + index, "Launch", payload })
+		end
+		tell(me, "rawRole", { id, revision, 5010, "Flash", false })
+		task.wait(0.8)
+		check("nothing forged is thrown", #Fields.threats("Hider", clock()) <= 1)
+		tell(me, "aimAt", nil)
+		-- A bot throws the same way.
+		waitFor(3, function()
+			return #Fields.threats("Hider", clock()) == 0
+		end)
+		Taunt.begin(Round.activeHiders(), { [mates[1].key] = "Flashbang" }, {})
+		putBot(mates[1], -20, 0, -1)
+		task.wait(0.5)
+		Taunt.toss(mates[1], Vector3.new(0, 0, -1))
+		waitFor(2, function()
+			return #Fields.threats("Hider", clock()) > 0
+		end)
+		list = Fields.threats("Hider", clock())
+		check(
+			"a bot's lands where it meant",
+			list[1] ~= nil and (list[1].at - Vector3.new(0, 0, -1)).Magnitude < 2,
+			list[1] and tostring(list[1].at)
+		)
+	elseif part == "guard" then
+		Taunt.begin(Round.activeHiders(), { [mine.key] = "SelfDestruct" }, {})
+		local Weapons = require(Services.WeaponService)
+		task.wait(0.4)
+		free(0, 0, -1)
+		putBot(beast, 6, 0, -1)
+		task.wait(0.3)
+		tell(me, "key", "RoleB")
+		waitFor(1, function()
+			return Fields.plantedUntil(mine.key) ~= nil
+		end)
+		check("safe from the moment it is taken", Taunt.verdict(mine.key, clock()) == "Protected")
+		local revision = Round.participant(mine).revision
+		local count = 0
+		while Fields.plantedUntil(mine.key) and Fields.plantedUntil(mine.key) - clock() > 0.15 do
+			Round.tagMany(beast, { mine })
+			Round.drain(Round.context().roundId, { mine.key }, clock())
+			tell(me, "rawRole", { Round.context().roundId, revision, 6000 + count, "Plant", false })
+			count += 1
+			task.wait(0.1)
+		end
+		check(`{count} hits of both kinds do nothing`, count > 20 and not out(mine), Round.statusOf(mine))
+		check("the Beast has lost nothing yet", Round.beastHealth() == 10 and Weapons ~= nil)
+		waitFor(1, function()
+			return out(mine)
+		end)
+		task.wait(0.4)
+		check(
+			"one blast, and the planter dies of it",
+			Round.beastHealth() == 5 and Round.participant(mine).cause == "SelfSacrifice",
+			Round.beastHealth()
+		)
+		check(
+			"nothing of it is left",
+			Fields.plantedUntil(mine.key) == nil and not Taunt.isShielded(mine.key, clock())
+		)
+		check("a self-destruction is no catch: no effect", state(me).catches[1] == 0, state(me).catches[1])
+		Round.tagMany(beast, { mates[1] })
+		check("others can be caught as ever", out(mates[1]))
+	elseif part == "floors" then
+		check("the house with two floors", state(me).mapId == "LargerMedium", state(me).mapId)
+		putBot(beast, -20, 0, -1)
+		beast.model.HumanoidRootPart.Anchored = true
+		local function tier(x, y, z)
+			free(x, y, z)
+			task.wait(0.5)
+			return state(me).tier, Proximity.tierOf(mine)
+		end
+		local seen = {}
+		for _, spec in { { "beside", -12, 0 }, { "right above", -20, 16 }, { "above and beside", -12, 16 } } do
+			local mineTier, real = tier(spec[2], spec[3], -1)
+			seen[spec[1]] = real
+			info(spec[1], tostring(mineTier), tostring(real), tostring(Map.floorAt(root(me).Position)))
+		end
+		check("on the same floor it knows", seen.beside > 0, seen.beside)
+		check("a floor above it does not", seen["right above"] == 0 and seen["above and beside"] == 0)
+		check(
+			"nor does the Beast hurry",
+			math.abs(beast.model.Humanoid.WalkSpeed - settings.SeekerWalkSpeed) < 0.01,
+			beast.model.Humanoid.WalkSpeed
+		)
+		tier(-12, 0, -1)
+		check(
+			"beside me it does",
+			math.abs(beast.model.Humanoid.WalkSpeed - settings.SeekerWalkSpeed * 1.25) < 0.01,
+			beast.model.Humanoid.WalkSpeed
+		)
+		local stair = layout.stairs[1]
+		local mid = (stair.c0 + stair.c1) / 2
+		local function on(share)
+			local along = stair.from + (stair.to - stair.from) * share
+			return if stair.axis == "z"
+				then { mid, stair.y + 16 * share, along }
+				else { along, stair.y + 16 * share, mid }
+		end
+		beast.model.HumanoidRootPart.Anchored = true
+		for _, pair in { { 0.25, 0.6 }, { 0.4, 0.6 }, { 0.7, 0.3 } } do
+			local a, b = on(pair[1]), on(pair[2])
+			beast.model:PivotTo(CFrame.new(a[1], a[2] + 3.2, a[3]))
+			put(me, b[1], b[2], b[3])
+			task.wait(0.6)
+			local from, to = beast.model.HumanoidRootPart.Position, root(me).Position
+			check(
+				`on the same staircase they meet: {pair[1]} and {pair[2]}`,
+				Proximity.tierOf(mine) > 0,
+				`tier {Proximity.tierOf(mine)}, {from} and {to}, joined {Map.connected(from, to)}`
+			)
+		end
+		-- The Dead Zone asks the same question.
+		Zones.begin({ mine }, 14)
+		beast.model:PivotTo(CFrame.new(-20, 3.05, -1))
+		put(me, -20, 16, -1)
+		task.wait(2.4)
+		local above = state(me).gauge
+		check(
+			"a Dead Zone does not reach upstairs",
+			above == nil or above.left == above.of,
+			above and above.left
+		)
+		beast.model.HumanoidRootPart.Anchored = false
+	elseif part == "move" then
+		local strip = Instance.new("Part")
+		strip.Anchored, strip.Size, strip.Position = true, Vector3.new(600, 2, 60), Vector3.new(0, 300, 0)
+		strip.Parent = workspace
+		local function lap(name, speed)
+			settings.HiderWalkSpeed = speed
+			Movement.begin(mine.key, speed, false)
+			put(me, -200, 301, 0, 0, 0)
+			task.wait(0.5)
+			root(me).Anchored = false
+			task.wait(0.3)
+			local run = tell(me, "travel", { Vector3.new(1, 0, 0), 4 })
+			info(
+				string.format(
+					"%s: %.1f studs in %.2f s, 100 studs in %.2f s",
+					name,
+					run.studs,
+					run.seconds,
+					100 / (run.studs / run.seconds)
+				)
+			)
+			return run.studs / run.seconds
+		end
+		local old, new = lap("a V11 Hider", 16), lap("a V12 Hider", 19.2)
+		check("a fifth faster over the ground", math.abs(new / old - 1.2) < 0.03, new / old)
+		local side = tell(me, "steer", { Vector3.new(0, 0, 1), 0.7 })
+		check(
+			"sideways as fast, and it stops at once",
+			side.top > 18 and (side.rest - side.released).Magnitude < 3,
+			(side.rest - side.released).Magnitude
+		)
+		local both = tell(me, "steer", { Vector3.new(-0.7071, 0, 0.7071), 0.7 })
+		check("no faster on the slant", both.top < 20.5, both.top)
+		local seen = tell(me, "joints", { false, 0.2 })
+		check("the body is there to pose", seen ~= nil)
+		Movement.slow(mine.key, "Test", 0.5, clock() + 0.6)
+		task.wait(0.1)
+		check("a slow counts from the new speed", math.abs(me.Character.Humanoid.WalkSpeed - 9.6) < 0.01)
+		task.wait(0.8)
+		check("and ends", math.abs(me.Character.Humanoid.WalkSpeed - 19.2) < 0.01)
+		strip:Destroy()
+		-- Up and down every staircase at the new speed.
+		for _, stair in layout.stairs do
+			local direction = if stair.to > stair.from then 1 else -1
+			local mid = (stair.c0 + stair.c1) / 2
+			local low, high = stair.from - 3 * direction, stair.to + 3 * direction
+			local function at(along)
+				return if stair.axis == "z" then { mid, along } else { along, mid }
+			end
+			local from, to = at(low), at(high)
+			free(from[1], stair.y, from[2])
+			local function go(goal, y)
+				return waitFor(6, function()
+					me.Character.Humanoid:MoveTo(Vector3.new(goal[1], root(me).Position.Y, goal[2]))
+					local p = root(me).Position
+					return math.abs(p.X - goal[1]) < 1.8
+						and math.abs(p.Z - goal[2]) < 1.8
+						and math.abs(p.Y - 3 - y) < 2
+				end)
+			end
+			check(`{stair.id}: up`, go(to, stair.y + 16), tostring(root(me).Position))
+			check(`{stair.id}: down`, go(from, stair.y), tostring(root(me).Position))
+		end
+	elseif part == "phase" then
+		check("the weapon is Flash Step", state(me).weapon == "FlashStep", state(me).weapon)
+		check(
+			"half again as fast as the new walk",
+			math.abs(me.Character.Humanoid.WalkSpeed - settings.SeekerWalkSpeed * 1.5) < 0.01,
+			me.Character.Humanoid.WalkSpeed
+		)
+		local function cross(item)
+			put(me, item.a.X, item.floor, item.a.Z, item.b.X, item.b.Z)
+			task.wait(0.3)
+			root(me).Anchored = false
+			local lowest = root(me).Position.Y
+			local ok = waitFor(2.2, function()
+				me.Character.Humanoid:MoveTo(Vector3.new(item.b.X, root(me).Position.Y, item.b.Z))
+				lowest = math.min(lowest, root(me).Position.Y)
+				return ((root(me).Position - item.b) * Vector3.new(1, 0, 1)).Magnitude < 1.3
+			end)
+			return ok and lowest > item.floor + 1.5
+		end
+		for _, spec in { { "InnerWall", 8 }, { "Prop", 22 }, { "Support", 3 } } do
+			local list, stuck = crossings(spec[1], spec[2]), {}
+			for _, item in list do
+				if not cross(item) then
+					table.insert(stuck, item.name)
+				end
+			end
+			check(
+				`{#list} of {spec[1]}: walked straight through`,
+				-- No pillar here has clear floor on both sides; tests/rules covers those.
+				(#list > 0 or spec[1] == "Support") and #stuck == 0,
+				table.concat(stuck, ", ")
+			)
+		end
+		-- The outside, and the floor, hold.
+		local box = houseBox()
+		free(box.x0 + 5, 0, -1)
+		tell(me, "steer", { Vector3.new(-1, 0, 0), 1.2 })
+		check("the outside wall holds", root(me).Position.X > box.x0 - 0.5, root(me).Position.X)
+		check("and so does the floor", root(me).Position.Y > 2, root(me).Position.Y)
+		-- Both ways on a staircase.
+		local stair = layout.stairs[1]
+		local direction = if stair.to > stair.from then 1 else -1
+		local mid = (stair.c0 + stair.c1) / 2
+		local ends = { stair.from - 3 * direction, stair.to + 3 * direction }
+		local function spot(along)
+			return if stair.axis == "z" then Vector3.new(mid, 0, along) else Vector3.new(along, 0, mid)
+		end
+		local a, b = spot(ends[1]), spot(ends[2])
+		free(a.X, stair.y, a.Z)
+		for _, leg in { { b, stair.y + 16, "up" }, { a, stair.y, "down" } } do
+			check(
+				`stairs {leg[3]}`,
+				waitFor(6, function()
+					me.Character.Humanoid:MoveTo(Vector3.new(leg[1].X, root(me).Position.Y, leg[1].Z))
+					local p = root(me).Position
+					return ((p - leg[1]) * Vector3.new(1, 0, 1)).Magnitude < 2
+						and math.abs(p.Y - 3 - leg[2]) < 2
+				end),
+				tostring(root(me).Position)
+			)
+		end
+		-- It ends in the middle of a shelf: back to the last place that was clear, on the same floor.
+		local item = crossings("Prop", 1)[1]
+		put(me, item.a.X, item.floor, item.a.Z)
+		task.wait(0.5)
+		local safe = root(me).Position
+		local middle = (item.a + item.b) / 2
+		me.Character:PivotTo(CFrame.new(middle.X, item.floor + 3.05, middle.Z))
+		task.wait(0.3)
+		check("it is inside something", Flash.inWall(root(me).CFrame))
+		Flash.clear()
+		task.wait(0.2)
+		root(me).Anchored = false
+		check(
+			"put back where it stood",
+			(root(me).Position - safe).Magnitude < 3 and not Flash.inWall(root(me).CFrame),
+			(root(me).Position - safe).Magnitude
+		)
+		check(
+			"and solid again",
+			me.Character.Torso.CollisionGroup ~= Spawn.PHASER,
+			me.Character.Torso.CollisionGroup
+		)
+		check("nobody else ever was", mates[1].model.Torso.CollisionGroup ~= Spawn.PHASER)
+	elseif part == "break" then
+		local function solid()
+			local count = 0
+			for _, item in workspace.Mansion:GetDescendants() do
+				local role = item:GetAttribute("GeometryRole")
+				if role and not GeometryRules.breaks(role) and role ~= "Trim" then
+					count += 1
+				end
+			end
+			return count
+		end
+		local whole = solid()
+		local s = state(me)
+		check(
+			"BREAK and no SCAN",
+			string.find(s.buttons, "Ability") ~= nil and not string.find(s.buttons, "Scan"),
+			s.buttons
+		)
+		tell(me, "rawScan")
+		tell(me, "scan")
+		task.wait(0.4)
+		check(
+			"an old scan request shows nobody",
+			#Detection.revealed(clock()) == 0 and state(me).revealed == 0
+		)
+		task.wait(settings.WallbreakerFirstDelaySeconds)
+		-- Right along the house, from one end to the other, through whatever is in the way.
+		local box = houseBox()
+		local z = -20
+		local wall = 0
+		local inWay = {}
+		for _, item in
+			workspace:GetPartBoundsInBox(
+				CFrame.new((box.x0 + box.x1) / 2, 3, z),
+				Vector3.new(box.x1 - box.x0 - 12, 3, 1.4)
+			)
+		do
+			local id = item:GetAttribute("BreakableGroupId")
+			if id and GeometryRules.breaks(item:GetAttribute("GeometryRole")) then
+				inWay[id] = item.Position
+			end
+		end
+		for _ in inWay do
+			wall += 1
+		end
+		for index, mate in mates do
+			putBot(mate, 0, 16, -4 - index * 3)
+		end
+		free(box.x0 + 5, 0, z, box.x1, z)
+		tell(me, "ability")
+		task.wait(0.2)
+		check(
+			"twice the new walk",
+			math.abs(me.Character.Humanoid.WalkSpeed - settings.SeekerWalkSpeed * 2) < 0.01,
+			me.Character.Humanoid.WalkSpeed
+		)
+		tell(me, "steer", { Vector3.new(1, 0, 0), 4.2 })
+		local ended = root(me).Position.X
+		local broken = Map.brokenGroups()
+		local left, off = {}, {}
+		for id, at in inWay do
+			if at.X < ended - 3 and not table.find(broken, id) then
+				table.insert(left, id)
+			end
+		end
+		info(
+			`{wall} pieces stood in the way; got to {math.floor(ended)} of {math.floor(box.x1)}; {#broken} broken`
+		)
+		check("it got through several", #broken >= 3 and ended > box.x0 + 45, ended)
+		check("everything it passed through is gone", #left == 0, table.concat(left, " "))
+		for _, id in broken do
+			local near = false
+			for _, piece in layout.boxes do
+				if piece.group == id and math.abs(piece.z - z) - piece.sz / 2 < 4.5 and piece.y < 16 then
+					near = true
+				end
+			end
+			if not near then
+				table.insert(off, id)
+			end
+		end
+		check("nothing beside the path or upstairs", #off == 0, table.concat(off, " "))
+		check(
+			"floors, stairs, supports and the outside all stand",
+			solid() == whole and whole > 50,
+			`{solid()} of {whole}`
+		)
+		check("nobody upstairs fell", mates[1].model.HumanoidRootPart.Position.Y > 17)
+		tell(me, "key", "RoleA")
+		-- And the next house is whole.
+		Round.tagMany(mine, mates)
+		waitFor(20, function()
+			return phase() == "HidePhase" or phase() == "WaitingForPlayers"
+		end)
+		task.wait(1)
+		check("the next house is whole", #Map.brokenGroups() == 0 and solid() == whole, #Map.brokenGroups())
+	elseif part == "catch" then
+		-- One caught, one standing beside: only the first is seen, and only as a figure that stays put.
+		put(me, -20, 0, -1, 30, -1)
+		putBot(mates[1], -8, 0, -1)
+		putBot(mates[2], -5, 0, -3)
+		task.wait(1)
+		check("nobody to be seen before", state(me).graves[1] == 0 and state(me).revealed == 0)
+		local at = mates[1].model.HumanoidRootPart.Position
+		Round.tagMany(mine, { mates[1] })
+		Round.tagMany(mine, { mates[1] })
+		Round.drain(Round.context().roundId, { mates[1].key }, clock())
+		task.wait(0.25)
+		local s = state(me)
+		check(
+			"one figure, in the dark world only",
+			s.graves[1] == 1 and s.graves[2] == 0,
+			`{s.graves[1]} {s.graves[2]}`
+		)
+		check("one effect for one catch", s.catches[1] == 1, s.catches[1])
+		check(
+			"where they stood",
+			s.catches[2] and (s.catches[2].at - at).Magnitude < 1.5 and s.catches[2].skin == "Default",
+			s.catches[2] and tostring(s.catches[2].at)
+		)
+		check("the one beside is not shown", s.revealed == 0 and s.markers == 0 and not out(mates[2]))
+		task.wait(1.1)
+		check("gone after a second", state(me).graves[1] == 0 and state(me).catches[3] == 0)
+		Round.tagMany(mine, { mates[2], mates[3] })
+		task.wait(0.2)
+		check(
+			"two at once, two effects",
+			state(me).graves[1] == 2 and state(me).catches[1] == 3,
+			state(me).catches[1]
+		)
+		Round.tagMany(mine, { mates[4] })
+		waitFor(4, function()
+			return phase() == "RoundEnd"
+		end)
+		waitFor(15, function()
+			return phase() == "WaitingForPlayers" or phase() == "Intermission"
+		end)
+		task.wait(1)
+		check("nothing is left for the next round", state(me).graves[1] == 0 and state(me).graves[2] == 0)
+	elseif part == "scythe" then
+		local s = state(me)
+		check(
+			"DASH ATTACK is there",
+			string.find(s.buttons, "Fire") ~= nil and s.fire == "DASH\nATTACK",
+			s.fire
+		)
+		check("holding the screen is not the Scythe's", s.trigger == false)
+		free(-20, 0, -1, 30, -1)
+		tell(me, "look", Vector3.new(1, 0, 0))
+		local from = root(me).Position
+		tell(me, "hold", 0.05)
+		task.wait(0.8)
+		local one = (root(me).Position - from).Magnitude
+		check("one press, one dash", one > 15 and one < 25, one)
+		task.wait(2)
+		free(-20, 0, -1, 30, -1)
+		from = root(me).Position
+		local before = state(me).dashAt
+		tell(me, "hold", 5)
+		local far = (root(me).Position - from).Magnitude
+		check("held for five seconds it is still one dash", far < 25 and state(me).dashAt > before, far)
+		tell(me, "hold", 0.05)
+		task.wait(0.8)
+		check("and the next press is the next", (root(me).Position - from).Magnitude > far + 5)
+	elseif part == "scan" then
+		local s = state(me)
+		check(
+			"SCAN and no BREAK",
+			string.find(s.buttons, "Scan") ~= nil and not string.find(s.buttons, "Ability"),
+			s.buttons
+		)
+		tell(me, "rawAbility", "Wallbreaker")
+		task.wait(0.4)
+		check(
+			"an old break request does nothing",
+			me.Character.Humanoid.WalkSpeed < 27,
+			me.Character.Humanoid.WalkSpeed
+		)
+		waitFor(settings.ScanCooldownSeconds + 2, function()
+			return state(me).revealed > 0 or not tell(me, "scan") or #Detection.revealed(clock()) > 0
+		end)
+		task.wait(0.3)
+		check("the scan works", state(me).revealed == alive(), state(me).revealed)
+	end
+	clean()
+end
+
 task.spawn(function()
 	-- This script can run before the game's own server script has started the round machine.
 	while not pcall(Round.context) do
@@ -5935,6 +6644,7 @@ task.spawn(function()
 			elseif args.mode == "v9" then v9
 			elseif args.mode == "v10" then v10
 			elseif args.mode == "v11" then v11
+			elseif args.mode == "v12" then v12
 			elseif args.mode == "keep" then keep
 			elseif args.mode == "trade" then trade
 			elseif args.mode == "crew" then crew

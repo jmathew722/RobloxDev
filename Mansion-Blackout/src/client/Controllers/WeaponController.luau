@@ -36,8 +36,9 @@ local function trigger(held: boolean)
 	)
 end
 
--- The main attack: a shot, a dash, or the flame's trigger. Safe to call every frame while held.
-function WeaponController.request()
+-- The main attack: a shot, a dash, or the flame's trigger. Safe to call every frame while held; `again` says
+-- that this is still the same press, and one press is one dash.
+function WeaponController.request(again: boolean?)
 	local camera = workspace.CurrentCamera
 	if not camera or not ClientState.isHunting() then
 		return
@@ -63,7 +64,7 @@ function WeaponController.request()
 			trigger(true)
 		end
 	elseif weapon == "Scythe" then
-		if ClientState.now() >= WeaponController.nextDashAt then
+		if not again and ClientState.now() >= WeaponController.nextDashAt then
 			WeaponController.nextDashAt = ClientState.now() + 0.5 -- the server's answer sets the real time
 			send("Dash")
 		end

@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
+local FlashToss = require(ReplicatedStorage.Shared.FlashToss)
 local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local TauntRules = require(ReplicatedStorage.Shared.TauntRules)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -75,6 +76,20 @@ function RoleController.isAiming(): boolean
 	return state ~= nil and state.role == "Hider" and state.injector.state == "Aiming"
 end
 
+-- What is being thrown, by its numbers: a syringe or a Flashbang.
+function RoleController.isFlash(): boolean
+	local state = RoleController.state
+	return state ~= nil and state.taunt == "Flashbang"
+end
+
+local function numbers(): any
+	return if RoleController.isFlash() then FlashToss.profile(Config) else Config
+end
+
+function RoleController.range(): number
+	return numbers().InjectorRange
+end
+
 -- The buttons that sit apart from the main one, on their own key.
 function RoleController.isSecond(id: string): boolean
 	return id == "Scream" or id == "Aim"
@@ -83,6 +98,7 @@ end
 -- Which way a throw goes: an arc that lands on whatever the middle of the screen is on. Also where the
 -- thrower stands, and whether the arc gets there at all.
 function RoleController.aim(): (Vector3?, Vector3?, boolean)
+	local config = numbers()
 	local camera = workspace.CurrentCamera
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -94,8 +110,8 @@ function RoleController.aim(): (Vector3?, Vector3?, boolean)
 	local look = camera.CFrame.LookVector
 	-- Start the look past the player's own back, so nothing behind them is ever the target.
 	local begin = camera.CFrame.Position + look * (camera.CFrame.Position - root.Position).Magnitude
-	local hit = workspace:Raycast(begin, look * Config.InjectorRange, params)
-	local target = if hit then hit.Position else begin + look * Config.InjectorRange
+	local hit = workspace:Raycast(begin, look * config.InjectorRange, params)
+	local target = if hit then hit.Position else begin + look * config.InjectorRange
 	local origin = root.Position + Vector3.new(0, 1.2, 0)
 	local offset = target - origin
 	local flat = Vector3.new(offset.X, 0, offset.Z)
@@ -105,13 +121,13 @@ function RoleController.aim(): (Vector3?, Vector3?, boolean)
 		elseif level.Magnitude > 1e-3 then level.Unit
 		else root.CFrame.LookVector
 	-- Twice: the syringe starts a little way along the very direction being worked out.
-	local limit = math.rad(Config.InjectorMaxPitch)
+	local limit = math.rad(config.InjectorMaxPitch)
 	local pitch, reaches = 0, false
 	for _ = 1, 3 do
 		local across = flat.Magnitude - math.cos(pitch) * 0.8
 		local up = offset.Y - math.sin(pitch) * 0.8
-		pitch = math.clamp(TauntRules.solve(Config, across, up), -limit, limit)
-		reaches = TauntRules.reaches(Config, across, up)
+		pitch = math.clamp(TauntRules.solve(config, across, up), -limit, limit)
+		reaches = TauntRules.reaches(config, across, up)
 	end
 	local direction = ahead * math.cos(pitch) + Vector3.new(0, math.sin(pitch), 0)
 	-- Looking at nothing that near is out of reach too, however far the arc would carry.
@@ -199,9 +215,14 @@ function RoleController.buttons(): { Button }
 	elseif state.taunt == "Dash" then
 		return { button("Burst", "DASH", state.burstReadyAt, Config.BurstCooldownSeconds) }
 	elseif state.taunt == "Flashbang" then
-		local flash = button("Flash", if state.flashSpent then "USED" else "FLASH", 0, 1)
-		flash.enabled = not state.flashSpent
-		return { flash }
+		if state.flashSpent then
+			local used = button("Aim", "USED", 0, 1)
+			used.enabled = false
+			return { used }
+		end
+		local aiming = state.injector.state == "Aiming"
+		local aim = button("Aim", if aiming then "PUT AWAY" else "AIM", 0, 1)
+		return if aiming then { aim, button("Throw", "THROW", 0, 1) } else { aim }
 	elseif state.taunt == "Angel" then
 		if not state.armed then
 			return { button("Arm", "ARM", 0, 1) }
@@ -229,17 +250,20 @@ function RoleController.press(id: string)
 		return
 	end
 	local state = current()
-	if state and (id == "Plant" or id == "Flash") then
-		if id == "Plant" and state.bombSpent then
+	if state and id == "Plant" then
+		if state.bombSpent then
 			if ClientState.now() >= state.plantedUntil and RoleController.onNote then
 				RoleController.onNote("Self-Destruct already used this round.")
 			end
-		elseif not (id == "Flash" and state.flashSpent) and os.clock() - askedAt > 1 then
+		elseif os.clock() - askedAt > 1 then
 			askedAt = os.clock()
 			send(id)
 		end
 		return
 	elseif id == "Aim" then
+		if RoleController.isFlash() and state and state.flashSpent then
+			return
+		end
 		send(if RoleController.isAiming() then "Cancel" else "Aim")
 	elseif id == "Throw" then
 		local _, direction = RoleController.aim()

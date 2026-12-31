@@ -24,9 +24,10 @@ function ZoneRules.hitsLeft(hp: number, step: number): number
 	return if step > 0 then math.ceil(hp / step) else 0
 end
 
--- The flat distance counts, the edge included. Walls do not matter; being on another floor does.
-function ZoneRules.inside(config: any, dx: number, dz: number, floor: string?, other: string?): boolean
-	return floor ~= nil and floor == other and dx * dx + dz * dz <= config.ProximityRadius ^ 2
+-- The flat distance counts, the edge included. Walls do not matter; `joined` says whether the two share a floor
+-- or a staircase (FloorRules).
+function ZoneRules.inside(config: any, dx: number, dz: number, joined: boolean): boolean
+	return joined and dx * dx + dz * dz <= config.ProximityRadius ^ 2
 end
 
 local function tick(life: Life, step: number, at: number)

@@ -230,11 +230,16 @@ local function crystal(model: Model, at: CFrame, colors: Gems.Colors): Draw
 end
 
 -- For anybody who asked for calm effects: the stone itself, fading.
-local function calm(model: Model, at: CFrame, colors: Gems.Colors, seconds: number): Draw
-	local parts = Gems.stone(model, colors, at * CFrame.new(0, 2.8, 0), 1.2, 1, 0.9, true)
+local function calm(model: Model, at: CFrame, gem: string, seconds: number): Draw
+	local stone = Instance.new("Model")
+	Gems.icon(stone, gem)
+	stone.WorldPivot = CFrame.identity
+	stone:ScaleTo(0.45)
+	stone:PivotTo(at * CFrame.new(0, 2.8, 0))
+	stone.Parent = model
 	return function(t)
-		for _, item in parts do
-			item.Transparency = math.clamp(t / seconds, 0, 1)
+		for _, item in stone:GetChildren() do
+			(item :: BasePart).Transparency = math.clamp(t / seconds, 0, 1)
 		end
 	end
 end
@@ -268,7 +273,7 @@ function GemController.play(gem: string, position: Vector3, parent: Instance?)
 	local seconds = GemController.SECONDS[gem]
 	-- The place is a body's middle; the effect stands on the floor below it.
 	local at = CFrame.new(position - Vector3.new(0, 2.9, 0))
-	local draw = if Theme.reducedFlashes then calm(model, at, colors, seconds) else make(model, at, colors)
+	local draw = if Theme.reducedFlashes then calm(model, at, gem, seconds) else make(model, at, colors)
 	draw(0)
 	model.Parent = parent or folder
 	table.insert(effects, { gem = gem, began = os.clock(), seconds = seconds, model = model, draw = draw })

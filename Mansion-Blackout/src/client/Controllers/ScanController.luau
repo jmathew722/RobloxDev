@@ -148,7 +148,11 @@ function ScanController.markerCount(): number
 end
 
 function ScanController.request()
-	if ClientState.isHunting() and ClientState.now() >= ScanController.nextScanAt then
+	if
+		ClientState.isHunting()
+		and ClientState.snapshot.loadout.ability == "Scan"
+		and ClientState.now() >= ScanController.nextScanAt
+	then
 		remote(NetNames.RequestScan):FireServer(ClientState.snapshot.roundId)
 	end
 end

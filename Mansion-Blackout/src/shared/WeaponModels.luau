@@ -171,6 +171,22 @@ local function scythe(piece: Piece, t: Theme)
 		x += math.cos(turn) * long
 		z += math.sin(turn) * long
 	end
+	-- Three barbs along the back of the blade's root, a line of light let into the shaft, and a hooked foot.
+	for index = 0, 2 do
+		piece(
+			Vector3.new(0.34 - index * 0.06, 0.13, 0.16),
+			new(-0.18 + index * 0.34, 0, -4.2 - index * 0.02) * angles(0, rad(52 - index * 8), 0),
+			t.body:Lerp(t.trim, 0.45),
+			STEEL
+		)
+	end
+	for _, side in { -1, 1 } do
+		piece(Vector3.new(0.05, 0.05, 1.3), new(side * 0.13, 0, -1.8), t.accent, NEON).Name = "Accent"
+	end
+	piece(Vector3.new(0.12, 0.16, 0.5), new(0.16, 0, 1.4) * angles(0, rad(40), 0), t.blade, t.edge)
+	for index = 0, 3 do -- the binding, crossed
+		rod(piece, 0.37, 0.05, 0.4 - index * 0.36, 0, t.trim:Lerp(t.body, 0.5), LEATHER)
+	end
 	local stone = piece(Vector3.new(0.24, 0.5, 0.24), new(0, 0, -3.8) * angles(0, rad(45), 0), t.accent, NEON)
 	stone.Name = "Accent"
 	light(stone, rgb(190, 120, 255), 9)
@@ -211,6 +227,34 @@ local function flamethrower(piece: Piece, t: Theme)
 	-- The mouth: two rings opening, then the burner itself.
 	rod(piece, 0.86, 0.26, -2.06, 0, t.trim, STEEL)
 	rod(piece, 1.08, 0.3, -2.3, 0, t.blade, t.edge)
+	-- Four teeth round the mouth, a pilot light under it, a ribbed hose from the bottles and a carry bar.
+	for index = 0, 3 do
+		local a = rad(index * 90)
+		piece(
+			Vector3.new(0.14, 0.14, 0.42),
+			new(math.cos(a) * 0.52, math.sin(a) * 0.52, -2.56)
+				* angles(-math.sin(a) * 0.3, math.cos(a) * 0.3, 0),
+			t.trim,
+			STEEL
+		)
+	end
+	rod(piece, 0.13, 0.7, -2.2, -0.62, t.trim, BRASS)
+	piece(Vector3.new(0.16, 0.16, 0.16), new(0, -0.62, -2.62), t.accent, NEON, Enum.PartType.Ball).Name =
+		"Accent"
+	for index = 0, 5 do
+		local s = index / 5
+		piece(
+			Vector3.new(0.2, 0.24, 0.24),
+			new(0.44 + math.sin(s * math.pi) * 0.14, 0.3 - s * 0.42, 0.1 - s * 0.95) * angles(0, rad(70), 0),
+			if index % 2 == 0 then dark else t.trim,
+			if index % 2 == 0 then LEATHER else STEEL,
+			Enum.PartType.Cylinder
+		)
+	end
+	rod(piece, 0.14, 0.9, -1.35, 0.74, dark, LEATHER)
+	for _, z in { -0.95, -1.75 } do
+		piece(Vector3.new(0.1, 0.4, 0.1), new(0, 0.56, z), t.trim, STEEL)
+	end
 	local nozzle = rod(piece, 0.7, 0.2, -2.5, 0, t.accent, NEON)
 	nozzle.Name = "Nozzle"
 	light(nozzle, rgb(255, 140, 50), 9)
@@ -234,6 +278,43 @@ local function gun(piece: Piece, t: Theme)
 	rod(piece, 0.5, 0.5, -1.62, 0.04, t.body, STEEL)
 	rod(piece, 0.62, 0.12, -1.76, 0.04, t.trim, BRASS)
 	piece(Vector3.new(0.1, 0.16, 0.1), new(0, 0.58, -1.05), t.trim, STEEL)
+	-- What makes it a light gun: four cells in a row on each side, a glass chamber on top with the light in it,
+	-- a wide lens at the front and two short fins at the back.
+	for index = 0, 3 do
+		for _, side in { -1, 1 } do
+			piece(
+				Vector3.new(0.05, 0.13, 0.12),
+				new(side * 0.265, 0.17, -0.2 - index * 0.2),
+				t.accent:Lerp(t.body, index * 0.2),
+				NEON
+			).Name =
+				"Accent"
+		end
+	end
+	piece(Vector3.new(0.62, 0.22, 0.22), new(0, 0.6, -0.42) * ALONG, t.accent, NEON, Enum.PartType.Cylinder).Name =
+		"Accent"
+	piece(
+		Vector3.new(0.74, 0.3, 0.3),
+		new(0, 0.6, -0.42) * ALONG,
+		t.blade,
+		Enum.Material.Glass,
+		Enum.PartType.Cylinder
+	).Transparency =
+		0.6
+	for _, z in { -0.82, -0.02 } do
+		rod(piece, 0.36, 0.09, z, 0.6, t.trim, BRASS)
+	end
+	rod(piece, 0.74, 0.1, -1.94, 0.04, t.body, STEEL)
+	rod(piece, 0.8, 0.05, -1.99, 0.04, t.trim, BRASS)
+	for _, side in { -1, 1 } do
+		piece(
+			Vector3.new(0.07, 0.42, 0.5),
+			new(side * 0.24, 0.26, 0.34) * angles(rad(24), 0, side * rad(-14)),
+			t.body,
+			STEEL
+		)
+	end
+	piece(Vector3.new(0.36, 0.08, 0.38), new(0, -0.6, 0.15) * angles(rad(-12), 0, 0), t.trim, BRASS)
 	local tip = rod(piece, 0.46, 0.36, -2, 0.04, t.accent, NEON)
 	light(tip, rgb(150, 200, 255), 10, 1.5)
 end

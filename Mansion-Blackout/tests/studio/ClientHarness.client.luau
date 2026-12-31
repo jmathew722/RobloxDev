@@ -365,6 +365,24 @@ ask.OnClientInvoke = function(command, value)
 				require(Controllers.GemController).count(),
 			},
 			aim = { require(Controllers.RoleController).aim() },
+			catches = {
+				require(Controllers.CatchController).shown,
+				require(Controllers.CatchController).last,
+				require(Controllers.CatchController).count(),
+			},
+			graves = (function()
+				-- Where the figures of the caught stand on this screen, and in which of its two worlds.
+				local dark, light = 0, 0
+				for _, item in vision.world():GetChildren() do
+					dark += if string.find(item.Name, "Catch_") then 1 else 0
+				end
+				for _, item in workspace.CatchEffects:GetChildren() do
+					light += if string.find(item.Name, "Catch_") then 1 else 0
+				end
+				return { dark, light }
+			end)(),
+			fire = hud.actions.Fire.button.Text,
+			dashAt = require(Controllers.WeaponController).nextDashAt,
 			wish = snapshot.rolePreference,
 			look = workspace.CurrentCamera.CFrame.LookVector,
 			card = hud.cardTitle.Text,
@@ -745,11 +763,16 @@ ask.OnClientInvoke = function(command, value)
 		RunService:BindToRenderStep("HarnessTravel", Enum.RenderPriority.Input.Value + 1, function()
 			player:Move(value[1], false)
 		end)
+		-- Behind a locked screen nothing is drawn, so nothing above would run.
+		local undrawn = RunService.Heartbeat:Connect(function()
+			player:Move(value[1], false)
+		end)
 		task.wait(0.5)
 		local from, began = body.Position, os.clock()
 		task.wait(value[2])
 		local studs, seconds = (body.Position - from).Magnitude, os.clock() - began
 		RunService:UnbindFromRenderStep("HarnessTravel")
+		undrawn:Disconnect()
 		player:Move(Vector3.zero, false)
 		return { studs = studs, seconds = seconds }
 	elseif command == "steer" then
@@ -761,9 +784,14 @@ ask.OnClientInvoke = function(command, value)
 				player:Move(value[1], false)
 				top = math.max(top, root.AssemblyLinearVelocity.Magnitude)
 			end)
+		local undrawn = game:GetService("RunService").Heartbeat:Connect(function()
+			player:Move(value[1], false)
+			top = math.max(top, root.AssemblyLinearVelocity.Magnitude)
+		end)
 		while os.clock() < stop do
 			task.wait()
 		end
+		undrawn:Disconnect()
 		game:GetService("RunService"):UnbindFromRenderStep("HarnessSteer")
 		player:Move(Vector3.zero, false)
 		local released = root.Position

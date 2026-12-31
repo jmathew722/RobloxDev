@@ -25,6 +25,7 @@ type Grant = {
 
 local config = Settings.values
 local nextScanAt = 0
+local allowed = false -- only a Beast that chose Scan may scan
 local sequence = 0
 -- Every reveal is its own grant and ends by itself. What the Beast sees is all of them together.
 local grants: { [string]: Grant } = {}
@@ -35,6 +36,10 @@ end
 
 function DetectionService.nextScanAt(): number
 	return nextScanAt
+end
+
+function DetectionService.allow(on: boolean)
+	allowed = on
 end
 
 function DetectionService.reset()
@@ -151,7 +156,7 @@ function DetectionService.revealed(now: number): { string }
 end
 
 function DetectionService.scan(round: any, actor: ActorService.Actor, roundId: any)
-	if not round.canAct(actor, roundId) or not ActorService.root(actor) then
+	if not allowed or not round.canAct(actor, roundId) or not ActorService.root(actor) then
 		return
 	end
 	local context = round.context()

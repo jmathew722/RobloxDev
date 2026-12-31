@@ -10,6 +10,7 @@ local NetNames = require(ReplicatedStorage.Shared.NetNames)
 local CircleRules = require(script.Parent.Parent.Logic.CircleRules)
 local ProximityRules = require(script.Parent.Parent.Logic.ProximityRules)
 local ActorService = require(script.Parent.ActorService)
+local MapService = require(script.Parent.MapService)
 local MovementService = require(script.Parent.MovementService)
 local NetworkService = require(script.Parent.NetworkService)
 local Settings = require(script.Parent.Settings)
@@ -20,6 +21,8 @@ type Actor = ActorService.Actor
 
 type Entry = { id: number, at: Vector3, untilAt: number }
 type Places = { hider: Vector3, beast: Vector3 }
+
+local SLACK = 1 -- studs of a staircase or landing, for somebody already inside
 
 local config = Settings.values
 local circle = "Boost"
@@ -46,6 +49,14 @@ end
 -- What a bot may know: its own alert, or for the Beast, "someone is near".
 function ProximityService.tierOf(actor: Actor): number
 	return tiers[actor] or 0
+end
+
+-- The one answer to "is this place in the circle of a Beast standing there?", for the alert, the Dead Zone and
+-- everything else that asks. Also says whether they share a floor or a staircase at all.
+function ProximityService.judge(beastAt: Vector3, at: Vector3, previous: number?): (number, boolean)
+	local offset, before = at - beastAt, previous or 0
+	local joined = MapService.connected(beastAt, at, if before > 0 then SLACK else nil)
+	return ProximityRules.tier(config, before, offset.X, offset.Y, offset.Z, joined), joined
 end
 
 function ProximityService.someoneNear(): boolean
@@ -206,13 +217,12 @@ function ProximityService.start(round: any)
 				end
 				seen[hider] = true
 				local previous = tiers[hider] or 0
-				local offset = other.Position - root.Position
-				local tier = ProximityRules.tier(config, previous, offset.X, offset.Y, offset.Z)
+				local tier, joined = ProximityService.judge(root.Position, other.Position, previous)
 				tiers[hider] = tier
 				any = any or tier > 0
 				local here: Places = { hider = other.Position, beast = root.Position }
 				if previous == 0 and circle == "Boost" then
-					local at = crossing(places[hider], here, passed)
+					local at = if joined then crossing(places[hider], here, passed) else nil
 					if tier > 0 or at then
 						noteEntry(hider.key, at or other.Position, context)
 					end

@@ -28,9 +28,9 @@ return {
 	GunEarlySeconds = 0.35, -- a request this early waits its turn, so network jitter loses no shots
 	GunBulletSpeed = 120, -- studs per second: a shot has to get there
 	MaxShotDistance = 90,
-	HitboxInflation = 0.75,
+	HitboxInflation = 0.62, -- how much wider than a body a bullet may pass; 0.75 before V12
 	HitboxMaxRadius = 2.5,
-	AimAssistLateral = 2,
+	AimAssistLateral = 1.7, -- and how far from the aim line at most; 2 before V12
 
 	-- The Scythe's main attack: a short dash that tags whoever the Beast really runs into.
 	DashCooldownSeconds = 2, -- from the start of one dash to the start of the next
@@ -85,7 +85,7 @@ return {
 	WallbreakerSeconds = 5,
 	WallbreakerCooldownSeconds = 45,
 	WallbreakerFirstDelaySeconds = 10,
-	WallbreakerMaxBreaks = 24,
+	WallbreakerMaxBreaks = 200, -- far more than five seconds of running can meet; 24 before V12
 	WallbreakerReach = 3,
 
 	-- Taunt Roles (Hiders).
@@ -118,7 +118,8 @@ return {
 	AlertCooldownSeconds = 5,
 
 	ArmSeconds = 15,
-	AngelSpeed = 23, -- times a Hider's walk
+	AngelSpeed = 23, -- times AngelWalk
+	AngelWalk = 16, -- a Hider's walk before V12: an Angel flies as fast as it always has
 	AngelAcceleration = 460, -- studs per second, per second: a tap is a nudge, a held key is full speed
 	AngelPrecision = 0.08, -- of full speed while SLOW is on
 	ProtectRadius = 18,
@@ -136,7 +137,11 @@ return {
 	BombRadius = 18,
 	BombSlow = 0.8, -- of whatever the Beast could otherwise walk at, while inside
 	BombDamageShare = 0.5, -- of the Beast's full health
-	-- Flashbang: one for each Hider who brings it.
+	-- Flashbang: one for each Hider who brings it. Aimed first, then thrown.
+	FlashRange = 35, -- studs across the floor; before V12 it was left at the thrower's feet
+	FlashThrowSpeed = 51,
+	FlashThrowGravity = 70,
+	FlashThrowLife = 1.5,
 	FlashFuseSeconds = 2,
 	FlashRadius = 26,
 	FlashBlackSeconds = 3.5, -- the Beast
@@ -167,8 +172,8 @@ return {
 	AdminAttemptWindow = 30,
 
 	VisionDistance = 65,
-	HiderWalkSpeed = 16,
-	SeekerWalkSpeed = 17,
+	HiderWalkSpeed = 19.2, -- 16 and 17 before V12
+	SeekerWalkSpeed = 20.4,
 	HiderMaxZoom = 12,
 
 	-- Studio-only: lets Workspace attributes named Test_<Key> override numbers above,

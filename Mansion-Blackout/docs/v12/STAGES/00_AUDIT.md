@@ -1,0 +1,7 @@
+# 00 — Audit V11 and baseline
+- Inspect clean/dirty git, branch/remotes, repo instructions, Rojo/Studio/Open Cloud status, actual project place/universe IDs and existing test/CI commands. Distinguish user changes from new work. Never touch unrelated repo. Record actual baseline commit and assets.
+- Locate Flashbang aim/throw, self-destruct fuse and damage service, gun hit detection, human/normal/ProBot Seeker aim, Flash Step collider, movement/animation controllers, status modifier stack and actual map generation.
+- Locate walls/stairs/floors/perimeter tags, burnables, wall breaker/removal/reset, floor/room metadata, floor transitions, proximity/circle alert and arrow, Scan/Wall Breaker registry/HUD. Map exact current eligibility and selected slot(s), identify duplicate equip source.
+- Locate Beast rig/skins/gem definitions/icons, V11 PBR and asset manifest, V10 fists, weapon visuals, elimination and round logic, shop/ownership/trading. Preserve identifiers, prices/odds and data schema.
+- Record current movement values, gun tolerance, Flashbang effective range, phasing behavior, aim UI, skin size, role vision, circle radius/timing, V9/V10 locked settings. Capture real Studio clips/screens when available, run baseline tests, record failures before changes.
+- Produce module mapping and change plan, test fixture roster for all map sizes and roles. Continue directly into implementation.

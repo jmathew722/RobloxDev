@@ -38,7 +38,7 @@ type Session = {
 	nextShotAt: number, -- its gun obeys the same second as every other
 }
 
-local ROBOT_SPEED, ROBOT_TIRED = 11, 4
+local ROBOT_SPEED, ROBOT_TIRED = 13.2, 4.8
 local config = Settings.values
 local sessions: { [Player]: Session } = {}
 local starting: { [Player]: boolean } = {}

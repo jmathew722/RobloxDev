@@ -40,7 +40,7 @@ Catalog.titles = {
 Catalog.default = {
 	weapon = "Gun",
 	circle = "Boost",
-	ability = "None",
+	ability = "Scan",
 	skin = "Default",
 	gem = "NoGem",
 	taunt = "NoTaunt",
@@ -60,7 +60,7 @@ Catalog.items = {
 		{
 			id = "FlashStep",
 			name = "Flash Step",
-			blurb = "Move 50% faster, walk through interior walls and see the mansion more clearly. No attack.",
+			blurb = "Move 50% faster, walk through walls and furniture and see the mansion more clearly. No attack.",
 			trophies = 10,
 		},
 	},
@@ -80,11 +80,15 @@ Catalog.items = {
 		},
 	},
 	ability = {
-		{ id = "None", name = "None", blurb = "Just your scan." },
+		{
+			id = "Scan",
+			name = "Scan",
+			blurb = `See every Hider for {Config.ScanRevealSeconds} seconds. Ready again {Config.ScanCooldownSeconds} seconds after each scan.`,
+		},
 		{
 			id = "Wallbreaker",
 			name = "Wallbreaker",
-			blurb = "2x speed for 5 seconds. Smash inner walls and furniture.",
+			blurb = "Replaces your scan. 2x speed for 5 seconds: smash the inner walls and furniture in your way.",
 			wins = 7,
 		},
 	},
@@ -161,13 +165,13 @@ Catalog.items = {
 		{
 			id = "SelfDestruct",
 			name = "Self-Destruct",
-			blurb = `Stand still for {Config.BombFuseSeconds}s and explode. You die. Deal half the Beast's max health and eliminate nearby teammates. One use shared by all Hiders.`,
+			blurb = `Stand still for {Config.BombFuseSeconds}s, safe from every hit, then explode. You die. Deal half the Beast's max health and eliminate nearby teammates. One use shared by all Hiders.`,
 			trophies = 15,
 		},
 		{
 			id = "Flashbang",
 			name = "Flashbang",
-			blurb = `Place a flash that bursts in {Config.FlashFuseSeconds}s. The Beast sees black for {Config.FlashBlackSeconds}s. Others inside, including you, see white for {Config.FlashWhiteSeconds}s. Everyone can keep moving.`,
+			blurb = `Aim, then throw it up to {Config.FlashRange} studs. It bursts {Config.FlashFuseSeconds}s after landing. The Beast sees black for {Config.FlashBlackSeconds}s. Others inside, including you, see white for {Config.FlashWhiteSeconds}s. Everyone can keep moving.`,
 			trophies = 10,
 		},
 	},
