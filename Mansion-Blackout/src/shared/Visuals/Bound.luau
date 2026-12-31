@@ -1,4 +1,28 @@
 --!strict
 -- Written by tools/visuals/realism.py: do not edit. The materials whose pictures are on Roblox,
--- and what a part's colour is multiplied by so that the pattern does not darken it.
-return {} :: { [string]: number }
+-- and what a part's colour is multiplied by so that the pattern does not darken it. 0: the picture's own colours.
+return {
+	["mansion.floor.parquet"] = 1.7067,
+	["mansion.floor.boards"] = 1.7595,
+	["mansion.floor.tile"] = 1.2,
+	["mansion.floor.cellar"] = 1.8746,
+	["mansion.floor.carpet"] = 1.1214,
+	["mansion.wall.plaster"] = 1.1331,
+	["mansion.wall.brick"] = 1.7749,
+	["mansion.wood.walnut"] = 1.564,
+	["mansion.wood.oak"] = 1.4844,
+	["mansion.stone.marble"] = 1.3878,
+	["mansion.stone.travertine"] = 1.2255,
+	["mansion.metal.brass"] = 1.1184,
+	["mansion.metal.steel"] = 1.2241,
+	["prop.cloth.damask"] = 1.7601,
+	["prop.cloth.linen"] = 1.1303,
+	["prop.leather"] = 1.7811,
+	["skin.cloth.wool"] = 1.4067,
+	["skin.leather.charcoal"] = 1.2706,
+	["skin.lava"] = 0,
+	["skin.ice"] = 2.812,
+	["prop.foliage"] = 1.6085,
+	["prop.charred"] = 1.3866,
+	["skin.feather"] = 1.1465,
+} :: { [string]: number }

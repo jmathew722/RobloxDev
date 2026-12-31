@@ -49,7 +49,7 @@
      "bytes": 2154533,
      "space": "sRGB",
      "seam": 0.84,
-     "robloxAssetId": null
+     "robloxAssetId": 87567373304034
     },
     "normal": {
      "file": "processed/mansion.floor.parquet/mansion_floor_parquet_normal.png",
@@ -57,7 +57,7 @@
      "bytes": 945465,
      "space": "linear",
      "seam": 0.72,
-     "robloxAssetId": null
+     "robloxAssetId": 78844951883741
     },
     "roughness": {
      "file": "processed/mansion.floor.parquet/mansion_floor_parquet_roughness.png",
@@ -65,7 +65,7 @@
      "bytes": 538582,
      "space": "linear",
      "seam": 0.84,
-     "robloxAssetId": null
+     "robloxAssetId": 126581002239771
     },
     "metalness": {
      "file": null,
@@ -74,7 +74,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.WoodPlanks"
   },
   {
@@ -125,7 +125,7 @@
      "bytes": 1575998,
      "space": "sRGB",
      "seam": 0.84,
-     "robloxAssetId": null
+     "robloxAssetId": 88111049423451
     },
     "normal": {
      "file": "processed/mansion.floor.boards/mansion_floor_boards_normal.png",
@@ -133,7 +133,7 @@
      "bytes": 850103,
      "space": "linear",
      "seam": 0.86,
-     "robloxAssetId": null
+     "robloxAssetId": 127856750334711
     },
     "roughness": {
      "file": "processed/mansion.floor.boards/mansion_floor_boards_roughness.png",
@@ -141,7 +141,7 @@
      "bytes": 751057,
      "space": "linear",
      "seam": 0.84,
-     "robloxAssetId": null
+     "robloxAssetId": 95503695948013
     },
     "metalness": {
      "file": null,
@@ -150,7 +150,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.WoodPlanks"
   },
   {
@@ -201,7 +201,7 @@
      "bytes": 1311728,
      "space": "sRGB",
      "seam": 0.34,
-     "robloxAssetId": null
+     "robloxAssetId": 111089582787698
     },
     "normal": {
      "file": "processed/mansion.floor.tile/mansion_floor_tile_normal.png",
@@ -209,7 +209,7 @@
      "bytes": 440927,
      "space": "linear",
      "seam": 0.84,
-     "robloxAssetId": null
+     "robloxAssetId": 127666052396249
     },
     "roughness": {
      "file": "processed/mansion.floor.tile/mansion_floor_tile_roughness.png",
@@ -217,7 +217,7 @@
      "bytes": 182161,
      "space": "linear",
      "seam": 0.44,
-     "robloxAssetId": null
+     "robloxAssetId": 95355362398723
     },
     "metalness": {
      "file": null,
@@ -226,7 +226,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.CeramicTiles"
   },
   {
@@ -277,7 +277,7 @@
      "bytes": 546186,
      "space": "sRGB",
      "seam": 0.86,
-     "robloxAssetId": null
+     "robloxAssetId": 115559944968597
     },
     "normal": {
      "file": "processed/mansion.floor.cellar/mansion_floor_cellar_normal.png",
@@ -285,7 +285,7 @@
      "bytes": 311503,
      "space": "linear",
      "seam": 0.35,
-     "robloxAssetId": null
+     "robloxAssetId": 133366894134641
     },
     "roughness": {
      "file": "processed/mansion.floor.cellar/mansion_floor_cellar_roughness.png",
@@ -293,7 +293,7 @@
      "bytes": 184717,
      "space": "linear",
      "seam": 0.85,
-     "robloxAssetId": null
+     "robloxAssetId": 80701130001290
     },
     "metalness": {
      "file": null,
@@ -302,7 +302,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Cobblestone"
   },
   {
@@ -353,7 +353,7 @@
      "bytes": 416529,
      "space": "sRGB",
      "seam": 0.89,
-     "robloxAssetId": null
+     "robloxAssetId": 132764769663675
     },
     "normal": {
      "file": "processed/mansion.floor.carpet/mansion_floor_carpet_normal.png",
@@ -361,7 +361,7 @@
      "bytes": 588275,
      "space": "linear",
      "seam": 0.93,
-     "robloxAssetId": null
+     "robloxAssetId": 86319592548530
     },
     "roughness": {
      "file": "processed/mansion.floor.carpet/mansion_floor_carpet_roughness.png",
@@ -369,7 +369,7 @@
      "bytes": 172988,
      "space": "linear",
      "seam": 0.89,
-     "robloxAssetId": null
+     "robloxAssetId": 103506919150159
     },
     "metalness": {
      "file": null,
@@ -378,7 +378,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Carpet"
   },
   {
@@ -429,7 +429,7 @@
      "bytes": 1279362,
      "space": "sRGB",
      "seam": 0.85,
-     "robloxAssetId": null
+     "robloxAssetId": 111431564589343
     },
     "normal": {
      "file": "processed/mansion.wall.plaster/mansion_wall_plaster_normal.png",
@@ -437,7 +437,7 @@
      "bytes": 2027260,
      "space": "linear",
      "seam": 0.8,
-     "robloxAssetId": null
+     "robloxAssetId": 76273536055501
     },
     "roughness": {
      "file": "processed/mansion.wall.plaster/mansion_wall_plaster_roughness.png",
@@ -445,7 +445,7 @@
      "bytes": 417132,
      "space": "linear",
      "seam": 0.86,
-     "robloxAssetId": null
+     "robloxAssetId": 98912582226895
     },
     "metalness": {
      "file": null,
@@ -454,7 +454,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Plaster"
   },
   {
@@ -505,7 +505,7 @@
      "bytes": 1691337,
      "space": "sRGB",
      "seam": 0.62,
-     "robloxAssetId": null
+     "robloxAssetId": 122543364817071
     },
     "normal": {
      "file": "processed/mansion.wall.brick/mansion_wall_brick_normal.png",
@@ -513,7 +513,7 @@
      "bytes": 2133931,
      "space": "linear",
      "seam": 0.83,
-     "robloxAssetId": null
+     "robloxAssetId": 99338516415957
     },
     "roughness": {
      "file": "processed/mansion.wall.brick/mansion_wall_brick_roughness.png",
@@ -521,7 +521,7 @@
      "bytes": 195270,
      "space": "linear",
      "seam": 0.61,
-     "robloxAssetId": null
+     "robloxAssetId": 136784329480626
     },
     "metalness": {
      "file": null,
@@ -530,7 +530,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Brick"
   },
   {
@@ -581,7 +581,7 @@
      "bytes": 1165516,
      "space": "sRGB",
      "seam": 0.74,
-     "robloxAssetId": null
+     "robloxAssetId": 123595637651799
     },
     "normal": {
      "file": "processed/mansion.wood.walnut/mansion_wood_walnut_normal.png",
@@ -589,7 +589,7 @@
      "bytes": 991905,
      "space": "linear",
      "seam": 0.79,
-     "robloxAssetId": null
+     "robloxAssetId": 75139630585143
     },
     "roughness": {
      "file": "processed/mansion.wood.walnut/mansion_wood_walnut_roughness.png",
@@ -597,7 +597,7 @@
      "bytes": 509210,
      "space": "linear",
      "seam": 0.71,
-     "robloxAssetId": null
+     "robloxAssetId": 94558459832127
     },
     "metalness": {
      "file": null,
@@ -606,7 +606,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Wood"
   },
   {
@@ -657,7 +657,7 @@
      "bytes": 1373368,
      "space": "sRGB",
      "seam": 0.83,
-     "robloxAssetId": null
+     "robloxAssetId": 83634958188925
     },
     "normal": {
      "file": "processed/mansion.wood.oak/mansion_wood_oak_normal.png",
@@ -665,7 +665,7 @@
      "bytes": 1116399,
      "space": "linear",
      "seam": 0.81,
-     "robloxAssetId": null
+     "robloxAssetId": 79789103473860
     },
     "roughness": {
      "file": "processed/mansion.wood.oak/mansion_wood_oak_roughness.png",
@@ -673,7 +673,7 @@
      "bytes": 724129,
      "space": "linear",
      "seam": 0.83,
-     "robloxAssetId": null
+     "robloxAssetId": 119392877531323
     },
     "metalness": {
      "file": null,
@@ -682,7 +682,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Wood"
   },
   {
@@ -733,7 +733,7 @@
      "bytes": 2214517,
      "space": "sRGB",
      "seam": 1.0,
-     "robloxAssetId": null
+     "robloxAssetId": 135191910008696
     },
     "normal": {
      "file": "processed/mansion.stone.marble/mansion_stone_marble_normal.png",
@@ -741,7 +741,7 @@
      "bytes": 437358,
      "space": "linear",
      "seam": 0.68,
-     "robloxAssetId": null
+     "robloxAssetId": 101248952174153
     },
     "roughness": {
      "file": "processed/mansion.stone.marble/mansion_stone_marble_roughness.png",
@@ -749,7 +749,7 @@
      "bytes": 515353,
      "space": "linear",
      "seam": 0.98,
-     "robloxAssetId": null
+     "robloxAssetId": 122052462454055
     },
     "metalness": {
      "file": null,
@@ -758,7 +758,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Marble"
   },
   {
@@ -809,7 +809,7 @@
      "bytes": 305147,
      "space": "sRGB",
      "seam": 0.97,
-     "robloxAssetId": null
+     "robloxAssetId": 78999844056227
     },
     "normal": {
      "file": "processed/mansion.stone.travertine/mansion_stone_travertine_normal.png",
@@ -817,7 +817,7 @@
      "bytes": 106522,
      "space": "linear",
      "seam": 0.49,
-     "robloxAssetId": null
+     "robloxAssetId": 134609892412451
     },
     "roughness": {
      "file": "processed/mansion.stone.travertine/mansion_stone_travertine_roughness.png",
@@ -825,7 +825,7 @@
      "bytes": 81918,
      "space": "linear",
      "seam": 0.86,
-     "robloxAssetId": null
+     "robloxAssetId": 136034332982703
     },
     "metalness": {
      "file": null,
@@ -834,7 +834,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Limestone"
   },
   {
@@ -892,7 +892,7 @@
      "bytes": 264015,
      "space": "sRGB",
      "seam": 0.75,
-     "robloxAssetId": null
+     "robloxAssetId": 71492168996923
     },
     "normal": {
      "file": "processed/mansion.metal.brass/mansion_metal_brass_normal.png",
@@ -900,7 +900,7 @@
      "bytes": 171962,
      "space": "linear",
      "seam": 0.76,
-     "robloxAssetId": null
+     "robloxAssetId": 98219942475127
     },
     "roughness": {
      "file": "processed/mansion.metal.brass/mansion_metal_brass_roughness.png",
@@ -908,7 +908,7 @@
      "bytes": 143022,
      "space": "linear",
      "seam": 0.71,
-     "robloxAssetId": null
+     "robloxAssetId": 79054329907503
     },
     "metalness": {
      "file": "processed/mansion.metal.brass/mansion_metal_brass_metalness.png",
@@ -916,10 +916,10 @@
      "bytes": 57905,
      "space": "linear",
      "seam": 0.43,
-     "robloxAssetId": null
+     "robloxAssetId": 110113383481194
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Metal"
   },
   {
@@ -977,7 +977,7 @@
      "bytes": 238932,
      "space": "sRGB",
      "seam": 0.91,
-     "robloxAssetId": null
+     "robloxAssetId": 107493404571769
     },
     "normal": {
      "file": "processed/mansion.metal.steel/mansion_metal_steel_normal.png",
@@ -985,7 +985,7 @@
      "bytes": 176241,
      "space": "linear",
      "seam": 0.83,
-     "robloxAssetId": null
+     "robloxAssetId": 124272566906663
     },
     "roughness": {
      "file": "processed/mansion.metal.steel/mansion_metal_steel_roughness.png",
@@ -993,7 +993,7 @@
      "bytes": 114791,
      "space": "linear",
      "seam": 0.89,
-     "robloxAssetId": null
+     "robloxAssetId": 135020098244633
     },
     "metalness": {
      "file": "processed/mansion.metal.steel/mansion_metal_steel_metalness.png",
@@ -1001,10 +1001,10 @@
      "bytes": 919,
      "space": "linear",
      "seam": 0.0,
-     "robloxAssetId": null
+     "robloxAssetId": 132319951085180
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Metal"
   },
   {
@@ -1055,7 +1055,7 @@
      "bytes": 636183,
      "space": "sRGB",
      "seam": 0.85,
-     "robloxAssetId": null
+     "robloxAssetId": 99626928955588
     },
     "normal": {
      "file": "processed/prop.cloth.damask/prop_cloth_damask_normal.png",
@@ -1063,7 +1063,7 @@
      "bytes": 458259,
      "space": "linear",
      "seam": 0.76,
-     "robloxAssetId": null
+     "robloxAssetId": 118272057519130
     },
     "roughness": {
      "file": "processed/prop.cloth.damask/prop_cloth_damask_roughness.png",
@@ -1071,7 +1071,7 @@
      "bytes": 187834,
      "space": "linear",
      "seam": 0.77,
-     "robloxAssetId": null
+     "robloxAssetId": 119794800559013
     },
     "metalness": {
      "file": null,
@@ -1080,7 +1080,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Carpet"
   },
   {
@@ -1131,7 +1131,7 @@
      "bytes": 379611,
      "space": "sRGB",
      "seam": 0.8,
-     "robloxAssetId": null
+     "robloxAssetId": 124014240629789
     },
     "normal": {
      "file": "processed/prop.cloth.linen/prop_cloth_linen_normal.png",
@@ -1139,7 +1139,7 @@
      "bytes": 446443,
      "space": "linear",
      "seam": 0.93,
-     "robloxAssetId": null
+     "robloxAssetId": 114696265640081
     },
     "roughness": {
      "file": "processed/prop.cloth.linen/prop_cloth_linen_roughness.png",
@@ -1147,7 +1147,7 @@
      "bytes": 209974,
      "space": "linear",
      "seam": 0.87,
-     "robloxAssetId": null
+     "robloxAssetId": 73603153657785
     },
     "metalness": {
      "file": null,
@@ -1156,7 +1156,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Carpet"
   },
   {
@@ -1207,7 +1207,7 @@
      "bytes": 631112,
      "space": "sRGB",
      "seam": 0.87,
-     "robloxAssetId": null
+     "robloxAssetId": 117307552799525
     },
     "normal": {
      "file": "processed/prop.leather/prop_leather_normal.png",
@@ -1215,7 +1215,7 @@
      "bytes": 476048,
      "space": "linear",
      "seam": 0.94,
-     "robloxAssetId": null
+     "robloxAssetId": 120815657233746
     },
     "roughness": {
      "file": "processed/prop.leather/prop_leather_roughness.png",
@@ -1223,7 +1223,7 @@
      "bytes": 225196,
      "space": "linear",
      "seam": 0.93,
-     "robloxAssetId": null
+     "robloxAssetId": 77118910508099
     },
     "metalness": {
      "file": null,
@@ -1232,7 +1232,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Leather"
   },
   {
@@ -1283,7 +1283,7 @@
      "bytes": 563181,
      "space": "sRGB",
      "seam": 0.85,
-     "robloxAssetId": null
+     "robloxAssetId": 81113158821151
     },
     "normal": {
      "file": "processed/skin.cloth.wool/skin_cloth_wool_normal.png",
@@ -1291,7 +1291,7 @@
      "bytes": 477771,
      "space": "linear",
      "seam": 0.84,
-     "robloxAssetId": null
+     "robloxAssetId": 138052737880366
     },
     "roughness": {
      "file": "processed/skin.cloth.wool/skin_cloth_wool_roughness.png",
@@ -1299,7 +1299,7 @@
      "bytes": 178233,
      "space": "linear",
      "seam": 0.84,
-     "robloxAssetId": null
+     "robloxAssetId": 74744711295304
     },
     "metalness": {
      "file": null,
@@ -1308,7 +1308,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Carpet"
   },
   {
@@ -1359,7 +1359,7 @@
      "bytes": 503325,
      "space": "sRGB",
      "seam": 0.87,
-     "robloxAssetId": null
+     "robloxAssetId": 109168509511901
     },
     "normal": {
      "file": "processed/skin.leather.charcoal/skin_leather_charcoal_normal.png",
@@ -1367,7 +1367,7 @@
      "bytes": 403420,
      "space": "linear",
      "seam": 0.88,
-     "robloxAssetId": null
+     "robloxAssetId": 118747702467529
     },
     "roughness": {
      "file": "processed/skin.leather.charcoal/skin_leather_charcoal_roughness.png",
@@ -1375,7 +1375,7 @@
      "bytes": 135663,
      "space": "linear",
      "seam": 1.2,
-     "robloxAssetId": null
+     "robloxAssetId": 127165580817445
     },
     "metalness": {
      "file": null,
@@ -1384,7 +1384,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Leather"
   },
   {
@@ -1435,7 +1435,7 @@
      "bytes": 504288,
      "space": "sRGB",
      "seam": 1.1,
-     "robloxAssetId": null
+     "robloxAssetId": 119258623059630
     },
     "normal": {
      "file": "processed/skin.lava/skin_lava_normal.png",
@@ -1443,7 +1443,7 @@
      "bytes": 624662,
      "space": "linear",
      "seam": 0.99,
-     "robloxAssetId": null
+     "robloxAssetId": 74779776846480
     },
     "roughness": {
      "file": "processed/skin.lava/skin_lava_roughness.png",
@@ -1451,7 +1451,7 @@
      "bytes": 76643,
      "space": "linear",
      "seam": 0.95,
-     "robloxAssetId": null
+     "robloxAssetId": 130947362008914
     },
     "metalness": {
      "file": null,
@@ -1460,7 +1460,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Basalt"
   },
   {
@@ -1511,7 +1511,7 @@
      "bytes": 381390,
      "space": "sRGB",
      "seam": 0.68,
-     "robloxAssetId": null
+     "robloxAssetId": 100516690429178
     },
     "normal": {
      "file": "processed/skin.ice/skin_ice_normal.png",
@@ -1519,7 +1519,7 @@
      "bytes": 291107,
      "space": "linear",
      "seam": 0.45,
-     "robloxAssetId": null
+     "robloxAssetId": 75244205890334
     },
     "roughness": {
      "file": "processed/skin.ice/skin_ice_roughness.png",
@@ -1527,7 +1527,7 @@
      "bytes": 131935,
      "space": "linear",
      "seam": 0.57,
-     "robloxAssetId": null
+     "robloxAssetId": 83084334601010
     },
     "metalness": {
      "file": null,
@@ -1536,7 +1536,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Ice"
   },
   {
@@ -1565,7 +1565,7 @@
      "bytes": 225296,
      "space": "sRGB",
      "seam": 0.58,
-     "robloxAssetId": null
+     "robloxAssetId": 84961484937358
     },
     "normal": {
      "file": "processed/prop.foliage/prop_foliage_normal.png",
@@ -1573,7 +1573,7 @@
      "bytes": 556341,
      "space": "linear",
      "seam": 0.87,
-     "robloxAssetId": null
+     "robloxAssetId": 137342623570075
     },
     "roughness": {
      "file": "processed/prop.foliage/prop_foliage_roughness.png",
@@ -1581,7 +1581,7 @@
      "bytes": 920,
      "space": "linear",
      "seam": 0.0,
-     "robloxAssetId": null
+     "robloxAssetId": 87742954437134
     },
     "metalness": {
      "file": null,
@@ -1590,7 +1590,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Grass"
   },
   {
@@ -1619,7 +1619,7 @@
      "bytes": 117348,
      "space": "sRGB",
      "seam": 0.47,
-     "robloxAssetId": null
+     "robloxAssetId": 140245772027711
     },
     "normal": {
      "file": "processed/prop.charred/prop_charred_normal.png",
@@ -1627,7 +1627,7 @@
      "bytes": 314897,
      "space": "linear",
      "seam": 0.69,
-     "robloxAssetId": null
+     "robloxAssetId": 132560818295611
     },
     "roughness": {
      "file": "processed/prop.charred/prop_charred_roughness.png",
@@ -1635,7 +1635,7 @@
      "bytes": 61521,
      "space": "linear",
      "seam": 0.75,
-     "robloxAssetId": null
+     "robloxAssetId": 90160899592361
     },
     "metalness": {
      "file": null,
@@ -1644,7 +1644,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.Wood"
   },
   {
@@ -1673,7 +1673,7 @@
      "bytes": 90185,
      "space": "sRGB",
      "seam": 0.86,
-     "robloxAssetId": null
+     "robloxAssetId": 109477504814534
     },
     "normal": {
      "file": "processed/skin.feather/skin_feather_normal.png",
@@ -1681,7 +1681,7 @@
      "bytes": 381865,
      "space": "linear",
      "seam": 1.0,
-     "robloxAssetId": null
+     "robloxAssetId": 121316330890021
     },
     "roughness": {
      "file": "processed/skin.feather/skin_feather_roughness.png",
@@ -1689,7 +1689,7 @@
      "bytes": 7370,
      "space": "linear",
      "seam": 0.86,
-     "robloxAssetId": null
+     "robloxAssetId": 136556900789852
     },
     "metalness": {
      "file": null,
@@ -1698,7 +1698,7 @@
      "note": "not a metal: Roblox's own zero"
     }
    },
-   "status": "processed",
+   "status": "bound",
    "fallback": "Enum.Material.SmoothPlastic"
   }
  ]

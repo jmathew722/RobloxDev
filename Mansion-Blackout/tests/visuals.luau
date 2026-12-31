@@ -58,6 +58,30 @@ end
 
 -- ---------------------------------------------------------------- loading modules that need Roblox's types
 local loaded = {}
+-- The place's MaterialService, from the same files Rojo puts there.
+local variants = {}
+for _, file in fs.readDir("assets/visuals/v11/studio") do
+	local name = string.match(file, "^(.+)%.model%.json$")
+	if name then
+		local model = serde.decode("json", fs.readFile("assets/visuals/v11/studio/" .. file))
+		variants[name] = {
+			BaseMaterial = { Name = model.Properties.BaseMaterial },
+			IsA = function(_, class)
+				return class == model.ClassName
+			end,
+		}
+	end
+end
+local materialService = {
+	FindFirstChild = function(_, name)
+		return variants[name]
+	end,
+}
+local place = {
+	GetService = function(_, name)
+		return if name == "MaterialService" then materialService else error(`{name} is not here offline`)
+	end,
+}
 local function node(path)
 	return setmetatable({ __path = path }, {
 		__index = function(_, name)
@@ -69,6 +93,7 @@ local function load(path: string): any
 	if not loaded[path] then
 		local env = {
 			script = node(path),
+			game = place,
 			warn = function(text)
 				check("no warning", false, text)
 			end,
@@ -98,6 +123,11 @@ local function load(path: string): any
 		loaded[path] = luau.load(code, { debugName = path, environment = env :: any })()
 	end
 	return loaded[path]
+end
+local Bound = load("src/shared/Visuals/Bound")
+local Linked = load("src/shared/Visuals/Materials")
+for key in Materials.BASE do
+	check(`{key}: its pictures are linked`, Bound[key] ~= nil and Linked.ready(key))
 end
 local Outfits = load("src/shared/Outfits")
 local WeaponModels = load("src/shared/WeaponModels")

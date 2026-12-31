@@ -1,0 +1,10 @@
+{
+ "ClassName": "MaterialVariant",
+ "Properties": {
+  "BaseMaterial": "Leather",
+  "StudsPerTile": 4,
+  "ColorMapContent": "rbxassetid://117307552799525",
+  "NormalMapContent": "rbxassetid://120815657233746",
+  "RoughnessMapContent": "rbxassetid://77118910508099"
+ }
+}

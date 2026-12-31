@@ -31,6 +31,7 @@ type Worn = {
 	weapon: any,
 	lean: number,
 	crackleAt: number,
+	arrivals: RBXScriptConnection,
 }
 local worn: { [Instance]: Worn } = {}
 local swingUntil = 0
@@ -61,6 +62,7 @@ local function drop(outfit: Instance)
 		return
 	end
 	worn[outfit] = nil
+	item.arrivals:Disconnect()
 	dropStreaks(item)
 	if item.sparks then
 		item.sparks:Destroy()
@@ -72,6 +74,24 @@ local function drop(outfit: Instance)
 	end
 end
 
+-- One piece of a costume. They reach a screen one after another, some of them after the costume itself.
+local function notice(item: Worn, piece: Instance)
+	if piece:IsA("ParticleEmitter") and piece.Name == "Aura" then
+		item.aura = piece
+		return
+	end
+	local cloth = piece.Parent
+	if not piece:IsA("Weld") or piece.Name ~= "Hang" or not cloth or not cloth:IsA("BasePart") then
+		return
+	end
+	table.insert(item.hangs, {
+		weld = piece,
+		rest = piece.C0,
+		half = cloth.Size.Y / 2,
+		phase = #item.hangs * 1.3,
+	})
+end
+
 local function put(outfit: Instance)
 	if worn[outfit] or not outfit:IsA("Model") or not outfit:IsDescendantOf(workspace) then
 		return
@@ -80,31 +100,28 @@ local function put(outfit: Instance)
 	if not body or not body:IsA("Model") then
 		return
 	end
-	local hangs: { Hang } = {}
-	for _, weld in outfit:GetDescendants() do
-		local cloth = if weld:IsA("Weld") and weld.Name == "Hang" then weld.Part1 else nil
-		if weld:IsA("Weld") and cloth then
-			table.insert(hangs, {
-				weld = weld,
-				rest = weld.C0,
-				half = cloth.Size.Y / 2,
-				phase = #hangs * 1.3,
-			})
-		end
-	end
-	local aura = outfit:FindFirstChild("Aura", true)
-	worn[outfit] = {
+	local item: Worn = {
 		outfit = outfit,
 		body = body,
 		profile = SkinFx[tostring(outfit:GetAttribute("Skin"))] or SkinFx.Default,
-		hangs = hangs,
-		aura = if aura and aura:IsA("ParticleEmitter") then aura else nil,
+		hangs = {},
+		aura = nil,
 		sparks = nil,
 		streaks = {},
 		weapon = nil,
 		lean = 0,
 		crackleAt = 0,
+		arrivals = outfit.DescendantAdded:Connect(function(piece)
+			local wearing = worn[outfit]
+			if wearing then
+				notice(wearing, piece)
+			end
+		end),
 	}
+	worn[outfit] = item
+	for _, piece in outfit:GetDescendants() do
+		notice(item, piece)
+	end
 end
 
 local function streak(item: Worn, on: BasePart, low: Vector3, high: Vector3)
@@ -229,7 +246,7 @@ end
 
 function CosmeticsController.init()
 	CollectionService:GetInstanceAddedSignal(TAG):Connect(function(outfit)
-		task.defer(put, outfit) -- its pieces arrive with it
+		task.defer(put, outfit)
 	end)
 	CollectionService:GetInstanceRemovedSignal(TAG):Connect(drop)
 	for _, outfit in CollectionService:GetTagged(TAG) do

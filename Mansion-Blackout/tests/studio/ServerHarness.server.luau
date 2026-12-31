@@ -45,6 +45,7 @@ local function faults(list)
 			not string.find(text, "Authentication required")
 			and not string.find(text, "failed to load, assetId")
 			and not string.find(text, "Context.StarterScript", 1, true) -- Roblox's own menus
+			and not string.find(text, "No asset content representation", 1, true) -- a new material Roblox is still packing
 		then
 			table.insert(real, text)
 		end
@@ -5585,7 +5586,15 @@ local function v11()
 	if part == "menu" then
 		local seen = tell(me, "graphicsButton")
 		check("the Graphics button is there", seen.found and seen.high >= 36, seen.high)
-		check("it goes round", #seen.texts == 4, table.concat(seen.texts, " > "))
+		check(
+			"it goes round, and says so",
+			#seen.texts == 4
+				and string.find(seen.texts[1], "auto", 1, true)
+				and seen.texts[2] == "Graphics: low"
+				and seen.texts[3] == "Graphics: medium"
+				and seen.texts[4] == "Graphics: high",
+			table.concat(seen.texts, " > ")
+		)
 		for _, level in { "Low", "Medium", "High" } do
 			check(`{level} can be chosen`, tell(me, "level", level) == level)
 		end

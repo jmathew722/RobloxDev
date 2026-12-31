@@ -1,0 +1,10 @@
+{
+ "ClassName": "MaterialVariant",
+ "Properties": {
+  "BaseMaterial": "Carpet",
+  "StudsPerTile": 3,
+  "ColorMapContent": "rbxassetid://99626928955588",
+  "NormalMapContent": "rbxassetid://118272057519130",
+  "RoughnessMapContent": "rbxassetid://119794800559013"
+ }
+}
