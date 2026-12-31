@@ -60,6 +60,12 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansio
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v11", part = "menu" }))
 ```
 
+## V12
+
+```lua
+-- part: flash, guard, floors, move, phase, break, catch, scythe, scan
+print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v12", part = "flash" }))
+
 ## V13
 
 ```lua
@@ -81,6 +87,6 @@ In the client view, switch screens from the command bar with `workspace:SetAttri
 
 Studio sometimes fails to open every test client; close it and run again.
 
-Separate Studio windows can run different parts at the same time. Results are in [V11_TEST_RESULTS.md](V11_TEST_RESULTS.md).
+Separate Studio windows can run different parts at the same time. Results are in [V13_TEST_RESULTS.md](V13_TEST_RESULTS.md).
 
 Keep the screen on and unlocked: Studio draws nothing on a locked Mac, so buttons, arrows and prompts then fail for no fault of the game.
