@@ -65,6 +65,7 @@ print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansio
 ```lua
 -- part: flash, guard, floors, move, phase, break, catch, scythe, scan
 print(game:GetService("StudioTestService"):ExecutePlayModeAsync({ name = "mansion", mode = "v12", part = "flash" }))
+```
 
 ## V13
 
