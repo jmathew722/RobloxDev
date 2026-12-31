@@ -129,6 +129,10 @@ local Linked = load("src/shared/Visuals/Materials")
 for key in Materials.BASE do
 	check(`{key}: its pictures are linked`, Bound[key] ~= nil and Linked.ready(key))
 end
+do
+	local pale = Linked.tint("skin.ice", R.Color3.new(0.5, 0.75, 0.9))
+	check("a pale colour keeps its hue under a dark picture", pale.B > 0.999 and pale.R < 0.6, tostring(pale))
+end
 local Outfits = load("src/shared/Outfits")
 local WeaponModels = load("src/shared/WeaponModels")
 

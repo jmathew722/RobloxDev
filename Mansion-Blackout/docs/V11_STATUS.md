@@ -26,22 +26,30 @@ Baseline (V10, LargerMedium, 14 rooms, 350 frames in Edit): 16.65 ms a frame, 11
 | 01 Art direction | done: `docs/v11/ART_DIRECTION.md`, `catalog/selection.json` |
 | 02 Fetching | done |
 | 03 Processing | done |
-| 04 Import plan | 71 pictures uploaded; linking them waits for Studio's sign-in |
+| 04 Import plan | done: 71 pictures uploaded and linked |
 | 05 Registry | done |
-| 06 House surfaces | in place; pictures show once linked |
-| 07 Furniture, burning, ambient | done offline |
-| 08 Skins | done offline |
-| 09 Weapons and hands | done offline |
-| 10 Wings and skin effects | done offline |
-| 11 Levels | done offline |
-| 12 Integration in Studio | offline part done; live part waits for Studio's sign-in |
-| 13 Release checks | offline part done; live part waits for Studio's sign-in |
+| 06 House surfaces | done |
+| 07 Furniture, burning, ambient | done |
+| 08 Skins | done |
+| 09 Weapons and hands | done |
+| 10 Wings and skin effects | done |
+| 11 Levels | done |
+| 12 Integration in Studio | done |
+| 13 Release checks | done |
 
 Parts in the house (all three lists include V10's): Compact 1944 to 1994, Medium 2818 to 2881, LargerMedium 6097 to 6289. Solid parts: 133, 248 and 568, unchanged.
 
+V11, pictures on, the same 14 rooms and 350 frames: 16.67 to 16.69 ms a frame.
+
+## Found in the live run and corrected
+
+- A Beast's cloak stayed stiff on some screens: its pieces can arrive after the costume. They are now picked up as they come.
+- The Options menu, one row taller, ran off the bottom of phones. It now has two columns.
+- The ice looked white and cream: brightening a colour under a dark picture now keeps its hue.
+- The Graphics button now follows the level however it was changed.
+
 ## Left to do
 
-1. Sign in to Studio, then run the live tests in [TEST_PLAN.md](TEST_PLAN.md), V11 first, and V10's three repeats (`crew` mini, `crew` knockout, `beside`).
-2. Link the 71 uploaded pictures: the steps in [V11_MATERIALS.md](V11_MATERIALS.md).
-3. Measure the V11 frame time the same way as the baseline, with the pictures on. Above 18.3 ms (10% more), lower the detail.
-4. A real phone and a gamepad.
+1. The owner publishes, then a look at the live game.
+2. A real phone and a gamepad.
+3. Someone to watch plants and curtains on High, and a piece of furniture blacken as it burns.

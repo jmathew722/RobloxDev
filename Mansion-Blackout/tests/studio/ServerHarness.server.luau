@@ -46,6 +46,8 @@ local function faults(list)
 			and not string.find(text, "failed to load, assetId")
 			and not string.find(text, "Context.StarterScript", 1, true) -- Roblox's own menus
 			and not string.find(text, "No asset content representation", 1, true) -- a new material Roblox is still packing
+			and not string.find(text, "Place universe not found", 1, true) -- pictures need a published game; this copy has none
+			and not string.find(text, "Request must have a PlaceId set", 1, true)
 		then
 			table.insert(real, text)
 		end

@@ -148,10 +148,9 @@ function Materials.tint(key: string, color: Color3): Color3
 	if gain == 0 then
 		return Color3.new(1, 1, 1) -- a picture with colours of its own
 	end
-	local function lift(channel: number): number
-		return math.min(1, channel * gain ^ (1 / 2.2))
-	end
-	return Color3.new(lift(color.R), lift(color.G), lift(color.B))
+	-- Never past what a colour can hold: a pale blue pushed further would come out white.
+	local lift = math.min(gain ^ (1 / 2.2), 1 / math.max(color.R, color.G, color.B, 0.001))
+	return Color3.new(color.R * lift, color.G * lift, color.B * lift)
 end
 
 -- Dresses a part that is already made of the right material. Safe to call again. Never touches the material

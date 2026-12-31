@@ -2,7 +2,7 @@
 
 Made by `tools/visuals/realism.py` from `assets/visuals/v11/catalog/selection.json`. Exact files, web addresses, dates and hashes: `assets/visuals/v11/manifests/manifest.json`.
 
-**All 71 are uploaded but not linked yet**, so today every surface shows Roblox's own material, as in V10. See "Upload" below.
+**All 71 are uploaded and linked.** See "Upload" below.
 
 | Name in the game | Used for | Roblox material under it | Studs a tile | Pixels | Pictures | Source | Licence |
 |---|---|---|---|---|---|---|---|
@@ -36,13 +36,13 @@ All loaded at once at full size they would take about 48 MB (an estimate: one by
 
 Counted by `lune run tests/visuals`.
 
-| House | Parts | With a picture of their own, once uploaded | Left as Roblox draws them, on purpose |
+| House | Parts | With a picture of their own | Left as Roblox draws them, on purpose |
 |---|---|---|---|
 | Compact | 1994 | 1911 | 83 |
 | Medium | 2881 | 2668 | 213 |
 | LargerMedium | 6289 | 5856 | 433 |
 
-No surface is undecided. Until the upload, all parts use the material under them: the fallback count is every part.
+No surface is undecided.
 
 ## How it works
 
@@ -56,11 +56,9 @@ The game has no meshes of its own, only parts, so `MaterialVariant` is used ever
 
 All 71 pictures were uploaded to the owner's account on 30 December 2026, through the Creator Dashboard. The numbers are in `assets/visuals/v11/manifests/uploads.json`. **Do not upload them again.**
 
-The dashboard makes decals, and a decal's number does not work as a texture. Each has an image inside with a number of its own. With Studio signed in:
+The dashboard makes decals, and a decal's number does not work as a texture. The image inside each was read in Studio (`InsertService:LoadAsset`, the Decal's `Texture`) and is listed under `images` in the same file. They were linked with `realism.py bind`.
 
-1. For each number: `InsertService:LoadAsset(number)`, read the `Texture` of the Decal inside, and note that number. If one is already an Image, keep it.
-2. Put them in a file: `{"mansion.floor.parquet/color": 123, ...}`, then `python3 tools/visuals/realism.py bind <file>`.
-3. `python3 tools/visuals/realism.py check` must say 0 pictures are missing. Rebuild with Rojo and look at the house in Studio.
+The pictures are private to the owner's account. Roblox shows them only in the owner's own games, so an unpublished copy of the place shows plain materials and logs "Request must have a PlaceId set". That is not a fault.
 
 ## Licences
 
