@@ -4139,8 +4139,8 @@ local function zones()
 			return out(mates[3])
 		end)
 		check(
-			"worn out before it went off: a tag, and no blast",
-			Round.participant(mates[3]).cause == "Tag" and Round.beastHealth() == 10,
+			"a bomb in the ring: the ring cannot take the planter, its own blast does",
+			Round.participant(mates[3]).cause == "SelfSacrifice",
 			Round.participant(mates[3]).cause
 		)
 	elseif part == "last" then
@@ -4394,7 +4394,11 @@ local function v8()
 		item.Parent = workspace
 		return item
 	end
-	-- A long flat strip in the sky, away from everything.
+	-- A long flat strip in the sky, away from everything. It is no floor of the house, and since V12 only what is
+	-- joined by the house's floors is near: `v12 floors` tests that, so here everything is joined.
+	require(Services.MapService).connected = function()
+		return true
+	end
 	block(Vector3.new(400, 2, 60), Vector3.new(0, 300, 0))
 	local bots = {}
 	for _, actor in Round.activeHiders() do
