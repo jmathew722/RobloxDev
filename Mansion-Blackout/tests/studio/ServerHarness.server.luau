@@ -3794,7 +3794,7 @@ local function fields()
 		waitFor(4, function()
 			return out(mates[1])
 		end)
-		task.wait(0.4)
+		task.wait(0.1) -- the scan itself ends half a second after the blast
 		s = state(me)
 		check("the blast ends the bomb and not the scan", s.fields[1] == 0 and s.revealed == 3, s.revealed)
 		hold(mates[2], -16, 0, 2)
