@@ -6761,6 +6761,8 @@ local function v13()
 		-- Receipts, as Roblox would hand them over. No purchase is made.
 		local receipt =
 			{ PlayerId = me.UserId, ProductId = 4242, PurchaseId = "test-1", CurrencySpent = 1000 }
+		local realProduct = settings.SamuraiProductId
+		settings.SamuraiProductId = 0
 		check("no product set up: never granted", Product.process(receipt).Name == "NotProcessedYet")
 		settings.SamuraiProductId = 4242
 		receipt.ProductId = 4243
@@ -6776,7 +6778,7 @@ local function v13()
 		check("after coming back", own() == 2 and Product.process(receipt).Name == "PurchaseGranted")
 		task.wait(0.6)
 		check("still two", own() == 2, own())
-		settings.SamuraiProductId = 0
+		settings.SamuraiProductId = realProduct
 		tell(me, "menu", "Challenges")
 		task.wait(0.4)
 		clean()
