@@ -1,8 +1,8 @@
 # V10 status
 
-Branch `V10`, from V9 `914e0c9`. The specification is in `docs/v10/`. Nothing here has been published.
+Branch `V10`, from V9 `914e0c9`. The specification is in `docs/v10/`. Live as part of V13 (version 22, 1 January 2027 07:07 UTC).
 
-V9 is live as version 21. V10 is ready to publish by hand: [V10_RELEASE_NOTES.md](V10_RELEASE_NOTES.md).
+Release notes: [V10_RELEASE_NOTES.md](V10_RELEASE_NOTES.md).
 
 | Stage | State |
 |---|---|

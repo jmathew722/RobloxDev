@@ -1,6 +1,6 @@
 # V11 status
 
-Branch `V11`, from finished V10 (`29a7aec`). Not published. Specification: `docs/v11/`.
+Branch `V11`, from finished V10 (`29a7aec`). Live as part of V13 (version 22, 1 January 2027 07:07 UTC). Specification: `docs/v11/`.
 
 ## Audit (stage 00): what is there and how V11 uses it
 

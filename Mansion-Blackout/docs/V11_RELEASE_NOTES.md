@@ -1,6 +1,6 @@
 # V11 release notes
 
-**Not published.**
+**Live as part of V13** (version 22, 1 January 2027 07:07 UTC).
 
 ## New
 

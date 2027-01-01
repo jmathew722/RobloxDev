@@ -1,5 +1,7 @@
 # V13 status
 
+**Live: version 22, 1 January 2027 07:07 UTC**, place 99136580835216, from commit `049ab2f`. It contains V10, V11 and V12.
+
 Branch `V13`, on top of V12. Specification: `docs/v13/`. Numbers are in `src/shared/Config.luau`.
 
 ## Where things are

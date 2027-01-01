@@ -1,6 +1,6 @@
 # V10 release notes
 
-**Not published.** V9 is live (version 21, 30 December 2026).
+**Live as part of V13** (version 22, 1 January 2027 07:07 UTC).
 
 ## New
 

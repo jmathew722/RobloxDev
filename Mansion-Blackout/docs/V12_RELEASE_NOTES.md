@@ -1,6 +1,6 @@
 # V12 release notes
 
-**Not published by itself.** It goes live as part of V13.
+**Live as part of V13** (version 22, 1 January 2027 07:07 UTC).
 
 - **Flashbang:** AIM shows where it will land, THROW throws it, up to 35 studs.
 - **Self-Destruct:** nothing can catch you between setting the bomb and the blast. The blast still takes you.

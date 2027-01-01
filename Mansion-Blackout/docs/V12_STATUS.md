@@ -1,6 +1,6 @@
 # V12 status
 
-Branch `V12`, from finished V11 (`b69df6f`). A checkpoint: not published by itself, V13 goes on from it. Specification: `docs/v12/`.
+Branch `V12`, from finished V11 (`b69df6f`). Live as part of V13 (version 22, 1 January 2027 07:07 UTC). Specification: `docs/v12/`.
 
 ## Audit (stage 00): what was there and what V12 does with it
 

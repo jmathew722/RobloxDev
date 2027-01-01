@@ -55,4 +55,4 @@ Screens: the Samurai's four buttons, the thumbstick and jump were looked at and 
 - A real phone, tablet or gamepad.
 - A real Robux purchase: the product does not exist.
 - Trading against Roblox's real data stores and real policy answers.
-- Anything on a live server: V13 is not published.
+- A full round on a live server. After publishing, the live game was joined once: the lobby loaded, the Taunt Roles menu opened with the Great Samurai card ("Robux: not set up yet"), and the client log showed no script errors.
